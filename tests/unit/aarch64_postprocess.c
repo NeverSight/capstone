@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
 #include <stdio.h>
+#include <string.h>
 #include "../../MCInstrDesc.h"
 #include "../../utils.h"
 #include "../../arch/AArch64/AArch64BaseInfo.h"
@@ -10,6 +11,31 @@
 #define GET_INSTRINFO_MC_DESC
 #include "../../arch/AArch64/AArch64GenInstrInfo.inc"
 #include "../../arch/AArch64/AArch64GenPostprocess.inc"
+
+static bool check_unused_operand_defaults(csh handle, cs_insn *insn)
+{
+	static const uint8_t add[] = { 0x20, 0x00, 0x02, 0x8b };
+	const uint8_t *cursor = add;
+	size_t size = sizeof(add);
+	uint64_t address = 0x1000;
+	memset(insn->detail, 0xa5, sizeof(*insn->detail));
+	if (!cs_disasm_iter(handle, &cursor, &size, &address, insn) ||
+	    insn->id != AARCH64_INS_ADD || insn->detail->aarch64.op_count != 3)
+		return false;
+
+	cs_aarch64_op empty;
+	memset(&empty, 0, sizeof(empty));
+	empty.type = AARCH64_OP_INVALID;
+	empty.vector_index = -1;
+	const cs_aarch64 *detail = &insn->detail->aarch64;
+	for (unsigned i = detail->op_count; i < ARR_SIZE(detail->operands); ++i) {
+		if (memcmp(&detail->operands[i], &empty, sizeof(empty)) != 0) {
+			fprintf(stderr, "unused AArch64 operand %u retains stale fields\n", i);
+			return false;
+		}
+	}
+	return true;
+}
 
 static bool check_addressing_details(void)
 {
@@ -156,7 +182,7 @@ static bool check_addressing_details(void)
 	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
 		goto done;
 	insn = cs_malloc(handle);
-	if (!insn)
+	if (!insn || !check_unused_operand_defaults(handle, insn))
 		goto done;
 	for (unsigned i = 0; i < ARR_SIZE(cases); ++i) {
 		const uint8_t *cursor = cases[i].bytes;

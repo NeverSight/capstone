@@ -300,6 +300,14 @@ const char *AArch64_reg_name(csh handle, unsigned int reg)
 #define CAPSTONE_AARCH64_SCAN_IMMEDIATES
 #endif
 
+/* The full detail clear supplies the zero fields of every operand. */
+#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) && defined(__aarch64__) && \
+	defined(__apple_build_version__) && \
+	defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
+#define AARCH64_PRECLEARED_OPERANDS
+#endif
+#define AARCH64_EMPTY_VECTOR_INDEX (-1)
+
 /* The template changes text-only dispatch layout on Apple arm64. */
 #if (defined(CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS) || \
      defined(CAPSTONE_AARCH64_FOUR_OUTPUT)) && \
@@ -309,7 +317,7 @@ const char *AArch64_reg_name(csh handle, unsigned int reg)
 #if NUM_AARCH64_OPS != 16
 #error Update the AArch64 operand defaults for the new slot count
 #endif
-#define AARCH64_EMPTY_OP { .vector_index = -1, .type = AARCH64_OP_INVALID }
+#define AARCH64_EMPTY_OP { .vector_index = AARCH64_EMPTY_VECTOR_INDEX, .type = AARCH64_OP_INVALID }
 #define AARCH64_FOUR_EMPTY_OPS \
 	AARCH64_EMPTY_OP, AARCH64_EMPTY_OP, AARCH64_EMPTY_OP, AARCH64_EMPTY_OP
 static const cs_aarch64 empty_aarch64_detail = {
@@ -328,7 +336,7 @@ void AArch64_setup_op(cs_aarch64_op *op)
 #else
 	memset(op, 0, sizeof(cs_aarch64_op));
 	op->type = AARCH64_OP_INVALID;
-	op->vector_index = -1;
+	op->vector_index = AARCH64_EMPTY_VECTOR_INDEX;
 #endif
 }
 
@@ -346,8 +354,15 @@ void AArch64_init_cs_detail(MCInst *MI)
 		memset(get_detail(MI), 0,
 		       offsetof(cs_detail, aarch64) + sizeof(cs_aarch64));
 		for (int i = 0; i < ARR_SIZE(AArch64_get_detail(MI)->operands);
-		     i++)
+		     i++) {
+#ifdef AARCH64_PRECLEARED_OPERANDS
+			cs_aarch64_op *op = &AArch64_get_detail(MI)->operands[i];
+			op->type = AARCH64_OP_INVALID;
+			op->vector_index = AARCH64_EMPTY_VECTOR_INDEX;
+#else
 			AArch64_setup_op(&AArch64_get_detail(MI)->operands[i]);
+#endif
+		}
 		AArch64_get_detail(MI)->cc = AArch64CC_Invalid;
 	}
 #endif
