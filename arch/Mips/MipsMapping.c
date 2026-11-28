@@ -648,6 +648,12 @@ void Mips_init_cs_detail(MCInst *MI)
 
 static unsigned Mips_map_op_index(const MCInst *MI, unsigned OpNum)
 {
+#ifdef CAPSTONE_MIPS_IDENTITY_OPERAND_INDEX
+	/* The list itself is descriptor operand zero. With zero or one list
+	 * entry, following operands already have their descriptor indices. */
+	if (OpNum == 0 || MCInst_getNumOperands(MI) - 2U <= 1U)
+		return OpNum;
+#endif
 	unsigned count = Mips_getRegisterListCount(MI);
 	if (!count)
 		return OpNum;
