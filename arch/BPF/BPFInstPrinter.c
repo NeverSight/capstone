@@ -283,6 +283,22 @@ static inline void print_token(SStream *O, const char *text)
 		SStream_concat(O, text);
 }
 
+static void print_signed_offset(SStream *O, int16_t offset)
+{
+	/* A prefixed markup has one closing delimiter per original token. */
+	if (!can_write_token(O) || O->unsigned_num ||
+	    (O->markup_stream && O->prefixed_by_markup)) {
+		printInt16HexOffset(O, offset);
+		return;
+	}
+
+	if (offset >= 0)
+		SStream_concat0(O, "+");
+	SStream_concat_hex64(O,
+			     offset < 0 ? (unsigned)-offset : (unsigned)offset,
+			     offset < 0);
+}
+
 static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 {
 	switch (op->type) {
@@ -312,7 +328,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		break;
 	case BPF_OP_OFF:
 		if (op->is_signed)
-			printInt16HexOffset(O, op->off);
+			print_signed_offset(O, op->off);
 		else
 			SStream_concat(O, "+0x%" PRIx32, op->off);
 		break;
@@ -341,7 +357,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 				if (op->mem.base != BPF_REG_INVALID) {
 					// if operation is signed, then it always uses off, not k
 					if (op->is_signed)
-						printInt16HexOffset(
+						print_signed_offset(
 							O, op->mem.disp);
 					else if (op->is_pkt)
 						SStream_concat(O, "+0x%" PRIx32,

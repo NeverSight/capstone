@@ -122,8 +122,44 @@ static bool check_immediate_formatter(void)
 	return ok;
 }
 
+/* Exercise the default writer before installing the custom memory hooks. */
+static bool check_offsets(void)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+
+	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0, 0, 0, 0,
+					0x15, 0,    0xff, 0x7f, 0, 0, 0, 0,
+					0x63, 0x77, 0,	  0x80, 0, 0, 0, 0 };
+	static const char *const operands[][3] = {
+		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7" },
+		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff" }
+	};
+	csh handle;
+	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
+		return false;
+	bool ok = true;
+	for (unsigned mode = 0; ok && mode < 2; ++mode) {
+		ok = cs_option(handle, CS_OPT_UNSIGNED,
+			       mode ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
+		cs_insn *insns = NULL;
+		const size_t expected_count = mode ? 2 : 3;
+		size_t count = cs_disasm(handle, code, sizeof(code), 0,
+					 expected_count, &insns);
+		ok = ok && count == expected_count;
+		for (size_t i = 0; ok && i < count; ++i)
+			ok = strcmp(insns[i].op_str, operands[mode][i]) == 0;
+		if (count)
+			cs_free(insns, count);
+	}
+	cs_close(&handle);
+	return ok;
+}
+
 int main(void)
 {
+	if (!check_offsets())
+		return 1;
 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
 			      vsnprintf };
 	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK)
