@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include <capstone/capstone.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static unsigned allocations, releases;
 static bool deny_allocation;
@@ -38,6 +40,45 @@ static bool check_record(csh handle, cs_insn *insn, const uint8_t *bytes,
 		return false;
 	}
 	return true;
+}
+
+static const char *const move_tokens[] = { "mov64", "\t", "r0", ", ", "r1" };
+static unsigned token_count;
+static bool tokens_match;
+
+static int CAPSTONE_API format_token(char *dst, size_t size, const char *fmt,
+				     va_list args)
+{
+	if (token_count >= sizeof(move_tokens) / sizeof(move_tokens[0]) ||
+	    strcmp(fmt, move_tokens[token_count]) != 0)
+		tokens_match = false;
+	++token_count;
+	if (strcmp(fmt, "r0") == 0)
+		return snprintf(dst, size, "dst");
+	return vsnprintf(dst, size, fmt, args);
+}
+
+static bool check_formatter(void)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	cs_opt_mem memory = { malloc, calloc, realloc, free, format_token };
+	csh handle;
+	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK ||
+	    cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
+		return false;
+	const uint8_t move[] = { 0xbf, 0x10, 0, 0, 0, 0, 0, 0 };
+	cs_insn *insn = NULL;
+	tokens_match = true;
+	bool decoded = cs_disasm(handle, move, sizeof(move), 0, 1, &insn) == 1;
+	bool ok = decoded && tokens_match &&
+		  token_count == sizeof(move_tokens) / sizeof(move_tokens[0]) &&
+		  strcmp(insn->mnemonic, "mov64") == 0 &&
+		  strcmp(insn->op_str, "dst, r1") == 0;
+	if (decoded)
+		cs_free(insn, 1);
+	cs_close(&handle);
+	return ok;
 }
 
 int main(void)
@@ -79,5 +120,5 @@ int main(void)
 		if (!ok)
 			return 1;
 	}
-	return 0;
+	return check_formatter() ? 0 : 1;
 }

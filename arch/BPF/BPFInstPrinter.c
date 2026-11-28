@@ -261,14 +261,30 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
 	}
 }
 
+/* BPF's built-in names and punctuation are literal format strings. A user
+ * formatter can observe each original argument and replace the formatter. */
+static inline void print_token(SStream *O, const char *text)
+{
+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+	!defined(_WIN32_WCE)
+	if (cs_vsnprintf == cs_default_vsnprintf &&
+	    O->index < SSTREAM_BUF_LEN - 1) {
+		SStream_concat0(O, text);
+		return;
+	}
+#endif
+	SStream_concat(O, text);
+}
+
 static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 {
 	switch (op->type) {
 	case BPF_OP_INVALID:
-		SStream_concat(O, "invalid");
+		print_token(O, "invalid");
 		break;
 	case BPF_OP_REG:
-		SStream_concat(O, BPF_reg_name((csh)MI->csh, op->reg));
+		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
 		break;
 	case BPF_OP_IMM:
 		if (op->is_signed)
@@ -283,10 +299,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 			SStream_concat(O, "+0x%" PRIx32, op->off);
 		break;
 	case BPF_OP_MEM:
-		SStream_concat(O, "[");
+		print_token(O, "[");
 
 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
-			SStream_concat(O, "skb");
+			print_token(O, "skb");
 
 			if (op->mem.base != BPF_REG_INVALID)
 				SStream_concat(O, "+%s",
@@ -301,8 +317,8 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 			}
 		} else {
 			if (op->mem.base != BPF_REG_INVALID)
-				SStream_concat(O, BPF_reg_name((csh)MI->csh,
-							       op->mem.base));
+				print_token(O, BPF_reg_name((csh)MI->csh,
+							    op->mem.base));
 			if (op->mem.disp != 0) {
 				if (op->mem.base != BPF_REG_INVALID) {
 					// if operation is signed, then it always uses off, not k
@@ -322,10 +338,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 
 			if (op->mem.base == BPF_REG_INVALID &&
 			    op->mem.disp == 0)
-				SStream_concat(O, "0x0");
+				print_token(O, "0x0");
 		}
 
-		SStream_concat(O, "]");
+		print_token(O, "]");
 		break;
 	case BPF_OP_MMEM:
 		SStream_concat(O, "m[0x%x]", op->mmem);
@@ -336,7 +352,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 	case BPF_OP_EXT:
 		switch (op->ext) {
 		case BPF_EXT_LEN:
-			SStream_concat(O, "#len");
+			print_token(O, "#len");
 			break;
 		}
 		break;
@@ -353,13 +369,13 @@ void BPF_printInst(MCInst *MI, struct SStream *O, void *PrinterInfo)
 	cs_bpf bpf = { 0 };
 
 	/* set pubOpcode as instruction id */
-	SStream_concat(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
+	print_token(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
 	convert_operands(MI, &bpf);
 	for (size_t i = 0; i < bpf.op_count; i++) {
 		if (i == 0)
-			SStream_concat(O, "\t");
+			print_token(O, "\t");
 		else
-			SStream_concat(O, ", ");
+			print_token(O, ", ");
 		print_operand(MI, O, &bpf.operands[i]);
 	}
 
