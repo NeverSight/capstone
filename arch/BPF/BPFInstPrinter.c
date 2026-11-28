@@ -332,7 +332,11 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		else
 			SStream_concat(O, "+0x%" PRIx32, op->off);
 		break;
-	case BPF_OP_MEM:
+	case BPF_OP_MEM: {
+		/* An address displacement is signed, even with unsigned immediates.
+		 * Keep its sign between the base register (or skb) and the offset. */
+		const bool unsigned_num = O->unsigned_num;
+		O->unsigned_num = false;
 		print_token(O, "[");
 
 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
@@ -376,7 +380,9 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		}
 
 		print_token(O, "]");
+		O->unsigned_num = unsigned_num;
 		break;
+	}
 	case BPF_OP_MMEM:
 		SStream_concat(O, "m[0x%x]", op->mmem);
 		break;

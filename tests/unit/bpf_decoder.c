@@ -128,12 +128,18 @@ static bool check_offsets(void)
 	if (cs_support(CS_SUPPORT_DIET))
 		return true;
 
-	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0, 0, 0, 0,
-					0x15, 0,    0xff, 0x7f, 0, 0, 0, 0,
-					0x63, 0x77, 0,	  0x80, 0, 0, 0, 0 };
-	static const char *const operands[][3] = {
-		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7" },
-		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff" }
+	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0,    0,    0,
+					0,    0x15, 0,	  0xff, 0x7f, 0,    0,
+					0,    0,    0x63, 0x77, 0,    0x80, 0,
+					0,    0,    0,	  0x61, 0x12, 1,    0,
+					0,    0,    0,	  0,	0x20, 0,    0,
+					0,    0xff, 0xff, 0xff, 0xff, 0x30, 0,
+					0,    0,    3,	  0,	0,    0 };
+	static const char *const operands[][6] = {
+		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7",
+		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" },
+		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff", "[r7-0x8000], r7",
+		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" }
 	};
 	csh handle;
 	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
@@ -143,7 +149,7 @@ static bool check_offsets(void)
 		ok = cs_option(handle, CS_OPT_UNSIGNED,
 			       mode ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
 		cs_insn *insns = NULL;
-		const size_t expected_count = mode ? 2 : 3;
+		const size_t expected_count = sizeof(code) / 8;
 		size_t count = cs_disasm(handle, code, sizeof(code), 0,
 					 expected_count, &insns);
 		ok = ok && count == expected_count;
