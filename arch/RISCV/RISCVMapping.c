@@ -60,10 +60,15 @@ static const alias_trie_node riscv_alias_trie[] = {
 };
 #endif
 
+#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
+void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+{
+#else
 void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
 {
 	if (!detail_is_set(MI))
 		return;
+#endif
 	// Rounding mode: store in detail, not as a regular operand.
 	if (opgroup == RISCV_OP_GROUP_FRMArg ||
 	    opgroup == RISCV_OP_GROUP_FRMArgLegacy) {

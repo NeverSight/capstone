@@ -27,6 +27,14 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 		return RISCV_C_SW;
 	case (6 << 2) | 2:
 		return RISCV_C_SWSP;
+#ifdef CAPSTONE_RISCV_SCAN_COMPRESSED_UPPER
+	case (3 << 2) | 1:
+		/* The six immediate bits must encode a nonzero value in both
+		 * forms. Keep x0 hints and reserved immediates in the decoder. */
+		if (!rd || !(word & 0x107c))
+			return 0;
+		return rd == 2 ? RISCV_C_ADDI16SP : RISCV_C_LUI;
+#endif
 	case (2 << 2) | 1:
 		return rd ? RISCV_C_LI : 0;
 	case (4 << 2) | 2:

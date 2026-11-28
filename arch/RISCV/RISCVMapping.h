@@ -4,6 +4,9 @@
 
 #include "../../include/capstone/capstone.h"
 #include "../../cs_priv.h"
+#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
+#include "../../Mapping.h"
+#endif
 
 typedef enum {
 #include "RISCVGenCSOpGroup.inc"
@@ -23,7 +26,18 @@ const char *RISCV_group_name(csh handle, unsigned int id);
 
 const char *RISCV_reg_name(csh handle, unsigned int reg);
 
+#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
+void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
+
+/* Test the requested view before entering the operand mapper. */
+static inline void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+{
+	if (detail_is_set(MI))
+		RISCV_record_operand_detail(MI, opgroup, OpNum);
+}
+#else
 void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
+#endif
 
 void RISCV_add_groups(MCInst *MI);
 
