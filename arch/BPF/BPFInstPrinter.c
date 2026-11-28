@@ -233,32 +233,20 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
 		return;
 	}
 
-	/* remain cases are: eBPF mode && ALU */
-	/* if (BPF_CLASS(opcode) == BPF_CLASS_ALU || BPF_CLASS(opcode) == BPF_CLASS_ALU64) */
+	/* eBPF MOV and MOVSX replace the destination. Other ALU operations
+	 * use its previous value, including unary negation and byte swaps. */
+	op = MCInst_getOperand(MI, 0);
+	push_op_reg(bpf, MCOperand_getReg(op),
+		    BPF_OP(opcode) == BPF_ALU_MOV ? CS_AC_WRITE :
+						    CS_AC_READ | CS_AC_WRITE);
+	if (mc_op_count == 1)
+		return;
 
-	/* We have three types:
-	 * 1. {l,b}e dst               // dst = byteswap(dst)
-	 * 2. neg dst                  // dst = -dst
-	 * 3. <op> dst, {src_reg, imm} // dst = dst <op> src
-	 * so we can simply check the number of operands,
-	 * exactly one operand means we are in case 1. and 2.,
-	 * otherwise in case 3.
-	 */
-	if (mc_op_count == 1) {
-		op = MCInst_getOperand(MI, 0);
-		push_op_reg(bpf, MCOperand_getReg(op),
-			    CS_AC_READ | CS_AC_WRITE);
-	} else { // if (mc_op_count == 2)
-		op = MCInst_getOperand(MI, 0);
-		push_op_reg(bpf, MCOperand_getReg(op),
-			    CS_AC_READ | CS_AC_WRITE);
-
-		op = MCInst_getOperand(MI, 1);
-		if (MCOperand_isImm(op))
-			push_op_imm(bpf, MCOperand_getImm(op), false);
-		else if (MCOperand_isReg(op))
-			push_op_reg(bpf, MCOperand_getReg(op), CS_AC_READ);
-	}
+	op = MCInst_getOperand(MI, 1);
+	if (MCOperand_isImm(op))
+		push_op_imm(bpf, MCOperand_getImm(op), false);
+	else if (MCOperand_isReg(op))
+		push_op_reg(bpf, MCOperand_getReg(op), CS_AC_READ);
 }
 
 /* BPF's built-in names and punctuation are literal format strings. A user

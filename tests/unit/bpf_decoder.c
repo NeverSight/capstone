@@ -162,9 +162,61 @@ static bool check_offsets(void)
 	return ok;
 }
 
+static bool check_alu_access(void)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+
+	static const struct {
+		uint8_t bytes[8];
+		uint8_t access;
+		uint8_t read_count;
+		bpf_reg first_read;
+	} cases[] = {
+		{ { 0xb4, 0x01, 0, 0, 42 }, CS_AC_WRITE, 0, BPF_REG_INVALID },
+		{ { 0xb7, 0x01, 0, 0, 42 }, CS_AC_WRITE, 0, BPF_REG_INVALID },
+		{ { 0xbc, 0x21 }, CS_AC_WRITE, 1, BPF_REG_R2 },
+		{ { 0xbf, 0x11 }, CS_AC_WRITE, 1, BPF_REG_R1 },
+		{ { 0xbc, 0x21, 8 }, CS_AC_WRITE, 1, BPF_REG_R2 },
+		{ { 0xbf, 0x21, 16 }, CS_AC_WRITE, 1, BPF_REG_R2 },
+		{ { 0xbf, 0x21, 32 }, CS_AC_WRITE, 1, BPF_REG_R2 },
+		{ { 0x0f, 0x21 }, CS_AC_READ | CS_AC_WRITE, 2, BPF_REG_R1 },
+		{ { 0x87, 0x01 }, CS_AC_READ | CS_AC_WRITE, 1, BPF_REG_R1 },
+	};
+	csh handle;
+	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
+		return false;
+	bool ok = cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK;
+	for (size_t i = 0; ok && i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		cs_insn *insn;
+		size_t count =
+			cs_disasm(handle, cases[i].bytes, 8, 0, 1, &insn);
+		if (count != 1) {
+			ok = false;
+			break;
+		}
+		cs_regs reads, writes;
+		uint8_t nr, nw;
+		const cs_bpf *bpf = &insn->detail->bpf;
+		ok = bpf->op_count >= 1 &&
+		     bpf->operands[0].type == BPF_OP_REG &&
+		     bpf->operands[0].reg == BPF_REG_R1 &&
+		     bpf->operands[0].access == cases[i].access &&
+		     cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
+			     CS_ERR_OK &&
+		     nw == 1 && writes[0] == BPF_REG_R1 &&
+		     nr == cases[i].read_count &&
+		     (!nr || reads[0] == cases[i].first_read) &&
+		     (nr < 2 || reads[1] == BPF_REG_R2);
+		cs_free(insn, count);
+	}
+	cs_close(&handle);
+	return ok;
+}
+
 int main(void)
 {
-	if (!check_offsets())
+	if (!check_offsets() || !check_alu_access())
 		return 1;
 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
 			      vsnprintf };
