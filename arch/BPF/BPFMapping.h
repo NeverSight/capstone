@@ -10,7 +10,7 @@
 
 bool BPF_getFeature(const cs_mode mode, const cs_mode feature);
 
-#define EBPF_MODE(mode) BPF_getFeature(mode, CS_MODE_BPF_EXTENDED)
+#define EBPF_MODE(mode) (((mode) & CS_MODE_BPF_EXTENDED) != 0)
 
 const char *BPF_group_name(csh handle, unsigned int id);
 const char *BPF_insn_name(csh handle, unsigned int id);

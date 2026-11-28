@@ -35,8 +35,12 @@ static bool fetchInstruction(MCInst *instr, const uint8_t *code, size_t code_len
 	}
 
 	bpf->op = code[0];
-	bpf->dst = code[1] & 0xf;
-	bpf->src = code[1] >> 4;
+	/* The register nibbles change order with the eBPF target (RFC 9669, 3.1). */
+	uint8_t regs = code[1];
+	if (MODE_IS_BIG_ENDIAN(instr->csh->mode))
+		regs = (uint8_t)((regs >> 4) | (regs << 4));
+	bpf->dst = regs & 0xf;
+	bpf->src = regs >> 4;
 	if (bpf->op == (BPF_CLASS_LD | BPF_SIZE_DW | BPF_MODE_IMM)) {
 		if (code_len < 16)
 			return false;
