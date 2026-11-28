@@ -263,18 +263,24 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
 
 /* BPF's built-in names and punctuation are literal format strings. A user
  * formatter can observe each original argument and replace the formatter. */
-static inline void print_token(SStream *O, const char *text)
+static inline bool can_write_token(const SStream *O)
 {
 #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 	!defined(_WIN32_WCE)
-	if (cs_vsnprintf == cs_default_vsnprintf &&
-	    O->index < SSTREAM_BUF_LEN - 1) {
-		SStream_concat0(O, text);
-		return;
-	}
+	return cs_vsnprintf == cs_default_vsnprintf &&
+	       O->index < SSTREAM_BUF_LEN - 1;
+#else
+	return false;
 #endif
-	SStream_concat(O, text);
+}
+
+static inline void print_token(SStream *O, const char *text)
+{
+	if (can_write_token(O))
+		SStream_concat0(O, text);
+	else
+		SStream_concat(O, text);
 }
 
 static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
@@ -287,7 +293,19 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
 		break;
 	case BPF_OP_IMM:
-		if (op->is_signed)
+		if (can_write_token(O)) {
+			if (op->is_signed) {
+				/* Signed immediates use their low 32 bits. Widen before negating INT32_MIN. */
+				int64_t value = (int32_t)op->imm;
+				SStream_concat_hex64(O,
+						     value < 0 ?
+							     (uint64_t)-value :
+							     (uint64_t)value,
+						     value < 0);
+			} else {
+				SStream_concat_hex64(O, op->imm, false);
+			}
+		} else if (op->is_signed)
 			printInt32Hex(O, op->imm);
 		else
 			SStream_concat(O, "0x%" PRIx64, op->imm);

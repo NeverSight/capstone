@@ -2,6 +2,7 @@
 
 #include <capstone/capstone.h>
 #include <stdarg.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +82,46 @@ static bool check_formatter(void)
 	return ok;
 }
 
+static unsigned unsigned_immediates, signed_immediates;
+
+static int CAPSTONE_API format_immediate(char *dst, size_t size,
+					 const char *fmt, va_list args)
+{
+	if (strcmp(fmt, "0x%" PRIx64) == 0) {
+		unsigned_immediates += va_arg(args, uint64_t) ==
+				       UINT64_C(0x100000002);
+		return snprintf(dst, size, "wide");
+	}
+	if (strcmp(fmt, "-0x%" PRIx32) == 0) {
+		signed_immediates += va_arg(args, uint32_t) ==
+				     UINT32_C(0x80000000);
+		return snprintf(dst, size, "signed");
+	}
+	return vsnprintf(dst, size, fmt, args);
+}
+
+static bool check_immediate_formatter(void)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	cs_opt_mem memory = { malloc, calloc, realloc, free, format_immediate };
+	csh handle;
+	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK ||
+	    cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
+		return false;
+	const uint8_t code[] = { 0x18, 0, 0, 0, 2,    0, 0, 0, 0, 0, 0, 0,
+				 1,    0, 0, 0, 0x15, 0, 0, 0, 0, 0, 0, 0x80 };
+	cs_insn *insns = NULL;
+	size_t count = cs_disasm(handle, code, sizeof(code), 0, 2, &insns);
+	bool ok = count == 2 && unsigned_immediates == 1 &&
+		  signed_immediates == 1 && strstr(insns[0].op_str, "wide") &&
+		  strstr(insns[1].op_str, "signed");
+	if (count)
+		cs_free(insns, count);
+	cs_close(&handle);
+	return ok;
+}
+
 int main(void)
 {
 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
@@ -120,5 +161,5 @@ int main(void)
 		if (!ok)
 			return 1;
 	}
-	return check_formatter() ? 0 : 1;
+	return check_formatter() && check_immediate_formatter() ? 0 : 1;
 }
