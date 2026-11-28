@@ -26,6 +26,22 @@ static bool has_register(const cs_regs registers, uint8_t count, x86_reg reg)
 	return false;
 }
 
+static bool check_text(const cs_insn *insn, const char *name,
+		       const char *mnemonic, const char *operands)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return check(!insn->mnemonic[0] && !insn->op_str[0], name,
+			     "DIET omits instruction text");
+	bool ok = check(strcmp(insn->mnemonic, mnemonic) == 0, name,
+			"mnemonic is exact");
+	if (strcmp(insn->op_str, operands) != 0) {
+		fprintf(stderr, "%s: operands were '%s', expected '%s'\n", name,
+			insn->op_str, operands);
+		ok = false;
+	}
+	return ok;
+}
+
 static bool check_memory(csh handle, const char *name, const uint8_t *code,
 			 size_t code_size, x86_insn expected_id,
 			 const char *expected_mnemonic,
@@ -44,13 +60,7 @@ static bool check_memory(csh handle, const char *name, const uint8_t *code,
 		return false;
 	success &= check(insn[0].id == expected_id, name,
 			 "public instruction ID is exact");
-	success &= check(strcmp(insn[0].mnemonic, expected_mnemonic) == 0,
-			 name, "mnemonic is exact");
-	if (strcmp(insn[0].op_str, expected_operands) != 0) {
-		fprintf(stderr, "%s: operands were '%s', expected '%s'\n", name,
-			insn[0].op_str, expected_operands);
-		success = false;
-	}
+	success &= check_text(insn, name, expected_mnemonic, expected_operands);
 	success &= check(insn[0].detail != NULL, name, "detail is available");
 	if (insn[0].detail != NULL) {
 		const cs_x86 *x86 = &insn[0].detail->x86;
@@ -88,17 +98,24 @@ static bool check_memory(csh handle, const char *name, const uint8_t *code,
 				x86->opcode[2] == code[2] &&
 				x86->opcode[3] == code[3],
 			name, "raw EVEX payload is preserved");
-		success &= check(
-			cs_regs_access(handle, &insn[0], regs_read,
-				       &regs_read_count, regs_write,
-				       &regs_write_count) == CS_ERR_OK,
-			name, "register access query succeeds");
-		success &= check(has_register(regs_read, regs_read_count, base),
-				 name, "base is reported read");
-		if (index != X86_REG_INVALID)
-			success &= check(
-				has_register(regs_read, regs_read_count, index), name,
-				"index is reported read");
+		const cs_err err = cs_regs_access(handle, insn, regs_read,
+						  &regs_read_count, regs_write,
+						  &regs_write_count);
+		if (cs_support(CS_SUPPORT_DIET)) {
+			success &= check(err == CS_ERR_DIET, name,
+					 "DIET register access status");
+		} else {
+			success &= check(err == CS_ERR_OK, name,
+					 "register access query succeeds");
+			success &= check(has_register(regs_read,
+						      regs_read_count, base),
+					 name, "base is reported read");
+			if (index != X86_REG_INVALID)
+				success &= check(
+					has_register(regs_read, regs_read_count,
+						     index),
+					name, "index is reported read");
+		}
 	}
 	cs_free(insn, count);
 	return success;
@@ -122,13 +139,7 @@ static bool check_gpr_source(csh handle, bool att_syntax)
 		return false;
 	success &= check(insn[0].id == X86_INS_VCVTSI2SS, name,
 			 "public instruction ID is exact");
-	success &= check(strcmp(insn[0].mnemonic, expected_mnemonic) == 0,
-			 name, "mnemonic is exact");
-	if (strcmp(insn[0].op_str, expected_operands) != 0) {
-		fprintf(stderr, "%s: operands were '%s', expected '%s'\n", name,
-			insn[0].op_str, expected_operands);
-		success = false;
-	}
+	success &= check_text(insn, name, expected_mnemonic, expected_operands);
 	if (insn[0].detail != NULL) {
 		const cs_x86 *x86 = &insn[0].detail->x86;
 		bool found_source = false;
@@ -139,8 +150,10 @@ static bool check_gpr_source(csh handle, bool att_syntax)
 			const cs_x86_op *operand = &x86->operands[operand_index];
 
 			if (operand->type == X86_OP_REG &&
-			    operand->reg == X86_REG_R29D && operand->size == 4 &&
-			    operand->access == CS_AC_READ)
+			    operand->reg == X86_REG_R29D &&
+			    operand->size == 4 &&
+			    (cs_support(CS_SUPPORT_DIET) ||
+			     operand->access == CS_AC_READ))
 				found_source = true;
 		}
 		success &= check(found_source, name,
@@ -232,9 +245,8 @@ int main(void)
 			 "ignored-register-bits",
 			 "an unused B4 does not alter vector operands");
 	if (count == 1)
-		success &= check(strcmp(insn[0].op_str,
-					"zmm2 {k5}, zmm3, zmm4") == 0,
-				 "ignored-register-bits", "vector text is exact");
+		success &= check_text(insn, "ignored-register-bits", "vaddps",
+				      "zmm2 {k5}, zmm3, zmm4");
 	cs_free(insn, count);
 	insn = NULL;
 	count = cs_disasm(handle, register_x4, sizeof(register_x4), 0x1000, 1,
@@ -249,16 +261,23 @@ int main(void)
 		"zmm1 {k2}, zmmword ptr [r29 + zmm30*4]", X86_REG_R29,
 		X86_REG_ZMM30, 4, 0);
 
+	if (cs_support(CS_SUPPORT_DIET)) {
+		success &= check(cs_option(handle, CS_OPT_SYNTAX,
+					   CS_OPT_SYNTAX_ATT) == CS_ERR_DIET,
+				 "setup", "DIET AT&T syntax status");
+	}
 #ifndef CAPSTONE_X86_ATT_DISABLE
-	success &= check(cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ==
-				 CS_ERR_OK,
-			 "setup", "select AT&T syntax");
-	success &= check_memory(
-		handle, "sib-att", sib_memory, sizeof(sib_memory),
-		X86_INS_VMOVDQU32, "vmovdqu32",
-		"0x40(%r29, %r30, 4), %zmm1 {%k3} {z}", X86_REG_R29,
-		X86_REG_R30, 4, 0x40);
-	success &= check_gpr_source(handle, true);
+	else {
+		success &= check(cs_option(handle, CS_OPT_SYNTAX,
+					   CS_OPT_SYNTAX_ATT) == CS_ERR_OK,
+				 "setup", "select AT&T syntax");
+		success &= check_memory(handle, "sib-att", sib_memory,
+					sizeof(sib_memory), X86_INS_VMOVDQU32,
+					"vmovdqu32",
+					"0x40(%r29, %r30, 4), %zmm1 {%k3} {z}",
+					X86_REG_R29, X86_REG_R30, 4, 0x40);
+		success &= check_gpr_source(handle, true);
+	}
 #endif
 	success &= rejects_outside_64_bit(gpr_source, sizeof(gpr_source));
 	cs_close(&handle);

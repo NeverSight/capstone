@@ -35,6 +35,7 @@ static bool check_memory(cs_mode mode, const uint8_t *code, size_t size,
 	csh handle;
 	cs_insn *insn = NULL;
 	cs_x86 *x86;
+	const bool diet = cs_support(CS_SUPPORT_DIET);
 	cs_regs read, written;
 	uint8_t read_count, written_count;
 	uint8_t reference_code[5];
@@ -55,24 +56,29 @@ static bool check_memory(cs_mode mode, const uint8_t *code, size_t size,
 	    x86->operands[0].type != X86_OP_REG ||
 	    x86->operands[0].reg != destination ||
 	    x86->operands[0].size != destination_size ||
-	    x86->operands[0].access != CS_AC_WRITE ||
 	    x86->operands[1].type != X86_OP_MEM ||
 	    x86->operands[1].size != source_size ||
-	    x86->operands[1].access != CS_AC_READ ||
 	    x86->operands[1].mem.base != base ||
 	    x86->operands[1].mem.index != index ||
 	    x86->operands[1].mem.scale != 1 ||
 	    x86->operands[1].mem.disp != displacement ||
 	    x86->operands[1].mem.segment != segment)
 		goto free_insn;
-	if (cs_regs_access(handle, insn, read, &read_count, written,
-			   &written_count) != CS_ERR_OK ||
-	    !contains_reg(written, written_count, destination) ||
-	    (base != X86_REG_INVALID &&
-	     !contains_reg(read, read_count, base)) ||
-	    (index != X86_REG_INVALID &&
-	     !contains_reg(read, read_count, index)))
+	const cs_err access = cs_regs_access(handle, insn, read, &read_count,
+					     written, &written_count);
+	if (diet) {
+		if (access != CS_ERR_DIET)
+			goto free_insn;
+	} else if (access != CS_ERR_OK ||
+		   x86->operands[0].access != CS_AC_WRITE ||
+		   x86->operands[1].access != CS_AC_READ ||
+		   !contains_reg(written, written_count, destination) ||
+		   (base != X86_REG_INVALID &&
+		    !contains_reg(read, read_count, base)) ||
+		   (index != X86_REG_INVALID &&
+		    !contains_reg(read, read_count, index))) {
 		goto free_insn;
+	}
 	reference_code[reference_size++] = source_size == 8 ? 0xf2 : 0xf3;
 	if (destination_size == 8)
 		reference_code[reference_size++] = 0x48;
@@ -268,7 +274,9 @@ static bool check_other_opcodes(void)
 				 insn->op_str);
 		if (count != 1 || insn->size != cases[i].size ||
 		    insn->id != cases[i].id ||
-		    strcmp(text, cases[i].text) != 0) {
+		    (cs_support(CS_SUPPORT_DIET) ?
+			     insn->mnemonic[0] || insn->op_str[0] :
+			     strcmp(text, cases[i].text) != 0)) {
 			fprintf(stderr, "expected %s; decoded %s\n",
 				cases[i].text, text);
 			ok = false;

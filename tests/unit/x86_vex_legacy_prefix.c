@@ -36,7 +36,9 @@ static bool check_case(const prefix_case *test)
 			 insn->op_str);
 	ok = test->text && !unsupported ?
 		     count == 1 && insn->size == test->size &&
-			     strcmp(actual, test->text) == 0 :
+			     (cs_support(CS_SUPPORT_DIET) ?
+				      !insn->mnemonic[0] && !insn->op_str[0] :
+				      strcmp(actual, test->text) == 0) :
 		     count == 0;
 	if (!ok)
 		fprintf(stderr, "%s: decoded as \"%s\", expected %s\n",

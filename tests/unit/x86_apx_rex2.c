@@ -43,8 +43,17 @@ static bool has_register(const cs_regs registers, uint8_t count, x86_reg reg)
 	return false;
 }
 
+static bool register_name_matches(csh handle, x86_reg reg, const char *expected)
+{
+	const char *name = cs_reg_name(handle, reg);
+	return cs_support(CS_SUPPORT_DIET) ?
+		       name == NULL :
+		       name && strcmp(name, expected) == 0;
+}
+
 static bool test_rex2_case(csh handle, const rex2_case *test_case)
 {
+	const bool diet = cs_support(CS_SUPPORT_DIET);
 	cs_insn *insn = NULL;
 	bool success = true;
 	size_t count = cs_disasm(handle, test_case->code, test_case->code_size,
@@ -57,9 +66,11 @@ static bool test_rex2_case(csh handle, const rex2_case *test_case)
 			 "instruction size is correct");
 	success &= check(insn[0].id == test_case->instruction,
 			 "public instruction ID is correct");
-	success &= check(strcmp(insn[0].mnemonic, test_case->mnemonic) == 0,
+	success &= check(strcmp(insn[0].mnemonic,
+				diet ? "" : test_case->mnemonic) == 0,
 			 "mnemonic is correct");
-	success &= check(strcmp(insn[0].op_str, test_case->op_str) == 0,
+	success &= check(strcmp(insn[0].op_str,
+				diet ? "" : test_case->op_str) == 0,
 			 "operand text is correct");
 	success &= check(insn[0].detail != NULL, "detail is available");
 
@@ -86,8 +97,6 @@ static bool test_rex2_case(csh handle, const rex2_case *test_case)
 		success &= check(x86->prefix[2] ==
 					 (test_case->operand_size_prefix ? 0x66 : 0),
 				 "operand-size prefix detail is correct");
-		success &= check(x86->eflags == test_case->eflags,
-				 "EFLAGS effects are correct");
 		if (x86->op_count == 2) {
 			const cs_x86_op *destination = &x86->operands[0];
 			const cs_x86_op *source = &x86->operands[1];
@@ -99,26 +108,38 @@ static bool test_rex2_case(csh handle, const rex2_case *test_case)
 					 "destination register ID is correct");
 			success &= check(source->reg == test_case->source_reg,
 					 "source register ID is correct");
-			success &= check(strcmp(cs_reg_name(handle, destination->reg),
-						test_case->destination) == 0,
-					 "destination register is correct");
-			success &= check(strcmp(cs_reg_name(handle, source->reg),
-						test_case->source) == 0,
-					 "source register is correct");
+			success &= check(
+				register_name_matches(handle, destination->reg,
+						      test_case->destination),
+				"destination register is correct");
+			success &=
+				check(register_name_matches(handle, source->reg,
+							    test_case->source),
+				      "source register is correct");
 			success &= check(destination->size == test_case->operand_size &&
 						 source->size == test_case->operand_size,
 					 "operand widths are correct");
-			success &= check(destination->access ==
+			if (!diet) {
+				success &= check(
+					destination->access ==
 						test_case->destination_access,
-					 "destination access is correct");
-			success &= check(source->access == CS_AC_READ,
-					 "source is read-only");
+					"destination access is correct");
+				success &= check(source->access == CS_AC_READ,
+						 "source is read-only");
+			}
 		}
 
-		success &= check(cs_regs_access(handle, &insn[0], regs_read,
-						&regs_read_count, regs_write,
-						&regs_write_count) == CS_ERR_OK,
-				 "cs_regs_access succeeds");
+		const cs_err err = cs_regs_access(handle, insn, regs_read,
+						  &regs_read_count, regs_write,
+						  &regs_write_count);
+		if (diet) {
+			success &= check(err == CS_ERR_DIET,
+					 "DIET register access status");
+			goto done;
+		}
+		success &= check(x86->eflags == test_case->eflags,
+				 "EFLAGS effects are correct");
+		success &= check(err == CS_ERR_OK, "cs_regs_access succeeds");
 		success &= check(regs_read_count == expected_read_count,
 				 "read register count is exact");
 		success &= check(regs_write_count == expected_write_count,
@@ -150,6 +171,7 @@ static bool test_rex2_case(csh handle, const rex2_case *test_case)
 		}
 	}
 
+done:
 	cs_free(insn, count);
 	return success;
 }
@@ -173,16 +195,11 @@ static bool test_register_names(csh handle)
 			char expected[8];
 			x86_reg reg =
 				families[family].first + (x86_reg)(number - 16);
-			const char *actual = cs_reg_name(handle, reg);
-
 			snprintf(expected, sizeof(expected), "r%u%s", number,
 				 families[family].suffix);
-			success &= check(actual != NULL,
-					 "extended register has a public name");
-			if (actual != NULL) {
-				success &= check(strcmp(actual, expected) == 0,
-						 "extended register name is exact");
-			}
+			success &= check(
+				register_name_matches(handle, reg, expected),
+				"extended register name matches the build profile");
 		}
 	}
 	return success;
@@ -190,6 +207,9 @@ static bool test_register_names(csh handle)
 
 static bool test_att_detail_order(csh handle)
 {
+	if (cs_support(CS_SUPPORT_DIET))
+		return cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ==
+		       CS_ERR_DIET;
 #ifdef CAPSTONE_X86_ATT_DISABLE
 	return cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ==
 		   CS_ERR_X86_ATT;
@@ -263,6 +283,7 @@ static bool test_att_detail_order(csh handle)
 /* mov dword ptr [r16], eax: REX2.B4 extends the ModR/M base. */
 static bool test_memory_destination(csh handle)
 {
+	const bool diet = cs_support(CS_SUPPORT_DIET);
 	static const uint8_t movd_memory[] = { 0xd5, 0x10, 0x89, 0x00 };
 	cs_insn *insn = NULL;
 	bool success = true;
@@ -274,10 +295,11 @@ static bool test_memory_destination(csh handle)
 	success &= check(insn[0].size == sizeof(movd_memory) &&
 				 insn[0].id == X86_INS_MOV,
 			 "REX2 memory destination size and ID are exact");
-	success &= check(strcmp(insn[0].mnemonic, "mov") == 0 &&
-				 strcmp(insn[0].op_str,
-					"dword ptr [r16], eax") == 0,
-			 "REX2 memory destination text is exact");
+	success &=
+		check(strcmp(insn[0].mnemonic, diet ? "" : "mov") == 0 &&
+			      strcmp(insn[0].op_str,
+				     diet ? "" : "dword ptr [r16], eax") == 0,
+		      "REX2 memory destination text is exact");
 	if (check(insn[0].detail != NULL, "memory detail is available")) {
 		const cs_x86 *x86 = &insn[0].detail->x86;
 
@@ -291,11 +313,12 @@ static bool test_memory_destination(csh handle)
 				x86->operands[0].mem.index == X86_REG_INVALID &&
 				x86->operands[0].mem.disp == 0 &&
 				x86->operands[0].size == 4 &&
-				x86->operands[0].access == CS_AC_WRITE &&
+				(diet ||
+				 x86->operands[0].access == CS_AC_WRITE) &&
 				x86->operands[1].type == X86_OP_REG &&
 				x86->operands[1].reg == X86_REG_EAX &&
 				x86->operands[1].size == 4 &&
-				x86->operands[1].access == CS_AC_READ,
+				(diet || x86->operands[1].access == CS_AC_READ),
 			"REX2 memory operand detail is exact");
 	} else {
 		success = false;
