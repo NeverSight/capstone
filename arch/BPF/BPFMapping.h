@@ -12,6 +12,12 @@ bool BPF_getFeature(const cs_mode mode, const cs_mode feature);
 
 #define EBPF_MODE(mode) (((mode) & CS_MODE_BPF_EXTENDED) != 0)
 
+typedef struct BPFRegisterName {
+	char text[4];
+	uint8_t length;
+} BPFRegisterName;
+
+const BPFRegisterName *BPF_getRegisterName(csh handle, unsigned int reg);
 const char *BPF_group_name(csh handle, unsigned int id);
 const char *BPF_insn_name(csh handle, unsigned int id);
 const char *BPF_reg_name(csh handle, unsigned int reg);

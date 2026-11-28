@@ -232,7 +232,7 @@ test_cases:
     expected:
       insns:
         -
-          asm_text: "ldindw [skb+r9]"
+          asm_text: "ldindw [skb+r9-0x3b281895]"
   -
     input:
       bytes: [ 0x44, 0x16, 0xf7, 0x98, 0xf7, 0x02, 0x92, 0x94 ]
@@ -268,7 +268,7 @@ test_cases:
     expected:
       insns:
         -
-          asm_text: "ldindh [skb+r7]"
+          asm_text: "ldindh [skb+r7+0xd5a0eeb]"
   -
     input:
       bytes: [ 0x4c, 0x81, 0x0a, 0x66, 0xfc, 0x32, 0x61, 0xc4 ]
@@ -304,7 +304,7 @@ test_cases:
     expected:
       insns:
         -
-          asm_text: "ldindb [skb+r3]"
+          asm_text: "ldindb [skb+r3+0x6cd17004]"
   -
     input:
       bytes: [ 0x54, 0x40, 0x0a, 0x6a, 0x4a, 0xe8, 0xab, 0xfb ]

@@ -146,7 +146,7 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
 	/*
 	 * - IMM: lddw dst, imm64
 	 * - ABS: ld{w,h,b} [k]
-	 * - IND: ld{w,h,b} [src]
+	 * - IND: ld{w,h,b} [src+k]
 	 * - MEM: ldx{w,h,b,dw} dst, [src+off]
 	 */
 	if (BPF_CLASS(bpf->op) == BPF_CLASS_LD) {
@@ -159,10 +159,14 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
 			MCOperand_CreateImm0(MI, bpf->k);
 			return true;
 		case BPF_MODE_ABS:
-			MCOperand_CreateImm0(MI, bpf->k);
-			return true;
 		case BPF_MODE_IND:
-			CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
+			/* Legacy packet loads have byte, halfword and word forms. */
+			if (BPF_SIZE(bpf->op) == BPF_SIZE_DW)
+				return false;
+			if (BPF_MODE(bpf->op) == BPF_MODE_IND) {
+				CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
+			}
+			MCOperand_CreateImm0(MI, bpf->k);
 			return true;
 		}
 		return false;

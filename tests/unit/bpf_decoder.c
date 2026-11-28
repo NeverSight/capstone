@@ -162,6 +162,72 @@ static bool check_offsets(void)
 	return ok;
 }
 
+/* Indexed legacy packet loads add a signed imm32 to the source register. */
+static bool check_packet_index(void)
+{
+	static const struct {
+		uint8_t bytes[8];
+		cs_mode endian;
+		const char *text;
+		uint32_t displacement;
+	} cases[] = {
+		{ { 0x40, 0x30, 0, 0, 0xff, 0xff, 0xff, 0x7f },
+		  CS_MODE_LITTLE_ENDIAN, "[skb+r3+0x7fffffff]", INT32_MAX },
+		{ { 0x48, 0x03, 0, 0, 0x80, 0, 0, 0 },
+		  CS_MODE_BIG_ENDIAN, "[skb+r3-0x80000000]", (uint32_t)INT32_MIN },
+		{ { 0x50, 0x30, 0, 0, 0, 0, 0, 0 },
+		  CS_MODE_LITTLE_ENDIAN, "[skb+r3]", 0 }
+	};
+	/* The eight-byte packet width has no ABS or IND encoding. */
+	csh probe;
+	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &probe) != CS_ERR_OK)
+		return false;
+	bool rejected = true;
+	for (unsigned i = 0; i < 2; ++i) {
+		uint8_t bytes[8] = { i ? 0x58 : 0x38, 0, 0, 0, 0, 0, 0, 0 };
+		cs_insn *invalid = NULL;
+		size_t n = cs_disasm(probe, bytes, sizeof(bytes), 0, 1, &invalid);
+		if (n) {
+			rejected = false;
+			cs_free(invalid, n);
+		}
+	}
+	cs_close(&probe);
+	if (!rejected)
+		return false;
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		csh handle;
+		if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED | cases[i].endian,
+			    &handle) != CS_ERR_OK)
+			return false;
+		bool ok = cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK;
+		for (unsigned u = 0; ok && u < 2; ++u) {
+			cs_insn *insn = NULL;
+			ok = cs_option(handle, CS_OPT_UNSIGNED,
+				       u ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
+			size_t n = cs_disasm(handle, cases[i].bytes, 8, 0, 1, &insn);
+			if (n != 1) {
+				ok = false;
+				break;
+			}
+			const cs_bpf *bpf = &insn->detail->bpf;
+			const cs_bpf_op *mem = &bpf->operands[0];
+			ok = ok && strcmp(insn->op_str, cases[i].text) == 0 &&
+			     bpf->op_count == 1 && mem->type == BPF_OP_MEM &&
+			     mem->is_pkt && mem->is_signed &&
+			     mem->mem.base == BPF_REG_R3 &&
+			     mem->mem.disp == cases[i].displacement;
+			cs_free(insn, n);
+		}
+		cs_close(&handle);
+		if (!ok)
+			return false;
+	}
+	return true;
+}
+
 static bool check_alu_access(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -216,7 +282,7 @@ static bool check_alu_access(void)
 
 int main(void)
 {
-	if (!check_offsets() || !check_alu_access())
+	if (!check_offsets() || !check_packet_index() || !check_alu_access())
 		return 1;
 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
 			      vsnprintf };

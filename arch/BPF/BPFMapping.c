@@ -180,28 +180,40 @@ const char *BPF_insn_name(csh handle, unsigned int id)
 #endif
 }
 
-const char *BPF_reg_name(csh handle, unsigned int reg)
+const BPFRegisterName *BPF_getRegisterName(csh handle, unsigned int reg)
 {
 #ifndef CAPSTONE_DIET
+#define BPF_REGISTER(name) { name, sizeof(name) - 1 }
+	static const BPFRegisterName names[BPF_REG_ENDING] = {
+		[BPF_REG_A] = BPF_REGISTER("a"),
+		[BPF_REG_X] = BPF_REGISTER("x"),
+		[BPF_REG_R0] = BPF_REGISTER("r0"),
+		[BPF_REG_R1] = BPF_REGISTER("r1"),
+		[BPF_REG_R2] = BPF_REGISTER("r2"),
+		[BPF_REG_R3] = BPF_REGISTER("r3"),
+		[BPF_REG_R4] = BPF_REGISTER("r4"),
+		[BPF_REG_R5] = BPF_REGISTER("r5"),
+		[BPF_REG_R6] = BPF_REGISTER("r6"),
+		[BPF_REG_R7] = BPF_REGISTER("r7"),
+		[BPF_REG_R8] = BPF_REGISTER("r8"),
+		[BPF_REG_R9] = BPF_REGISTER("r9"),
+		[BPF_REG_R10] = BPF_REGISTER("r10"),
+	};
+#undef BPF_REGISTER
 	if (EBPF_MODE(((cs_struct *)handle)->mode)) {
-		if (reg < BPF_REG_R0 || reg > BPF_REG_R10)
-			return NULL;
-		static const char reg_names[11][4] = { "r0", "r1", "r2", "r3",
-						       "r4", "r5", "r6", "r7",
-						       "r8", "r9", "r10" };
-		return reg_names[reg - BPF_REG_R0];
+		if (reg >= BPF_REG_R0 && reg <= BPF_REG_R10)
+			return &names[reg];
+	} else if (reg == BPF_REG_A || reg == BPF_REG_X) {
+		return &names[reg];
 	}
-
-	/* cBPF mode */
-	if (reg == BPF_REG_A)
-		return "a";
-	else if (reg == BPF_REG_X)
-		return "x";
-	else
-		return NULL;
-#else
-	return NULL;
 #endif
+	return NULL;
+}
+
+const char *BPF_reg_name(csh handle, unsigned int reg)
+{
+	const BPFRegisterName *name = BPF_getRegisterName(handle, reg);
+	return name ? name->text : NULL;
 }
 
 void BPF_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)

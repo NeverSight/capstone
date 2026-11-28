@@ -115,15 +115,10 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
 			break;
 		case BPF_MODE_IND:
 			op = MCInst_getOperand(MI, 0);
-			if (EBPF_MODE(MI->csh->mode))
-				push_op_mem(bpf, MCOperand_getReg(op), 0x0,
-					    true, true);
-			else {
-				op2 = MCInst_getOperand(MI, 1);
-				push_op_mem(bpf, MCOperand_getReg(op),
-					    (uint32_t)MCOperand_getImm(op2),
-					    false, true);
-			}
+			op2 = MCInst_getOperand(MI, 1);
+			push_op_mem(bpf, MCOperand_getReg(op),
+				    (uint32_t)MCOperand_getImm(op2),
+				    EBPF_MODE(MI->csh->mode), true);
 			break;
 		case BPF_MODE_MEM:
 			if (EBPF_MODE(MI->csh->mode)) {
@@ -271,6 +266,16 @@ static inline void print_token(SStream *O, const char *text)
 		SStream_concat(O, text);
 }
 
+static void print_register(MCInst *MI, SStream *O, bpf_reg reg)
+{
+	const BPFRegisterName *name = BPF_getRegisterName((csh)MI->csh, reg);
+	if (name && can_write_token(O)) {
+		SStream_concat0_small(O, name->text, name->length);
+		return;
+	}
+	print_token(O, name ? name->text : NULL);
+}
+
 static void print_signed_offset(SStream *O, int16_t offset)
 {
 	/* A prefixed markup has one closing delimiter per original token. */
@@ -294,7 +299,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		print_token(O, "invalid");
 		break;
 	case BPF_OP_REG:
-		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
+		print_register(MI, O, op->reg);
 		break;
 	case BPF_OP_IMM:
 		if (can_write_token(O)) {
@@ -330,21 +335,16 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
 			print_token(O, "skb");
 
-			if (op->mem.base != BPF_REG_INVALID)
+			if (op->mem.base != BPF_REG_INVALID) {
 				SStream_concat(O, "+%s",
 					       BPF_reg_name((csh)MI->csh,
 							    op->mem.base));
-			else {
-				if (op->is_signed)
-					printInt32HexOffset(O, op->mem.disp);
-				else
-					SStream_concat(O, "+0x%" PRIx32,
-						       op->mem.disp);
 			}
+			if (op->mem.base == BPF_REG_INVALID || op->mem.disp)
+				printInt32HexOffset(O, (int32_t)op->mem.disp);
 		} else {
 			if (op->mem.base != BPF_REG_INVALID)
-				print_token(O, BPF_reg_name((csh)MI->csh,
-							    op->mem.base));
+				print_register(MI, O, op->mem.base);
 			if (op->mem.disp != 0) {
 				if (op->mem.base != BPF_REG_INVALID) {
 					// if operation is signed, then it always uses off, not k
