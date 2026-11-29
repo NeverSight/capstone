@@ -22,9 +22,28 @@
 #include "X86MemoryOutputImpl.h"
 #undef X86_IMMEDIATE_WIDE
 #undef X86_MEMORY_IMMEDIATE
+#ifdef X86_COPY_I386_MEMORY_FIELDS
+/* The base-memory reader has consumed a two-byte opcode and ModR/M
+ * header, optionally followed by a SIB and a one- or four-byte displacement. */
+static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
+				     unsigned offset, unsigned disp_size)
+{
+	memcpy(out, code, 2);
+	if (offset == 3)
+		out[2] = code[2];
+	if (disp_size == 1)
+		out[offset] = code[offset];
+	else if (disp_size == 4)
+		memcpy(out + offset, code + offset, 4);
+}
+
+#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+	copyMemory32Bytes(out, code, offset, disp_size)
+#endif
 #define X86_BASE_ONLY_SIB
 #include "X86MemoryOutputImpl.h"
 #undef X86_BASE_ONLY_SIB
+#undef X86_COPY_MEMORY_BYTES
 
 #define X86_EXTEND32_MEMORY writeExtendMemory32
 #include "X86MemoryOutputImpl.h"

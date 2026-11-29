@@ -115,7 +115,11 @@ bool X86_writeMemoryOutput(
 	}
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)length;
+#ifdef X86_COPY_MEMORY_BYTES
+	X86_COPY_MEMORY_BYTES(insn->bytes, code, length, offset, disp_size);
+#else
 	memcpy(insn->bytes, code, length);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
