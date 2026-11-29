@@ -156,6 +156,15 @@ endforeach()
 
 if(capstone_enabled_architectures STREQUAL "X86")
     add_compile_definitions(CAPSTONE_X86_ONLY)
+    # Classify i386 register and memory operand forms with the opcode lookup.
+    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+       AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+    endif()
 elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
 elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;X86")
@@ -1126,6 +1135,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
+        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
         # The i386 base-memory reader has already determined its SIB and displacement lengths.
         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")

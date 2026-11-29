@@ -64,7 +64,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned prefix_class = escaped ? 3 :
 				      has_rex ? ((rex & 8) ? 2 : 1) :
 						0;
+#ifdef X86_I386_MODRM_PLANS
+	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
+	const unsigned plan = (uint16_t)descriptor;
+#else
 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+#endif
 	if (!plan) {
 #ifdef X86_OUTPUT_MISS
 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
@@ -88,6 +93,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 						  rex, modrm);
 		}
 #endif
+#ifdef X86_I386_MODRM_PLANS
+		base_memory = modrm < 0xc0;
+		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
+		if (!(descriptor & (1u << (16 + kind))))
+			return false;
+#else
 		if (modrm < 0xc0) {
 			/* The generated ALU, TEST and MOV register rows also
              * describe their memory forms. XCHG and immediates
@@ -110,6 +121,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		} else if (opcode == 0x8d || opcode == 0xff) {
 			return false;
 		}
+#endif
 	}
 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
 		return false;
