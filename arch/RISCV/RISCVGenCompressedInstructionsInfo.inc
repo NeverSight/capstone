@@ -8,6 +8,14 @@
 \*===----------------------------------------------------------------------===*/
 
 
+#ifdef CAPSTONE_RISCV_ONLY
+#define RISCV_COMPRESS_CONTAINS(MI, Class, Reg, First, Last) \
+  ((unsigned)((Reg) - (First)) <= (unsigned)((Last) - (First)))
+#else
+#define RISCV_COMPRESS_CONTAINS(MI, Class, Reg, First, Last) \
+  MCRegisterClass_contains(MCRegisterInfo_getRegClass((MI)->MRI, (Class)), (Reg))
+#endif
+
 #ifdef GEN_COMPRESS_INSTR
 #undef GEN_COMPRESS_INSTR
 
@@ -159,9 +167,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_MV);
       // Operand: rs1
@@ -175,9 +183,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_MV);
       // Operand: rs1
@@ -191,9 +199,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31))) {
       // c.add	$rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_ADD);
       // Operand: rs1_wb
@@ -209,9 +217,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.add	$rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_ADD);
       // Operand: rs1_wb
@@ -228,9 +236,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_ADDI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // c.addi4spn	$rd, $rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_ADDI4SPN);
@@ -259,7 +267,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 2)) {
       // c.addi	$rd, $imm
       MCInst_setOpcode(OutInst, RISCV_C_ADDI);
@@ -276,7 +284,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 3)) {
       // c.li	$rd, $imm
       MCInst_setOpcode(OutInst, RISCV_C_LI);
@@ -308,9 +316,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_MV);
       // Operand: rs1
@@ -328,7 +336,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 3)) {
       // c.addiw	$rd, $imm
       MCInst_setOpcode(OutInst, RISCV_C_ADDIW);
@@ -346,7 +354,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 3)) {
       // c.li	$rd, $imm
       MCInst_setOpcode(OutInst, RISCV_C_LI);
@@ -365,9 +373,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.addw	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_ADDW);
       // Operand: rd_wb
@@ -384,9 +392,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.addw	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_ADDW);
       // Operand: rd_wb
@@ -409,7 +417,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.w	$rd
       MCInst_setOpcode(OutInst, RISCV_C_ZEXT_W);
       // Operand: rd_wb
@@ -426,9 +434,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.and	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_AND);
       // Operand: rd_wb
@@ -444,9 +452,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.and	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_AND);
       // Operand: rd_wb
@@ -465,7 +473,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 3)) {
       // c.andi	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_ANDI);
@@ -484,7 +492,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 255) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.b	$rd
       MCInst_setOpcode(OutInst, RISCV_C_ZEXT_B);
       // Operand: rd_wb
@@ -501,7 +509,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.beqz	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_BEQZ);
@@ -516,7 +524,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 0)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.beqz	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_BEQZ);
@@ -534,7 +542,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.bnez	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_BNEZ);
@@ -549,7 +557,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 0)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.bnez	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_BNEZ);
@@ -575,9 +583,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_D, RISCV_F15_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.fld	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FLD);
@@ -593,9 +601,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.fldsp	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FLDSP);
@@ -615,9 +623,9 @@ static bool compressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_F, RISCV_F15_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.flw	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FLW);
@@ -634,9 +642,9 @@ static bool compressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.flwsp	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FLWSP);
@@ -655,9 +663,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_D, RISCV_F15_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.fsd	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FSD);
@@ -673,9 +681,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.fsdsp	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FSDSP);
@@ -695,9 +703,9 @@ static bool compressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_F, RISCV_F15_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.fsw	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FSW);
@@ -714,9 +722,9 @@ static bool compressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.fswsp	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_FSWSP);
@@ -764,7 +772,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.jr	$rs1
       MCInst_setOpcode(OutInst, RISCV_C_JR);
       // Operand: rs1
@@ -778,7 +786,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.jalr	$rs1
       MCInst_setOpcode(OutInst, RISCV_C_JALR);
       // Operand: rs1
@@ -791,9 +799,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_LBU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 11)) {
       // c.lbu	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LBU);
@@ -812,9 +820,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.ld	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LD);
@@ -830,9 +838,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.ldsp	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LDSP);
@@ -850,9 +858,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_LH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.lh	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LH);
@@ -870,9 +878,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_LHU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.lhu	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LHU);
@@ -906,9 +914,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_LW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.lw	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LW);
@@ -923,9 +931,9 @@ static bool compressInst(MCInst *OutInst,
     } // if
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.lwsp	$rd, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_LWSP);
@@ -946,9 +954,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.mul	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_MUL);
       // Operand: rd_wb
@@ -965,9 +973,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.mul	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_MUL);
       // Operand: rd_wb
@@ -986,9 +994,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.or	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_OR);
       // Operand: rd_wb
@@ -1004,9 +1012,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.or	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_OR);
       // Operand: rd_wb
@@ -1023,9 +1031,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_SB: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 11)) {
       // c.sb	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SB);
@@ -1044,9 +1052,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.sd	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SD);
@@ -1062,9 +1070,9 @@ static bool compressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.sdsp	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SDSP);
@@ -1085,7 +1093,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.sext.b	$rd
       MCInst_setOpcode(OutInst, RISCV_C_SEXT_B);
       // Operand: rd_wb
@@ -1103,7 +1111,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.sext.h	$rd
       MCInst_setOpcode(OutInst, RISCV_C_SEXT_H);
       // Operand: rd_wb
@@ -1118,9 +1126,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_SH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.sh	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SH);
@@ -1140,7 +1148,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.slli	$rd, $imm
       MCInst_setOpcode(OutInst, RISCV_C_SLLI);
@@ -1160,7 +1168,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.srai	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_SRAI);
@@ -1180,7 +1188,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.srli	$rs1, $imm
       MCInst_setOpcode(OutInst, RISCV_C_SRLI);
@@ -1228,9 +1236,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.sub	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_SUB);
       // Operand: rd_wb
@@ -1250,9 +1258,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.subw	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_SUBW);
       // Operand: rd_wb
@@ -1269,9 +1277,9 @@ static bool compressInst(MCInst *OutInst,
     case RISCV_SW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.sw	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SW);
@@ -1286,9 +1294,9 @@ static bool compressInst(MCInst *OutInst,
     } // if
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       RISCVValidateMCOperandForCompress(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.swsp	$rs2, ${imm}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_C_SWSP);
@@ -1317,9 +1325,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.xor	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_XOR);
       // Operand: rd_wb
@@ -1335,9 +1343,9 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.xor	$rd, $rs2
       MCInst_setOpcode(OutInst, RISCV_C_XOR);
       // Operand: rd_wb
@@ -1358,7 +1366,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == -1) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.not	$rd
       MCInst_setOpcode(OutInst, RISCV_C_NOT);
       // Operand: rd_wb
@@ -1376,7 +1384,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.h	$rd
       MCInst_setOpcode(OutInst, RISCV_C_ZEXT_H);
       // Operand: rd_wb
@@ -1394,7 +1402,7 @@ static bool compressInst(MCInst *OutInst,
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.h	$rd
       MCInst_setOpcode(OutInst, RISCV_C_ZEXT_H);
       // Operand: rd_wb
@@ -1479,11 +1487,11 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_ADD: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // add	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_ADD);
       // Operand: rd
@@ -1500,9 +1508,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_ADDI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // addi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ADDI);
@@ -1540,9 +1548,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_ADDI4SPN: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // addi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ADDI);
@@ -1561,9 +1569,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // addiw	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ADDIW);
@@ -1582,11 +1590,11 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // addw	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_ADDW);
       // Operand: rd
@@ -1603,11 +1611,11 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_AND: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // and	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_AND);
       // Operand: rd
@@ -1624,9 +1632,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_ANDI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // andi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ANDI);
@@ -1644,7 +1652,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_BEQZ: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 1), 2)) {
       // beq	$rs1, $rs2, $imm12
       MCInst_setOpcode(OutInst, RISCV_BEQ);
@@ -1662,7 +1670,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_BNEZ: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 1), 2)) {
       // bne	$rs1, $rs2, $imm12
       MCInst_setOpcode(OutInst, RISCV_BNE);
@@ -1690,9 +1698,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fld	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FLD);
@@ -1711,9 +1719,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fld	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FLD);
@@ -1733,9 +1741,9 @@ static bool uncompressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // flw	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FLW);
@@ -1755,9 +1763,9 @@ static bool uncompressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // flw	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FLW);
@@ -1776,9 +1784,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fsd	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FSD);
@@ -1797,9 +1805,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fsd	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FSD);
@@ -1819,9 +1827,9 @@ static bool uncompressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fsw	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FSW);
@@ -1841,9 +1849,9 @@ static bool uncompressInst(MCInst *OutInst,
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // fsw	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_FSW);
@@ -1890,7 +1898,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_JALR: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCOperand_CreateImm1(MI, 0), 1)) {
       // jalr	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_JALR);
@@ -1908,7 +1916,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_JR: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCOperand_CreateImm1(MI, 0), 1)) {
       // jalr	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_JALR);
@@ -1926,9 +1934,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LBU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // lbu	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LBU);
@@ -1947,9 +1955,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // ld	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LD);
@@ -1968,9 +1976,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // ld	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LD);
@@ -1988,9 +1996,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // lh	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LH);
@@ -2008,9 +2016,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LHU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // lhu	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LHU);
@@ -2028,7 +2036,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 1), 1)) {
       // addi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ADDI);
@@ -2046,7 +2054,7 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LUI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 1), 4)) {
       // lui	$rd, $imm20
       MCInst_setOpcode(OutInst, RISCV_LUI);
@@ -2062,9 +2070,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // lw	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LW);
@@ -2082,9 +2090,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_LWSP: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // lw	$rd, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_LW);
@@ -2103,11 +2111,11 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtM) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZmmul)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // mul	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_MUL);
       // Operand: rd
@@ -2124,9 +2132,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_MV: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCOperand_CreateImm1(MI, 0), 1)) {
       // addi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ADDI);
@@ -2160,9 +2168,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_NOT: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCOperand_CreateImm1(MI, -1), 1)) {
       // xori	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_XORI);
@@ -2180,11 +2188,11 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_OR: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // or	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_OR);
       // Operand: rd
@@ -2201,9 +2209,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SB: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sb	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SB);
@@ -2222,9 +2230,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sd	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SD);
@@ -2243,9 +2251,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sd	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SD);
@@ -2264,9 +2272,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZbb) &&
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31))) {
       // sext.b	$rd, $rs1
       MCInst_setOpcode(OutInst, RISCV_SEXT_B);
       // Operand: rd
@@ -2282,9 +2290,9 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZbb) &&
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31))) {
       // sext.h	$rd, $rs1
       MCInst_setOpcode(OutInst, RISCV_SEXT_H);
       // Operand: rd
@@ -2299,9 +2307,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sh	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SH);
@@ -2319,9 +2327,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SLLI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // slli	$rd, $rs1, $shamt
       MCInst_setOpcode(OutInst, RISCV_SLLI);
@@ -2339,9 +2347,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SRAI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // srai	$rd, $rs1, $shamt
       MCInst_setOpcode(OutInst, RISCV_SRAI);
@@ -2359,9 +2367,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SRLI: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 5)) {
       // srli	$rd, $rs1, $shamt
       MCInst_setOpcode(OutInst, RISCV_SRLI);
@@ -2407,11 +2415,11 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SUB: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // sub	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_SUB);
       // Operand: rd
@@ -2429,11 +2437,11 @@ static bool uncompressInst(MCInst *OutInst,
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // subw	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_SUBW);
       // Operand: rd
@@ -2450,9 +2458,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sw	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SW);
@@ -2470,9 +2478,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_SWSP: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCInst_getOperand(MI, 2), 1)) {
       // sw	$rs2, ${imm12}(${rs1})
       MCInst_setOpcode(OutInst, RISCV_SW);
@@ -2499,11 +2507,11 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_XOR: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X0, RISCV_X31))) {
       // xor	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_XOR);
       // Operand: rd
@@ -2520,9 +2528,9 @@ static bool uncompressInst(MCInst *OutInst,
     case RISCV_C_ZEXT_B: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       RISCVValidateMCOperandForUncompress(MI,MCOperand_CreateImm1(MI, 255), 1)) {
       // andi	$rd, $rs1, $imm12
       MCInst_setOpcode(OutInst, RISCV_ANDI);
@@ -2542,9 +2550,9 @@ static bool uncompressInst(MCInst *OutInst,
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31))) {
       // zext.h	$rd, $rs1
       MCInst_setOpcode(OutInst, RISCV_ZEXT_H_RV32);
       // Operand: rd
@@ -2558,9 +2566,9 @@ static bool uncompressInst(MCInst *OutInst,
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZbb) &&
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31))) {
       // zext.h	$rd, $rs1
       MCInst_setOpcode(OutInst, RISCV_ZEXT_H_RV64);
       // Operand: rd
@@ -2577,9 +2585,9 @@ static bool uncompressInst(MCInst *OutInst,
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZba) &&
       RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31))) {
       // add.uw	$rd, $rs1, $rs2
       MCInst_setOpcode(OutInst, RISCV_ADD_UW);
       // Operand: rd
@@ -2684,9 +2692,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31))) {
       // c.add	$rs1, $rs2
       // Operand: rs1_wb
       // Operand: rs1
@@ -2697,9 +2705,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.add	$rs1, $rs2
       // Operand: rs1_wb
       // Operand: rs1
@@ -2710,9 +2718,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       // Operand: rs1
       // Operand: rs2
@@ -2722,9 +2730,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       // Operand: rs1
       // Operand: rs2
@@ -2737,7 +2745,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 1)) {
       // c.addi	$rd, $imm
@@ -2761,9 +2769,9 @@ static bool isCompressibleInst(MCInst *MI) {
     } // if
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 3)) {
       // c.addi4spn	$rd, $rs1, $imm
@@ -2776,7 +2784,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 4)) {
       // c.li	$rd, $imm
@@ -2788,9 +2796,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.mv	$rs1, $rs2
       // Operand: rs1
       // Operand: rs2
@@ -2814,7 +2822,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 4)) {
       // c.addiw	$rd, $imm
@@ -2828,7 +2836,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 4)) {
       // c.li	$rd, $imm
@@ -2844,9 +2852,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.addw	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -2858,9 +2866,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.addw	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -2878,7 +2886,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.w	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -2891,9 +2899,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.and	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -2904,9 +2912,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.and	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -2920,7 +2928,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 4)) {
       // c.andi	$rs1, $imm
@@ -2935,7 +2943,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 255) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.b	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -2948,7 +2956,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.beqz	$rs1, $imm
@@ -2960,7 +2968,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 0)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.beqz	$rs1, $imm
@@ -2975,7 +2983,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.bnez	$rs1, $imm
@@ -2987,7 +2995,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 0)) == RISCV_X0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 5)) {
       // c.bnez	$rs1, $imm
@@ -3008,9 +3016,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_D, RISCV_F15_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.fld	$rd, ${imm}(${rs1})
@@ -3022,9 +3030,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.fldsp	$rd, ${imm}(${rs1})
@@ -3040,9 +3048,9 @@ static bool isCompressibleInst(MCInst *MI) {
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_F, RISCV_F15_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.flw	$rd, ${imm}(${rs1})
@@ -3055,9 +3063,9 @@ static bool isCompressibleInst(MCInst *MI) {
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.flwsp	$rd, ${imm}(${rs1})
@@ -3072,9 +3080,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_D, RISCV_F15_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.fsd	$rs2, ${imm}(${rs1})
@@ -3086,9 +3094,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtD) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcd)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR64RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR64RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_D, RISCV_F31_D)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.fsdsp	$rs2, ${imm}(${rs1})
@@ -3104,9 +3112,9 @@ static bool isCompressibleInst(MCInst *MI) {
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32CRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32CRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F8_F, RISCV_F15_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.fsw	$rs2, ${imm}(${rs1})
@@ -3119,9 +3127,9 @@ static bool isCompressibleInst(MCInst *MI) {
       !RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZce) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcf)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_FPR32RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_FPR32RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_F0_F, RISCV_F31_F)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.fswsp	$rs2, ${imm}(${rs1})
@@ -3161,7 +3169,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.jalr	$rs1
       // Operand: rs1
       return true;
@@ -3172,7 +3180,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == 0) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31))) {
       // c.jr	$rs1
       // Operand: rs1
       return true;
@@ -3182,9 +3190,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_LBU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 11)) {
       // c.lbu	$rd, ${imm}(${rs1})
@@ -3199,9 +3207,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.ld	$rd, ${imm}(${rs1})
@@ -3213,9 +3221,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.ldsp	$rd, ${imm}(${rs1})
@@ -3229,9 +3237,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_LH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.lh	$rd, ${imm}(${rs1})
@@ -3245,9 +3253,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_LHU: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.lhu	$rd, ${imm}(${rs1})
@@ -3274,9 +3282,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_LW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.lw	$rd, ${imm}(${rs1})
@@ -3287,9 +3295,9 @@ static bool isCompressibleInst(MCInst *MI) {
     } // if
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X1, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.lwsp	$rd, ${imm}(${rs1})
@@ -3306,9 +3314,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.mul	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3320,9 +3328,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.mul	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3336,9 +3344,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.or	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3349,9 +3357,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.or	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3363,9 +3371,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_SB: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 11)) {
       // c.sb	$rs2, ${imm}(${rs1})
@@ -3380,9 +3388,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 6)) {
       // c.sd	$rs2, ${imm}(${rs1})
@@ -3394,9 +3402,9 @@ static bool isCompressibleInst(MCInst *MI) {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit) &&
       (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 7)) {
       // c.sdsp	$rs2, ${imm}(${rs1})
@@ -3413,7 +3421,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.sext.b	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -3427,7 +3435,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.sext.h	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -3438,9 +3446,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_SH: {
     if (RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZcb) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 12)) {
       // c.sh	$rs2, ${imm}(${rs1})
@@ -3456,7 +3464,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0RegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X1, RISCV_X31)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.slli	$rd, $imm
@@ -3472,7 +3480,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.srai	$rs1, $imm
@@ -3488,7 +3496,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 14)) {
       // c.srli	$rs1, $imm
@@ -3526,9 +3534,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.sub	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3543,9 +3551,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.subw	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3557,9 +3565,9 @@ static bool isCompressibleInst(MCInst *MI) {
     case RISCV_SW: {
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 8)) {
       // c.sw	$rs2, ${imm}(${rs1})
@@ -3570,9 +3578,9 @@ static bool isCompressibleInst(MCInst *MI) {
     } // if
     if ((RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtC) || RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureStdExtZca)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 0)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 0)), RISCV_X0, RISCV_X31)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_SPRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_SPRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X2, RISCV_X2)) &&
       MCOperand_isImm(MCInst_getOperand(MI, 2)) &&
       RISCVValidateMachineOperand(MI,MCInst_getOperand(MI, 2), 9)) {
       // c.swsp	$rs2, ${imm}(${rs1})
@@ -3595,9 +3603,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15))) {
       // c.xor	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3608,9 +3616,9 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 2)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 2))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 2)))) &&
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 2)), RISCV_X8, RISCV_X15)) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.xor	$rd, $rs2
       // Operand: rd_wb
       // Operand: rd
@@ -3626,7 +3634,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isImm(MCInst_getOperand(MI, 2))) &&
       (MCOperand_getImm(MCInst_getOperand(MI, 2)) == -1) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.not	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -3640,7 +3648,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.h	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -3654,7 +3662,7 @@ static bool isCompressibleInst(MCInst *MI) {
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) && (MCOperand_isReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_getReg(MCInst_getOperand(MI, 1)) ==  MCOperand_getReg(MCInst_getOperand(MI, 0))) &&
       (MCOperand_isReg(MCInst_getOperand(MI, 1))) &&
-      (MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRCRegClassID),MCOperand_getReg(MCInst_getOperand(MI, 1))))) {
+      (RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRCRegClassID, MCOperand_getReg(MCInst_getOperand(MI, 1)), RISCV_X8, RISCV_X15))) {
       // c.zext.h	$rd
       // Operand: rd_wb
       // Operand: rd
@@ -3667,3 +3675,5 @@ static bool isCompressibleInst(MCInst *MI) {
 }
 
 #endif //GEN_CHECK_COMPRESS_INSTR
+
+#undef RISCV_COMPRESS_CONTAINS
