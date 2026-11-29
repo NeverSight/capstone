@@ -117,42 +117,43 @@ typedef enum AArch64CondCode { // Meaning (integer) Meaning (floating-point)
 
 inline static const char *AArch64CC_getCondCodeName(AArch64CC_CondCode Code)
 {
+#ifdef CAPSTONE_AARCH64_PACKED_CONDITION_NAMES
+	/* The condition field indexes sixteen two-character spellings. */
+	static const char names[][3] = {
+#define AARCH64_CONDITION_NAME(CC, Name) Name,
+#else
 	switch (Code) {
 	default:
 		assert(0 && "Unknown condition code");
-	case AArch64CC_EQ:
-		return "eq";
-	case AArch64CC_NE:
-		return "ne";
-	case AArch64CC_HS:
-		return "hs";
-	case AArch64CC_LO:
-		return "lo";
-	case AArch64CC_MI:
-		return "mi";
-	case AArch64CC_PL:
-		return "pl";
-	case AArch64CC_VS:
-		return "vs";
-	case AArch64CC_VC:
-		return "vc";
-	case AArch64CC_HI:
-		return "hi";
-	case AArch64CC_LS:
-		return "ls";
-	case AArch64CC_GE:
-		return "ge";
-	case AArch64CC_LT:
-		return "lt";
-	case AArch64CC_GT:
-		return "gt";
-	case AArch64CC_LE:
-		return "le";
-	case AArch64CC_AL:
-		return "al";
-	case AArch64CC_NV:
-		return "nv";
+#define AARCH64_CONDITION_NAME(CC, Name) case AArch64CC_##CC: return Name;
+#endif
+	AARCH64_CONDITION_NAME(EQ, "eq")
+	AARCH64_CONDITION_NAME(NE, "ne")
+	AARCH64_CONDITION_NAME(HS, "hs")
+	AARCH64_CONDITION_NAME(LO, "lo")
+	AARCH64_CONDITION_NAME(MI, "mi")
+	AARCH64_CONDITION_NAME(PL, "pl")
+	AARCH64_CONDITION_NAME(VS, "vs")
+	AARCH64_CONDITION_NAME(VC, "vc")
+	AARCH64_CONDITION_NAME(HI, "hi")
+	AARCH64_CONDITION_NAME(LS, "ls")
+	AARCH64_CONDITION_NAME(GE, "ge")
+	AARCH64_CONDITION_NAME(LT, "lt")
+	AARCH64_CONDITION_NAME(GT, "gt")
+	AARCH64_CONDITION_NAME(LE, "le")
+	AARCH64_CONDITION_NAME(AL, "al")
+	AARCH64_CONDITION_NAME(NV, "nv")
+#undef AARCH64_CONDITION_NAME
+#ifdef CAPSTONE_AARCH64_PACKED_CONDITION_NAMES
+	};
+	if ((unsigned)Code >= sizeof(names) / sizeof(names[0])) {
+		assert(0 && "Unknown condition code");
+		return names[AArch64CC_EQ];
 	}
+	return names[Code];
+#else
+	}
+#endif
 }
 
 inline static AArch64CC_CondCode
