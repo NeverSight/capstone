@@ -64,7 +64,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned prefix_class = escaped ? 3 :
 				      has_rex ? ((rex & 8) ? 2 : 1) :
 						0;
-#ifdef X86_I386_MODRM_PLANS
+#ifdef X86_AMD64_MODRM_PLANS
+	const uint16_t *plans = x86_amd64_modrm_plans[prefix_class];
+	const unsigned descriptor = plans[opcode];
+	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+#elif defined(X86_I386_MODRM_PLANS)
 	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
 	const unsigned plan = (uint16_t)descriptor;
 #else
@@ -93,7 +97,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 						  rex, modrm);
 		}
 #endif
-#ifdef X86_I386_MODRM_PLANS
+#ifdef X86_AMD64_MODRM_PLANS
+		if (!(descriptor & (0x1000u << (modrm >> 6))) ||
+		    ((descriptor & 0x0800u) && (modrm & 0x38) != 0x30))
+			return false;
+		base_memory = modrm < 0xc0;
+#elif defined(X86_I386_MODRM_PLANS)
 		base_memory = modrm < 0xc0;
 		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
 		if (!(descriptor & (1u << (16 + kind))))
@@ -143,6 +152,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 						     x86_simple_registers[3],
 						     wide);
 		}
+#ifdef X86_AMD64_MODRM_PLANS
+#define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
+#else
+#define X86_SCALAR_IMMEDIATE_ROW(op) (x86_simple_plans[wide][prefix_class][(op)] >> 2)
+#endif
 		unsigned row;
 		const struct X86SimpleRegister *reg = NULL;
 		if (plan == X86_PLAN_PUSH_IMMEDIATE) {
@@ -153,7 +167,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		} else if (plan == X86_PLAN_MOV_REG_IMM32) {
 			if (size < 5u + has_rex)
 				return false;
-			row = x86_simple_plans[wide][prefix_class][0x8b] >> 2;
+			row = X86_SCALAR_IMMEDIATE_ROW(0x8b);
 			reg = &x86_simple_registers[2][((rex & 1) << 3) |
 						       (opcode & 7)];
 		} else {
@@ -162,13 +176,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			const unsigned group = (modrm >> 3) & 7;
 			row = plan == X86_PLAN_SHIFT_IMM8 ?
 				      x86_shift_rows[wide][prefix_class][group] :
-				      x86_simple_plans[wide][prefix_class]
-						      [(group << 3) | 1] >>
-					      2;
+				      X86_SCALAR_IMMEDIATE_ROW((group << 3) | 1);
 			reg = &x86_simple_registers[(rex & 8) ? 3 : 2]
 						   [((rex & 1) << 3) |
 						    (modrm & 7)];
 		}
+#undef X86_SCALAR_IMMEDIATE_ROW
 		X86_writeImmediateOutput(code, insn, insn_size, rex,
 					 &x86_simple_outputs[row], reg);
 		return true;

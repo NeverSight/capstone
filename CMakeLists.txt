@@ -1137,6 +1137,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+        set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
         # The i386 base-memory reader has already determined its SIB and displacement lengths.
         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")

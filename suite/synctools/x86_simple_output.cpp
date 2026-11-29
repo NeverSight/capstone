@@ -1220,6 +1220,40 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
 	std::cout << "};\n#endif\n";
 }
 
+/* The low eleven bits form the regular row or a reserved immediate/vector
+ * plan. Bits 12..15 admit ModR/M.mod, and bit 11 limits FF to push memory.
+ * The optional indirect writer independently accepts FF /2 and /4. */
+static void emit_amd64_modrm_plans(const PlanTable &plans)
+{
+	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
+		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
+	for (const auto &prefix : plans[1]) {
+		std::cout << "\t{\n";
+		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+			const unsigned plan = prefix[opcode];
+			if (plan >= 0x7f8 && plan < X86_PLAN_PUSH_IMMEDIATE)
+				throw std::runtime_error("x86-64 output plan exceeds 11 bits");
+			unsigned record = plan & 0x7ff;
+			const unsigned form = plan & 3;
+			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
+				const bool pair_memory = pair_opcode(opcode) &&
+							 (opcode & 0xfe) != 0x86;
+				if (pair_memory || opcode == 0x8d || opcode == 0xff)
+					record |= 0x7000;
+				if (opcode == 0xff)
+					record |= 0x0800;
+				else if (opcode != 0x8d)
+					record |= 0x8000;
+			}
+			if (opcode % 8 == 0)
+				std::cout << "\t\t";
+			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+		}
+		std::cout << "\t},\n";
+	}
+	std::cout << "};\n#endif\n";
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2 && std::strcmp(argv[1], "--vex64-packed-memory") == 0) {
@@ -1413,6 +1447,7 @@ int main(int argc, char **argv)
 	std::cout << "};\n";
 
 	emit_i386_modrm_plans(plans);
+	emit_amd64_modrm_plans(plans);
 	std::cerr << "records=" << rows.size() - 1 << " plans=" << admitted
 		  << " encodings_checked=" << checked << " table_bytes="
 		  << sizeof(plans) + sizeof(regs) +

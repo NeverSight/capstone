@@ -165,9 +165,15 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 		const unsigned prefix_class =
 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
 		/* The MOV store row carries its operand width and access. */
+#ifdef X86_AMD64_MODRM_PLANS
+		const unsigned row =
+			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
+			 X86_SCALAR_PLAN_MASK) >> 2;
+#else
 		const unsigned row = x86_simple_plans[1][prefix_class]
 						     [0x88 | (primary & 1)] >>
 				     2;
+#endif
 		return writeMemoryImmediate64(code, size, insn, insn_size,
 					      &x86_simple_outputs[row],
 					      x86_simple_registers);

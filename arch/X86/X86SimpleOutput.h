@@ -62,13 +62,18 @@ enum X86SimpleForm {
 
 /* This plan gets its ALU row from ModR/M.reg. Its low bits select the
  * same register-only operand check as a register pair. */
-#define X86_PLAN_GROUP1_IMMEDIATE ((UINT16_MAX & ~3u) | X86_SIMPLE_REG_RM)
+#ifdef X86_AMD64_MODRM_PLANS
+#define X86_SCALAR_PLAN_MASK 0x07ffu
+#else
+#define X86_SCALAR_PLAN_MASK UINT16_MAX
+#endif
+#define X86_PLAN_GROUP1_IMMEDIATE ((X86_SCALAR_PLAN_MASK & ~3u) | X86_SIMPLE_REG_RM)
 
 /* The vector escape uses the next reserved plan and has no register-pair ModR/M. */
-#define X86_PLAN_PUSH_IMMEDIATE ((UINT16_MAX & ~7u) | X86_SIMPLE_FIXED)
-#define X86_PLAN_VECTOR UINT16_MAX
-#define X86_PLAN_SHIFT_IMM8 ((UINT16_MAX & ~3u) | X86_SIMPLE_RM_REG)
-#define X86_PLAN_MOV_REG_IMM32 ((UINT16_MAX & ~3u) | X86_SIMPLE_FIXED)
+#define X86_PLAN_PUSH_IMMEDIATE ((X86_SCALAR_PLAN_MASK & ~7u) | X86_SIMPLE_FIXED)
+#define X86_PLAN_VECTOR X86_SCALAR_PLAN_MASK
+#define X86_PLAN_SHIFT_IMM8 ((X86_SCALAR_PLAN_MASK & ~3u) | X86_SIMPLE_RM_REG)
+#define X86_PLAN_MOV_REG_IMM32 ((X86_SCALAR_PLAN_MASK & ~3u) | X86_SIMPLE_FIXED)
 
 CAPSTONE_INTERNAL bool
 X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
