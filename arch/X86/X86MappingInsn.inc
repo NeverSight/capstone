@@ -68361,28 +68361,28 @@
 {
 	X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
 	X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
 	X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
-	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD, 0,
+	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
@@ -68410,35 +68410,35 @@
 {
 	X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
 	X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
 	X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
 	X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
 {
-	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS, 0,
+	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
@@ -68466,7 +68466,7 @@
 {
 	X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS, 0,
 #ifndef CAPSTONE_DIET
-	{ 0 }, { 0 }, { 0 }, 0, 0
+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
 #endif
 },
 
