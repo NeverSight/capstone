@@ -28,6 +28,16 @@ static const struct FeatureCase cases[] = {
 	  CS_MODE_V8,
 	  ARM_INS_CRC32B,
 	  { 0xc1, 0xfa, 0x82, 0xf0 } },
+	{ CS_ARCH_PPC,
+	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR7,
+	  CS_MODE_PWR8,
+	  PPC_INS_LBARX,
+	  { 0x7c, 0x43, 0x20, 0x68 } },
+	{ CS_ARCH_PPC,
+	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR10,
+	  CS_MODE_PPC_ISA_FUTURE,
+	  PPC_INS_SUBFUS,
+	  { 0x7c, 0x64, 0x28, 0x90 } },
 	{ CS_ARCH_RISCV,
 	  CS_MODE_RISCV32,
 	  CS_MODE_RISCV_FD,
@@ -63,7 +73,7 @@ int main(void)
 			cs_insn *insn = cs_malloc(handle);
 			if (!insn)
 				return 1;
-			// RISC-V replaces its mode; ARM backends currently add mode bits.
+			// RISC-V replaces its mode; the ARM and PowerPC backends add mode bits.
 			// Reopen those handles to test a disabled feature again.
 			for (unsigned attempt = 0; attempt < 4; ++attempt) {
 				if (attempt == 2 &&

@@ -63,6 +63,14 @@ ppc_reg PPC_map_register(unsigned int r);
 
 bool PPC_getFeatureBits(unsigned int mode, unsigned int feature);
 
+/* Dedicated readers can fold a fixed feature at its call site. */
+#ifdef CAPSTONE_PPC_DEDICATED_MAPPING
+#include "PPCFeatureBits.h"
+#define PPC_fixedFeature PPC_featureInMode
+#else
+#define PPC_fixedFeature PPC_getFeatureBits
+#endif
+
 void PPC_add_cs_detail_0(MCInst *MI, ppc_op_group op_group, unsigned OpNo);
 void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned OpNo,
 			 const char *Modifier);

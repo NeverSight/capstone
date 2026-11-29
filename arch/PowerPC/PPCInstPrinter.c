@@ -67,7 +67,7 @@ static inline bool showRegistersWithPercentPrefix(const MCInst *MI,
 {
 	if ((MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) ||
 	    !(MI->csh->syntax & CS_OPT_SYNTAX_PERCENT) ||
-	    PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
+	    PPC_fixedFeature(MI->csh->mode, PPC_FeatureModernAIXAs))
 		return false;
 
 	switch (RegName[0]) {
@@ -429,7 +429,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
 		// Branches can take an immediate operand. This is used by the branch
 		// selection pass to print, for example `.+8` (for ELF) or `$+8` (for
 		// AIX) to express an eight byte displacement from the program counter.
-		if (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
+		if (!PPC_fixedFeature(MI->csh->mode, PPC_FeatureModernAIXAs))
 			SStream_concat0(O, ".");
 		else
 			SStream_concat0(O, "$");
@@ -589,7 +589,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 	// symbol reference, the instruction syntax is changed to look like a load
 	// operation, i.e:
 	//     Transform:  addis $rD, $rA, $src --> addis $rD, $src($rA).
-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs) &&
+	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureModernAIXAs) &&
 	    (MCInst_getOpcode(MI) == PPC_ADDIS8 ||
 	     MCInst_getOpcode(MI) == PPC_ADDIS) &&
 	    MCOperand_isExpr(MCInst_getOperand(MI, (2)))) {
@@ -684,7 +684,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 	// the "modern assembler" is available.
 	if ((MCInst_getOpcode(MI) == PPC_DCBT ||
 	     MCInst_getOpcode(MI) == PPC_DCBTST) &&
-	    (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))) {
+	    (!PPC_fixedFeature(MI->csh->mode, PPC_FeatureModernAIXAs))) {
 		unsigned char TH = MCOperand_getImm(MCInst_getOperand(MI, (0)));
 		SStream_concat0(O, "dcbt");
 		if (MCInst_getOpcode(MI) == PPC_DCBTST)
@@ -694,7 +694,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 		SStream_concat0(O, " ");
 
 		bool IsBookE =
-			PPC_getFeatureBits(MI->csh->mode, PPC_FeatureBookE);
+			PPC_fixedFeature(MI->csh->mode, PPC_FeatureBookE);
 		if (IsBookE && TH != 0 && TH != 16) {
 			printUInt32(O, (unsigned int)TH);
 			SStream_concat0(O, ", ");
