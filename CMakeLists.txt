@@ -233,6 +233,17 @@ if(capstone_enabled_architectures STREQUAL "RISCV")
     endif()
 endif()
 
+# These dedicated readers can split an alias mnemonic without moving its leading tab.
+if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+   AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+   AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+   AND CMAKE_SIZEOF_VOID_P EQUAL 8
+   AND ((capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+    set_property(SOURCE cs.c APPEND PROPERTY
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
+endif()
+
 if(capstone_enabled_architectures STREQUAL "WASM")
     add_compile_definitions(CAPSTONE_WASM_LITERAL_MNEMONICS CAPSTONE_WASM_DEDICATED_DECODER)
 endif()

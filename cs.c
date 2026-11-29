@@ -986,7 +986,19 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 			     PostPrinter_t postprinter, const uint8_t *code,
 			     bool stream_length_valid)
 {
-	SStream_trimls(OS);
+#ifdef CAPSTONE_SPLIT_ALIAS_TEXT
+	const char *text = OS->buffer;
+#define CS_SPLIT_TEXT text
+	/* Alias writers begin their mnemonic with a tab. When splitting a
+	 * finished string, its visible suffix is sufficient. */
+	if (!postprinter && !stream_length_valid) {
+		while (*text == ' ' || *text == '\t')
+			++text;
+	} else
+#else
+#define CS_SPLIT_TEXT OS->buffer
+#endif
+		SStream_trimls(OS);
 	// Copy only decoded instruction bytes before the postprinter observes them.
 	uint16_t copy_size = copy_insn_bytes(insn, code, false);
 	insn->op_str[0] = '\0';
@@ -1004,18 +1016,18 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
 	memset(insn->op_str, '\0', sizeof(insn->op_str));
 	size_t off = 0;
-	while (off < sizeof(insn->mnemonic) - 1 && OS->buffer[off] &&
-	       OS->buffer[off] != ' ' && OS->buffer[off] != '\t') {
-		char c = OS->buffer[off];
+	while (off < sizeof(insn->mnemonic) - 1 && CS_SPLIT_TEXT[off] &&
+	       CS_SPLIT_TEXT[off] != ' ' && CS_SPLIT_TEXT[off] != '\t') {
+		char c = CS_SPLIT_TEXT[off];
 		insn->mnemonic[off] = c == '|' ? ' ' : c;
 		off++;
 	}
-	while (OS->buffer[off] && OS->buffer[off] != ' ' &&
-	       OS->buffer[off] != '\t')
+	while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
+	       CS_SPLIT_TEXT[off] != '\t')
 		off++;
-	while (OS->buffer[off] == ' ' || OS->buffer[off] == '\t')
+	while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
 		off++;
-	const char *operands = OS->buffer + off;
+	const char *operands = CS_SPLIT_TEXT + off;
 	if (stream_length_valid) {
 #ifdef CS_MIPS_VISIBLE_OPERANDS
 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
@@ -1078,6 +1090,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 		}
 	}
 #endif
+#undef CS_SPLIT_TEXT
 }
 
 /* Keep the full decoder's stack frame off generated-output hits, while
