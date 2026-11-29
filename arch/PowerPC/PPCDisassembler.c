@@ -398,7 +398,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
 			    MCInst *MI, uint16_t *Size, uint64_t Address,
 			    void *Info)
 {
-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+#if defined(CAPSTONE_PPC_PRIMARY_DISPATCH) || defined(PPC_RETAIN_PREFIX_WORD)
 	if (BytesLen < 4) {
 		*Size = 0;
 		return MCDisassembler_Fail;
@@ -406,9 +406,11 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
 	const uint32_t word = readBytes32(MI, Bytes);
 	const unsigned major = word >> 26;
 	*Size = 4;
+#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
 	if (major != PPC_PREFIX_MAJOR &&
 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
+#endif
 	/* A prefixed instruction stores its prefix first in either endianness. */
 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
@@ -428,7 +430,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
 		}
 	}
 
-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+#if defined(CAPSTONE_PPC_PRIMARY_DISPATCH) || defined(PPC_RETAIN_PREFIX_WORD)
 	const uint32_t Inst = word;
 #else
 	// Get the four bytes of the instruction.
