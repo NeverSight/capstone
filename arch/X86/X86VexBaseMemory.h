@@ -75,7 +75,8 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 	return true;
 }
 
-/* The AMD64 fallback checked both prefix bytes and a memory ModR/M. */
+/* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
+ * callers have already checked that the ModR/M selects memory. */
 static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
 			    cs_insn *insn, uint16_t *insn_size,
 			    const struct X86SimpleRegister *regs)
@@ -85,6 +86,8 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
 	const unsigned map = short_prefix ? 1 : code[1] & 31;
 #ifdef CS_X86_VEX_SIB_TRANSFER_H
 	if (map < 1 || map > 3)
+#elif defined(X86_VEX3_BASE_MEMORY)
+	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
 #else
 	if (map < 1 || map > 3 || (flags & 3) != 1)
 #endif

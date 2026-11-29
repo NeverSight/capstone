@@ -27,7 +27,7 @@
 #endif
 
 #include "X86GenSimpleOutput.inc"
-#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
+#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
 #include "X86VexBaseMemory.h"
 #endif
 #define X86_LEGACY_PACKED_MEMORY
@@ -212,8 +212,10 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
 		return true;
-#ifdef X86_VEX3_RIP_MEMORY
-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
+#ifdef X86_VEX3_BASE_MEMORY
+	/* AT&T requests skip the Intel writer's remaining option checks. */
+	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
+	    handle->printer == X86_Intel_printInst &&
 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
 			       x86_simple_registers[3]))

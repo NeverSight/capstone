@@ -1167,9 +1167,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     else()
         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
+        # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
     endif()
 endif()
 add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
