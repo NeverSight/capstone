@@ -106003,3 +106003,59 @@
 	{ 0 }, { 0 }, { X86_GRP_MODE64, 0 }, 0, 0
 #endif
 },
+
+{
+	X86_VPMADD52LUQrm, X86_INS_VPMADD52LUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52LUQrr, X86_INS_VPMADD52LUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52HUQrm, X86_INS_VPMADD52HUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52HUQrr, X86_INS_VPMADD52HUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52LUQYrm, X86_INS_VPMADD52LUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52LUQYrr, X86_INS_VPMADD52LUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52HUQYrm, X86_INS_VPMADD52HUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},
+
+{
+	X86_VPMADD52HUQYrr, X86_INS_VPMADD52HUQ, 0,
+#ifndef CAPSTONE_DIET
+	{ 0 }, { 0 }, { 0 }, 0, 0
+#endif
+},

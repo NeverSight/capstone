@@ -16998,6 +16998,14 @@ static void printInstruction(MCInst *MI, SStream *O)
     551836916U,	// MOVSX32rr32
     551902452U,	// MOVSX16rm32
     551836916U,	// MOVSX16rr32
+    890576902U,	// VPMADD52LUQrm
+    890281990U,	// VPMADD52LUQrr
+    890576889U,	// VPMADD52HUQrm
+    890281977U,	// VPMADD52HUQrr
+    890609670U,	// VPMADD52LUQYrm
+    890281990U,	// VPMADD52LUQYrr
+    890609657U,	// VPMADD52HUQYrm
+    890281977U,	// VPMADD52HUQYrr
   };
 
   static const uint16_t OpInfo1[] = {
@@ -32290,6 +32298,14 @@ static void printInstruction(MCInst *MI, SStream *O)
     0U,	// MOVSX32rr32
     0U,	// MOVSX16rm32
     0U,	// MOVSX16rr32
+    4U,	// VPMADD52LUQrm
+    4U,	// VPMADD52LUQrr
+    4U,	// VPMADD52HUQrm
+    4U,	// VPMADD52HUQrr
+    4U,	// VPMADD52LUQYrm
+    4U,	// VPMADD52LUQYrr
+    4U,	// VPMADD52HUQYrm
+    4U,	// VPMADD52HUQYrr
   };
 
   static const uint8_t OpInfo2[] = {
@@ -47582,6 +47598,14 @@ static void printInstruction(MCInst *MI, SStream *O)
     28U,	// MOVSX32rr32
     28U,	// MOVSX16rm32
     28U,	// MOVSX16rr32
+    48U,	// VPMADD52LUQrm
+    48U,	// VPMADD52LUQrr
+    48U,	// VPMADD52HUQrm
+    48U,	// VPMADD52HUQrr
+    48U,	// VPMADD52LUQYrm
+    48U,	// VPMADD52LUQYrr
+    48U,	// VPMADD52HUQYrm
+    48U,	// VPMADD52HUQYrr
   };
 
   unsigned int opcode = MCInst_getOpcode(MI);

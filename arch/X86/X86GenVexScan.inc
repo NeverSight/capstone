@@ -381,7 +381,7 @@ static const struct ModRMDecision *const x86VexScanRows[3][16] = {
 	},
 };
 
-/* 4542 admitted UIDs, 10 immediate patterns. */
+/* 4550 admitted UIDs, 10 immediate patterns. */
 enum { X86_VEX_SCAN_MEMORY = 1, X86_VEX_SCAN_REGISTER = 2,
        X86_VEX_SCAN_MODRM = 4, X86_VEX_SCAN_VVVV = 8,
        X86_VEX_SCAN_PATTERN_SHIFT = 4, X86_VEX_SCAN_PUBLIC_SHIFT = 8 };
@@ -2297,7 +2297,8 @@ static const uint32_t x86VexScanMetadata[] X86_DECODE_ALIGN = {
 	0x0005e006u, 0x0005e105u, 0x0005e106u, 0x0005e203u, 0x0005e305u, 0x0005e405u, 0x0005e505u, 0x0005e605u,
 	0x0005e705u, 0x0005e805u, 0x0005e905u, 0x0005ea05u, 0x0005eb05u, 0x0005ec05u, 0x0005ed05u, 0x0005ee05u,
 	0x0005ef03u, 0x0005f003u, 0x0005f103u, 0x0005f203u, 0x0005f303u, 0x0001ed05u, 0x0001ed06u, 0x0001ed05u,
-	0x0001ed06u,
+	0x0001ed06u, 0x0004cb0du, 0x0004cb0eu, 0x0004ca0du, 0x0004ca0eu, 0x0004cb0du, 0x0004cb0eu, 0x0004ca0du,
+	0x0004ca0eu,
 };
 
 X86_DECODE_INLINE int readVexScanImmediates(struct InternalInstruction *insn, unsigned pattern)

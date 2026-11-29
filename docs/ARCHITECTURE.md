@@ -446,6 +446,11 @@ address-size overrides and 16-bit addressing. The handler rejects LOCK,
 register-only operands, conflicting mandatory prefixes and reserved VEX
 fields before returning a decoded instruction.
 
+The full x86 decoder recognizes the 128- and 256-bit VEX forms of
+VPMADD52LUQ and VPMADD52HUQ (AVX-IFMA). The memory forms have their own internal opcodes and use
+the ordinary signed VEX disp8. Their printer and operand access records
+match the existing unmasked operations. EVEX retains tuple-scaled disp8.
+
 The prefix reader shares the selector's byte classification. A first ordinary
 opcode, optionally after one REX in 64-bit mode, skips the legacy prefix loop;
 vector escapes reuse the existing payload parser. Other prefix sequences keep

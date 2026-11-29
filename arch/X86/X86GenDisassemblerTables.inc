@@ -7428,7 +7428,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
   },
 };
 
-static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] = {
+static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15297] = {
   { /* 0 */
     0,
     /*  */
@@ -68585,6 +68585,38 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
     926,
     /* MOVSX16rr32 */
   },
+  { /* 15289 */
+    538,
+    /* VPMADD52LUQrm */
+  },
+  { /* 15290 */
+    539,
+    /* VPMADD52LUQrr */
+  },
+  { /* 15291 */
+    538,
+    /* VPMADD52HUQrm */
+  },
+  { /* 15292 */
+    539,
+    /* VPMADD52HUQrr */
+  },
+  { /* 15293 */
+    527,
+    /* VPMADD52LUQYrm */
+  },
+  { /* 15294 */
+    528,
+    /* VPMADD52LUQYrr */
+  },
+  { /* 15295 */
+    527,
+    /* VPMADD52HUQYrm */
+  },
+  { /* 15296 */
+    528,
+    /* VPMADD52HUQYrr */
+  },
 };
 
 static const uint8_t x86DisassemblerContexts[16384] = {
@@ -113045,5 +113077,17 @@ static const InstrUID modRMTableDirect[] = {
 /* Table20031 */
   0x139, /* AND8mr */
   0x13d, /* AND8rr */
+/* Table20033 */
+  0x3bb9, /* VPMADD52LUQrm */
+  0x3bba, /* VPMADD52LUQrr */
+/* Table20035 */
+  0x3bbb, /* VPMADD52HUQrm */
+  0x3bbc, /* VPMADD52HUQrr */
+/* Table20037 */
+  0x3bbd, /* VPMADD52LUQYrm */
+  0x3bbe, /* VPMADD52LUQYrr */
+/* Table20039 */
+  0x3bbf, /* VPMADD52HUQYrm */
+  0x3bc0, /* VPMADD52HUQYrr */
 };
 #endif

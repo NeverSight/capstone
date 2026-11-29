@@ -232,7 +232,7 @@ static const uint8_t x86_diet_broadcast_index[] = {
 	160, 0, 0, 101, 161, 129, 0, 0, 0, 50, 162, 163, 164, 165, 166, 167,
 	168, 124, 169, 170, 171, 91, 92, 8, 80, 172, 173, 174, 175, 6, 50, 176,
 	177, 178, 179, 180, 181, 182, 18, 183, 0, 184, 185, 186, 187, 188, 75, 76,
-	24, 189, 190, 0, 176, 191, 192, 193, 194, 195, 175, 0, 0, 0,
+	24, 189, 190, 0, 176, 191, 192, 193, 194, 195, 175, 0, 0, 0, 0,
 };
 static const x86_avx_bcast x86_diet_broadcast_kinds[] = {
 	X86_AVX_BCAST_INVALID, X86_AVX_BCAST_2, X86_AVX_BCAST_4,
@@ -15529,6 +15529,14 @@ static const x86_avx_bcast x86_diet_broadcast_kinds[] = {
     18, // MOVSX32rr32
     24, // MOVSX16rm32
     18, // MOVSX16rr32
+    78, // VPMADD52LUQrm
+    69, // VPMADD52LUQrr
+    78, // VPMADD52HUQrm
+    69, // VPMADD52HUQrr
+    79, // VPMADD52LUQYrm
+    69, // VPMADD52LUQYrr
+    79, // VPMADD52HUQYrm
+    69, // VPMADD52HUQYrr
   };
 #elif defined(CAPSTONE_X86_PRECHECKED_PRINT)
 /* Capstone Disassembly Engine, http://www.capstone-engine.org */
@@ -32995,6 +33003,14 @@ static const uint32_t X86RecipeRecords[] = {
   9556245U, // MOVSX32rr32
   12701973U, // MOVSX16rm32
   9556245U, // MOVSX16rr32
+  41097665U, // VPMADD52LUQrm
+  36379073U, // VPMADD52LUQrr
+  41097652U, // VPMADD52HUQrm
+  36379060U, // VPMADD52HUQrr
+  41621953U, // VPMADD52LUQYrm
+  36379073U, // VPMADD52LUQYrr
+  41621940U, // VPMADD52HUQYrm
+  36379060U, // VPMADD52HUQYrr
 };
 
 static void printInstruction(MCInst *MI, SStream *O)

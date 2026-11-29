@@ -11247,6 +11247,15 @@ void X86_build_lookup_tables(cs_struct *h)
 	CS_ASSERT_RET(h && !h->x86_insn_lut);
 	CS_ASSERT_RET(max <= INT16_MAX && X86_INS_ENDING < UINT16_MAX);
 
+#ifndef CAPSTONE_X86_REDUCE
+	/* These trailing VEX-IFMA forms have no embedded registers. Serve
+	 * their mappings from the sorted rows without growing both per-handle
+	 * tables. Use the full cache if the generated table layout changes. */
+	const unsigned int ifma_rows = X86_VPMADD52HUQYrr - X86_VPMADD52LUQrm + 1;
+	if (ifma_rows < max && insns[max - 1].id == X86_VPMADD52HUQYrr &&
+	    insns[max - ifma_rows].id == X86_VPMADD52LUQrm)
+		max -= ifma_rows;
+#endif
 	id_max = insns[max - 1].id;
 	h->x86_insn_lut_max = id_max;
 	h->x86_insn_lut =
