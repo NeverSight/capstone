@@ -15,6 +15,9 @@
 #include "X86OutputOptions.h"
 #include "X86EvexAdmission.h"
 #include "X86SimpleOutput.h"
+#ifndef X86_VEX3_MEMORY_RECORD
+#define X86_writeVex3Output X86_writeVexRegisterImmediate
+#endif
 #include "X86VectorRegisterOutput.h"
 #include "X86GenEvexShiftOutput.inc"
 #include "../../cs_disasm_internal.h"
@@ -222,7 +225,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 		return true;
 #endif
 	if (code[0] == 0xc4 &&
-	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+	    X86_writeVex3Output(handle, code, size, insn, insn_size,
 					  x86_simple_registers, true))
 		return true;
 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {

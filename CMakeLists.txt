@@ -1146,6 +1146,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     endif()
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+        set(capstone_vex3_memory_output ON)
+        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
@@ -1192,6 +1195,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
     endif()
     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
     add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
+    if(capstone_vex3_memory_output)
+        target_sources(capstone_x86_native PRIVATE
+            "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+    endif()
     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
     if(capstone_enabled_architectures STREQUAL "X86" OR
