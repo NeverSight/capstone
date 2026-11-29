@@ -94,6 +94,16 @@ static inline void printRegImmShift(MCInst *MI, SStream *O,
 	}
 }
 
+/* All ARM condition mnemonics, including AL, have two characters. */
+#ifdef CAPSTONE_ARM_CONDITION_WIDTH
+static inline void printConditionCode(SStream *O, ARMCC_CondCodes cc)
+{
+	SStream_concat0_n(O, ARMCondCodeToString(cc), 2);
+}
+#else
+#define printConditionCode(O, cc) SStream_concat0((O), ARMCondCodeToString(cc))
+#endif
+
 static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
 {
 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_PredicateOperand, OpNum);
@@ -103,7 +113,7 @@ static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
 	if ((unsigned)CC == 15)
 		SStream_concat0(O, "<und>");
 	else if (CC != ARMCC_AL)
-		SStream_concat0(O, ARMCondCodeToString(CC));
+		printConditionCode(O, CC);
 }
 
 static void printRegName(SStream *OS, unsigned RegNo)
@@ -872,7 +882,7 @@ static inline void printMandatoryPredicateOperand(MCInst *MI, unsigned OpNum,
 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_MandatoryPredicateOperand, OpNum);
 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
 		MCInst_getOperand(MI, (OpNum)));
-	SStream_concat0(O, ARMCondCodeToString(CC));
+	printConditionCode(O, CC);
 }
 
 static inline void
@@ -895,7 +905,7 @@ printMandatoryInvertedPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
 			    OpNum);
 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
 		MCInst_getOperand(MI, (OpNum)));
-	SStream_concat0(O, ARMCondCodeToString(ARMCC_getOppositeCondition(CC)));
+	printConditionCode(O, ARMCC_getOppositeCondition(CC));
 }
 #endif
 

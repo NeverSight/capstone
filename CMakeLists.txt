@@ -197,6 +197,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
         set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_INLINE_ALIAS_DETAILS>")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+            set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_CONDITION_WIDTH>")
+        endif()
     endif()
 endif()
 
