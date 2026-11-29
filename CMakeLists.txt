@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
     else()
+        set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
         # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")

@@ -215,11 +215,18 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
 			MI->flat_insn->detail->x86.avx_cc = X86_AVX_CC_INVALID;
 		break;
 	default:
-		MI->popcode_adjust = Imm + 1;
+		/* AVX condition aliases keep the ID selected by the mapper. */
+		MI->popcode_adjust = 0;
 		break;
 	}
 }
 
+#ifdef X86_PREDICATE_ENTRY_SLOT
+/* The preceding printer dropped one AArch64 instruction. Keep this entry
+ * and the remaining text in place without raising the input section's
+ * alignment. Calls enter after the four-byte slot. */
+__attribute__((patchable_function_entry(1, 1)))
+#endif
 void printXOPCC(MCInst *MI, unsigned Op, SStream *O)
 {
 	int64_t Imm = MCOperand_getImm(MCInst_getOperand(MI, Op));

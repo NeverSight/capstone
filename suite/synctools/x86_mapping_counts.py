@@ -123,14 +123,12 @@ def generate(directory, suffix):
     )
     previous = -1
     rows = entries(source)
-    for index, row in enumerate(rows):
-        if row[2] == "X86_INS_VPCMP":
-            family = re.fullmatch(r"X86_(VPCMPU?[BWDQ])Z\w+", row[1])
+    for row in rows:
+        family = re.fullmatch(r"X86_(VPCMPU?[BWDQ])Z\w+", row[1])
+        if family:
             require(
-                family and index + 1 < len(rows)
-                and rows[index + 1][1] == row[1] + "_alt"
-                and rows[index + 1][2] == "X86_INS_" + family[1],
-                "DIET integer compares require the adjacent typed alternate mapping",
+                row[2] == "X86_INS_" + family[1],
+                "Packed integer predicates must preserve element width and signedness",
             )
         name = row[1]
         require(
