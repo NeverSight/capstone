@@ -392,6 +392,13 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
 }
 
 #include "PPCGenDisassemblerTables.inc"
+#ifdef PPC_ALIGN_DIRECT_DECODER
+/* Retain the table dispatcher's alignment after the shorter prefix reader. */
+static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI,
+					uint64_t insn, uint64_t Address,
+					const void *Decoder)
+	__attribute__((aligned(8)));
+#endif
 #include "PPCGenDirectDecoder.inc"
 
 DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
