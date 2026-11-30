@@ -21,6 +21,18 @@
 #endif
 #include "../../cs_disasm_internal.h"
 
+#ifdef X86_I386_SHARED_IMMEDIATE
+void X86_writeRegisterImmediate32(cs_insn *insn, const struct X86SimpleOutput *row,
+				  const uint8_t *code, unsigned width,
+				  uint16_t *insn_size)
+{
+	const uint8_t modrm = code[1];
+	writeUnsignedRegisterImmediate(insn, row,
+				       &test32_regs[width == 4][modrm & 7],
+				       code, 0, modrm, 2, width, insn_size);
+}
+#endif
+
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 			     size_t size, cs_insn *insn, uint16_t *insn_size,
@@ -32,10 +44,15 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 		const unsigned width = form ? 4 : 1;
 		if (size >= 2 + width && (code[1] & 0xf8) == 0xc0 &&
 		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+#ifdef X86_I386_SHARED_IMMEDIATE
+			X86_writeRegisterImmediate32(insn, &test32_rows[form],
+						     code, width, insn_size);
+#else
 			writeUnsignedRegisterImmediate(
 				insn, &test32_rows[form],
 				&test32_regs[form][code[1] & 7], code, 0,
 				code[1], 2, width, insn_size);
+#endif
 			return true;
 		}
 #ifdef X86_GROUP3_REGISTER_OUTPUT

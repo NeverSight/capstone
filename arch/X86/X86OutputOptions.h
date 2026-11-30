@@ -16,6 +16,14 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 			cs_insn *insn, uint16_t *insn_size, bool batch);
 
+#ifdef X86_I386_SHARED_IMMEDIATE
+struct X86SimpleOutput;
+/* The caller checked a register-direct ModR/M and the imm8 or imm32 extent. */
+CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+	cs_insn *insn, const struct X86SimpleOutput *row, const uint8_t *code,
+	unsigned width, uint16_t *insn_size);
+#endif
+
 /* Called after the static i386 memory writer declines the encoding. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,

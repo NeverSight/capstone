@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
         set(capstone_vex3_memory_output ON)
+        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
@@ -1208,7 +1210,18 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
         target_compile_definitions(capstone_x86_iter64 PRIVATE CAPSTONE_X86_NEAR_INDIRECT_OUTPUT)
     endif()
     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
+    set(capstone_x86_memory32 arch/X86/X86MemoryFallback32.c)
+    set(capstone_x86_scan arch/X86/X86BatchScan.c)
+    if(capstone_vex3_memory_output)
+        # Keep the batch scanner before the variable-size operand formatter.
+        set(capstone_x86_readers
+            "$<$<CONFIG:Release>:${capstone_x86_scan}>"
+            ${capstone_x86_memory32}
+            "$<$<NOT:$<CONFIG:Release>>:${capstone_x86_scan}>")
+    else()
+        set(capstone_x86_readers ${capstone_x86_memory32} ${capstone_x86_scan})
+    endif()
+    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
     if(capstone_vex3_memory_output)
         target_sources(capstone_x86_native PRIVATE
             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")

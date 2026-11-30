@@ -38,6 +38,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		       cs_insn *insn, uint16_t *insn_size, bool batch)
 {
+#ifdef X86_I386_SHARED_IMMEDIATE
+	/* All register and memory miss handlers below produce Intel syntax. */
+	if (handle->printer != X86_Intel_printInst)
+		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+#endif
 	const unsigned opcode = code[0];
 	switch (opcode) {
 	case 0xc4:
@@ -79,6 +84,15 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 					   x86_simple_registers))
 				return true;
 		}
+#ifdef X86_I386_SHARED_IMMEDIATE
+		if (opcode == 0x80 && size >= 3 && code[1] >= 0xc0 &&
+		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+			const unsigned row = x86_simple_plans[0][0][code[1] & 0x38] >> 2;
+			X86_writeRegisterImmediate32(insn, &x86_simple_outputs[row],
+						     code, 1, insn_size);
+			return true;
+		}
+#endif
 		break;
 	case 0x26:
 	case 0x2e:
