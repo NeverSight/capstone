@@ -13,7 +13,9 @@
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #include "X86UnsignedImmediate.h"
+#ifndef X86_VEX3_SIGN_MASK_RECORD
 #include "X86VectorRegisterWriter.h"
+#endif
 
 struct VexRegisterImmediateRow {
 	struct VectorOutputRow instruction;
@@ -31,7 +33,12 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 				   const struct X86SimpleRegister regs[4][16],
 				   bool wide)
 {
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	(void)regs;
+	if (size < 5 || code[4] < 0xc0)
+#else
 	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
+#endif
 		return false;
 	const unsigned flags = code[2];
 	const unsigned src = (~flags >> 3) & 15;
@@ -44,6 +51,15 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 		return false;
 	const struct VexRegisterImmediateRow *row =
 		&vex_immediate_rows[index - 1];
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	/* The two opcode sets are disjoint. The selected row owns the map
+	 * and determines whether byte 5 is readable. */
+	const bool immediate = row->instruction.immediate;
+	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
+		return false;
+#else
+	const bool immediate = true;
+#endif
 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
 		return false;
 	const struct VectorOutputRow *record = &row->instruction;
@@ -52,8 +68,11 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
 				     (mr & 7) | ((rxb & 1) << 3) };
 	insn->id = record->id;
-	*insn_size = insn->size = 6;
-	memcpy(insn->bytes, code, 6);
+	*insn_size = insn->size = 5 + immediate;
+	if (immediate)
+		memcpy(insn->bytes, code, 6);
+	else
+		memcpy(insn->bytes, code, 5);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, record->mnemonic, sizeof(record->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -69,20 +88,31 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 		x->addr_size = wide ? 8 : 4;
 		x->modrm = (uint8_t)mr;
 		x->encoding.modrm_offset = 4;
-		x->encoding.imm_offset = 5;
-		x->encoding.imm_size = 1;
-		x->op_count = row->register_count + 1;
-		cs_x86_op *imm = &x->operands[row->register_count];
-		imm->type = X86_OP_IMM;
-		imm->imm = code[5];
-		imm->size = 1;
-		imm->access = (cs_ac_type)record->access[row->register_count];
+		if (immediate) {
+			x->encoding.imm_offset = 5;
+			x->encoding.imm_size = 1;
+		}
+		x->op_count = row->register_count + immediate;
+		if (immediate) {
+			cs_x86_op *imm = &x->operands[row->register_count];
+			imm->type = X86_OP_IMM;
+			imm->imm = code[5];
+			imm->size = 1;
+			imm->access = (cs_ac_type)record->access[row->register_count];
+		}
 	}
 	char *out = insn->op_str;
 	for (unsigned i = 0; i < row->register_count; ++i) {
 		const unsigned operand = row->operands[i], bank = operand & 3;
 		const unsigned number = numbers[operand >> 2];
 		x86_reg reg;
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+		const struct X86SimpleRegister *entry =
+			&vex_register_names[bank][number];
+		memcpy(out, entry->name, sizeof(entry->name));
+		out += entry->length;
+		reg = (x86_reg)entry->reg;
+#else
 		if (bank < 2) {
 			out = writeVectorRegister(out, bank, number);
 			reg = (x86_reg)((bank ? X86_REG_YMM0 : X86_REG_XMM0) +
@@ -94,6 +124,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 			out += gpr->length;
 			reg = (x86_reg)gpr->reg;
 		}
+#endif
 		if (x) {
 			static const uint8_t widths[] = { 16, 32, 4, 8 };
 			cs_x86_op *op = &x->operands[i];
@@ -102,10 +133,18 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 			op->size = widths[bank];
 			op->access = (cs_ac_type)record->access[i];
 		}
+#ifndef X86_VEX3_SIGN_MASK_RECORD
 		memcpy(out, ", ", 2);
 		out += 2;
+#endif
 	}
-	writeUnsignedImmediate(out, code[5]);
+	if (immediate)
+		writeUnsignedImmediate(out, code[5]);
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	else
+		/* The last register's separator is padding in the public record. */
+		memset(out - 2, 0, 2);
+#endif
 	return true;
 }
 #endif

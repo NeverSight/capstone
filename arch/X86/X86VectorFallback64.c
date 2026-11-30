@@ -176,6 +176,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 		       cs_insn *insn, uint16_t *insn_size, bool batch)
 {
+#ifdef X86_EARLY_INTEL_PRINTER
+	/* All vector records below use Intel operand order and spelling. */
+	if (handle->printer != X86_Intel_printInst)
+		goto fallback;
+#endif
 	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
 	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
 	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
