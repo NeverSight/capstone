@@ -6,6 +6,33 @@
 
 #include "X86VectorRegisterWriter.h"
 
+#ifdef X86_VECTOR_REGISTER_TOKENS
+#include "X86UnsignedImmediate.h"
+/* The fixed register rows contain two or three operands. Their spellings
+ * and optional immediate fit in the already cleared public operand buffer. */
+static inline char *appendVectorRegisterToken(char *out,
+					      const struct X86SimpleRegister *reg,
+					      bool first)
+{
+	if (first) {
+		memcpy(out, reg->name + 2, sizeof(reg->name) - 2);
+		return out + reg->length;
+	}
+	memcpy(out, reg->name, sizeof(reg->name));
+	return out + 2 + reg->length;
+}
+
+static inline void setVectorRegisterOperand(cs_x86_op *op,
+					    const struct X86SimpleRegister *reg,
+					    unsigned width, uint8_t access)
+{
+	op->type = X86_OP_REG;
+	op->reg = (x86_reg)reg->reg;
+	op->access = (cs_ac_type)access;
+	op->size = (uint8_t)(16 << width);
+}
+#endif
+
 static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 				 uint16_t *insn_size,
 				 const struct VectorOutputRow *row,
@@ -20,11 +47,25 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
+#ifdef X86_VECTOR_REGISTER_TOKENS
+	/* Every admitted row has two registers and may have a third. */
+	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
+	const struct X86SimpleRegister *first =
+		&vector_register_tokens[first_ll][regs[0]];
+	const struct X86SimpleRegister *second = &bank[regs[1]];
+	const struct X86SimpleRegister *third = reg_count == 3 ? &bank[regs[2]] : NULL;
+	char *out = appendVectorRegisterToken(insn->op_str, first, true);
+	out = appendVectorRegisterToken(out, second, false);
+	if (third)
+		out = appendVectorRegisterToken(out, third, false);
+#else
 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
 	for (unsigned n = 1; n != reg_count; ++n) {
 		memcpy(out, ", ", 2);
 		out = writeVectorRegister(out + 2, ll, regs[n]);
 	}
+#endif
+#ifndef X86_VECTOR_REGISTER_TOKENS
 	if (row->immediate) {
 		const unsigned value = code[prefix + 2];
 		memcpy(out, ", ", 2);
@@ -40,6 +81,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 			*out = digits[value & 15];
 		}
 	}
+#endif
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
@@ -52,6 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 		x->modrm = code[prefix + 1];
 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
 		x->op_count = (uint8_t)(reg_count + row->immediate);
+#ifdef X86_VECTOR_REGISTER_TOKENS
+		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
+		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
+		if (third)
+			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
+#else
 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
 						 X86_REG_ZMM0 };
 		for (unsigned n = 0; n != reg_count; ++n) {
@@ -62,6 +110,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 			op->access = (cs_ac_type)row->access[n];
 			op->size = (uint8_t)(16 << width);
 		}
+#endif
 		if (row->immediate) {
 			x->operands[reg_count].type = X86_OP_IMM;
 			x->operands[reg_count].imm = code[prefix + 2];
@@ -72,6 +121,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 			x->encoding.imm_size = 1;
 		}
 	}
+#ifdef X86_VECTOR_REGISTER_TOKENS
+	if (row->immediate) {
+		memcpy(out, ", ", 2);
+		writeUnsignedImmediate(out + 2, code[prefix + 2]);
+	}
+#endif
 	return true;
 }
 

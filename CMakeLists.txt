@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
         set(capstone_vex3_memory_output ON)
+        set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
