@@ -41,8 +41,13 @@
 #define GET_SysRegsList_IMPL
 #include "RISCVGenSystemOperands.inc"
 
+#ifdef RISCV_INLINE_EXPANSION_COPY
+/* Each compressed expansion appends its operands to a local MCInst. */
+#define MCInst_addOperand2 MCInst_appendOperandCopy
+#endif
 #define GEN_UNCOMPRESS_INSTR
 #include "RISCVGenCompressedInstructionsInfo.inc"
+#undef MCInst_addOperand2
 
 #include "RISCVMapping.h"
 #include "../../Mapping.h"

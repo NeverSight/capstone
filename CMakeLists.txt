@@ -231,6 +231,18 @@ endif()
 
 if(capstone_enabled_architectures STREQUAL "RISCV")
     add_compile_definitions(CAPSTONE_RISCV_INIT_CONSTRUCTED_OPERANDS CAPSTONE_RISCV_ONLY)
+    # In the dedicated static library, these compilers inline the expansion's
+    # checked operand copies well on their respective hosts.
+    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        if((CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+            AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+           OR (CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 13
+            AND CMAKE_C_COMPILER_VERSION VERSION_LESS 14 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
+            set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY>")
+        endif()
+    endif()
     # On AArch64 Clang the dedicated printer avoids a mapping call for text-only
     # operands and tests the requested detail view once for detailed output.
     if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"

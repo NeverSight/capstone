@@ -304,6 +304,13 @@ static inline unsigned MCInst_getNumOperands(const MCInst *inst)
 	return inst->size;
 }
 
+static inline void MCInst_appendOperandCopy(MCInst *inst, const MCOperand *op)
+{
+	CS_ASSERT_RET(inst->size < MAX_MC_OPS);
+	inst->Operands[inst->size] = *op;
+	inst->size++;
+}
+
 // This addOperand2 function doesn't free Op
 void MCInst_addOperand2(MCInst *inst, MCOperand *Op);
 

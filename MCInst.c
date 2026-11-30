@@ -40,10 +40,7 @@ void MCInst_insert0(MCInst *inst, int index, MCOperand *Op)
 // This addOperand2 function doesn't free Op
 void MCInst_addOperand2(MCInst *inst, MCOperand *Op)
 {
-	CS_ASSERT_RET(inst->size < MAX_MC_OPS);
-	inst->Operands[inst->size] = *Op;
-
-	inst->size++;
+	MCInst_appendOperandCopy(inst, Op);
 }
 
 bool MCOperand_isValid(const MCOperand *op)
