@@ -28,9 +28,15 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		    cs_insn *insn, uint16_t *insn_size,
 		    const struct X86SimpleRegister regs[4][16], bool wide)
 {
-	if (code[0] == 0xc5)
-		return wide && writeVex2MemoryMiss(handle, code, size, insn,
-						   insn_size, regs[3]);
+	if (code[0] == 0xc5) {
+		if (!wide || size < 4)
+			return false;
+		if (code[3] >= 0xc0)
+			return X86_writeVexRegisterImmediate(handle, code, size,
+						     insn, insn_size, regs, true);
+		return writeVex2MemoryMiss(handle, code, size, insn,
+					   insn_size, regs[3]);
+	}
 	if (wide && size >= 5 && code[4] < 0xc0) {
 		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
 		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);

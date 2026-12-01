@@ -26,7 +26,8 @@ struct VexRegisterImmediateRow {
 };
 #include "X86GenVexRegisterImmediates.inc"
 
-/* Both iterators have identified C4 in their fixed address mode. */
+/* The fixed iterator identified a VEX prefix. The two-byte form uses
+ * map 0F and has no W, X or B extensions. */
 bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 				   size_t size, cs_insn *insn,
 				   uint16_t *insn_size,
@@ -35,17 +36,22 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 {
 #ifdef X86_VEX3_SIGN_MASK_RECORD
 	(void)regs;
-	if (size < 5 || code[4] < 0xc0)
+	if (size < 4)
+		return false;
+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+	if (size < prefix + 2 || code[prefix + 1] < 0xc0)
 #else
+	enum { prefix = 3 };
 	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
 #endif
 		return false;
-	const unsigned flags = code[2];
+	const unsigned flags = code[prefix - 1];
 	const unsigned src = (~flags >> 3) & 15;
-	if (!wide && (code[1] != 0xe3 || src >= 8))
+	if (!wide && (prefix != 3 || code[1] != 0xe3 || src >= 8))
 		return false;
-	const unsigned form = vex_immediate_opcodes[wide][code[3]];
-	const unsigned key = ((flags >> 4) & 8) | (flags & 7);
+	const unsigned form = vex_immediate_opcodes[wide][code[prefix]];
+	const unsigned w = prefix == 3 ? (flags >> 4) & 8 : 0;
+	const unsigned key = w | (flags & 7);
 	const unsigned index = vex_immediate_prefixes[form][key];
 	if (!index)
 		return false;
@@ -55,7 +61,8 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	/* The two opcode sets are disjoint. The selected row owns the map
 	 * and determines whether byte 5 is readable. */
 	const bool immediate = row->instruction.immediate;
-	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
+	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
+	if (map != (immediate ? 3u : 1u) || size < prefix + 2 + immediate)
 		return false;
 #else
 	const bool immediate = true;
@@ -63,14 +70,16 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
 		return false;
 	const struct VectorOutputRow *record = &row->instruction;
-	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
-	const unsigned mr = code[4];
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+	const unsigned mr = code[prefix + 1];
 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
 				     (mr & 7) | ((rxb & 1) << 3) };
 	insn->id = record->id;
-	*insn_size = insn->size = 5 + immediate;
+	*insn_size = insn->size = (uint16_t)(prefix + 2 + immediate);
 	if (immediate)
 		memcpy(insn->bytes, code, 6);
+	else if (prefix == 2)
+		memcpy(insn->bytes, code, 4);
 	else
 		memcpy(insn->bytes, code, 5);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
@@ -83,11 +92,11 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 		detail->groups_count = record->group_count;
 		memcpy(detail->groups, record->groups, sizeof(record->groups));
 		x = &detail->x86;
-		memcpy(x->opcode, code, 3);
-		x->rex = wide ? (uint8_t)(0x40 | ((flags >> 4) & 8) | rxb) : 0;
+		memcpy(x->opcode, code, prefix);
+		x->rex = wide ? (uint8_t)(0x40 | w | rxb) : 0;
 		x->addr_size = wide ? 8 : 4;
 		x->modrm = (uint8_t)mr;
-		x->encoding.modrm_offset = 4;
+		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
 		if (immediate) {
 			x->encoding.imm_offset = 5;
 			x->encoding.imm_size = 1;
