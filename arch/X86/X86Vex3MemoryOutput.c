@@ -2,12 +2,13 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
 #include "../../cs_priv.h"
-#include "X86OutputOptions.h"
-#include "X86SimpleOutput.h"
 #if defined(__ELF__) && defined(__clang__)
 #pragma clang section text = ".cs_x86_vex3_memory_text" rodata = \
 	".cs_x86_vex3_memory_rodata"
 #endif
+#define X86_VEX_HEX_BYTE_PAIRS
+#include "X86OutputOptions.h"
+#include "X86SimpleOutput.h"
 #include "X86VexBaseMemory.h"
 
 CAPSTONE_INTERNAL bool
