@@ -998,6 +998,45 @@ std::string vex_sign_mask_row(Decoder &decoder, const VexRegisterBanks &banks,
 }
 
 
+// Both VEX encodings of a packed move select the same two registers.
+// Keep directions separate in the row since stores reverse the ModR/M fields.
+std::string vex_packed_copy_row(Decoder &decoder, unsigned opcode, unsigned key)
+{
+	const unsigned pp = key & 3, ll = (key >> 2) & 1, w = key >> 3;
+	const bool integer = opcode == 0x6f || opcode == 0x7f;
+	if (integer ? (pp != 1 && pp != 2) : pp > 1)
+		return {};
+	const bool reverse = opcode == 0x11 || opcode == 0x29 || opcode == 0x7f;
+	std::string row;
+	for (unsigned reg = 0; reg < 16; ++reg) {
+		for (unsigned rm = 0; rm < 16; ++rm) {
+			const unsigned operands[] = { reverse ? rm : reg, reverse ? reg : rm };
+			const uint8_t mr = uint8_t(0xc0 | ((reg & 7) << 3) | (rm & 7));
+			for (unsigned x = 0; x < 2; ++x) {
+				const unsigned rxb = ((reg >> 3) << 2) | (x << 1) | (rm >> 3);
+				const uint8_t bytes[] = { 0xc4, uint8_t(((7 ^ rxb) << 5) | 1),
+							  uint8_t((w << 7) | 0x78 | (ll << 2) | pp),
+							  uint8_t(opcode), mr };
+				const auto value = checked_vex_registers(decoder, bytes, 3, false,
+									(w << 3) | rxb, ll, operands, 2, false);
+				if (value.empty() || (!row.empty() && row != value))
+					return {};
+				row = value;
+			}
+			if (!w && rm < 8) {
+				const uint8_t bytes[] = {0xc5, uint8_t(((reg < 8) << 7) | 0x78 | (ll << 2) | pp), uint8_t(opcode), mr};
+				if (checked_vex_registers(decoder, bytes, 2, false,
+							  (reg >> 3) << 2, ll, operands, 2, false) != row)
+					return {};
+			}
+		}
+	}
+	const unsigned first = (reverse ? 8 : 0) + ll, second = (reverse ? 0 : 8) + ll;
+	return "{ " + row + ", { " + std::to_string(first) + ", " +
+	       std::to_string(second) + " }, 2, false }";
+}
+
+
 void emit_vex_mixed_immediates(Decoder &decoder64)
 {
 	Decoder decoder32(CS_MODE_32);
@@ -1038,6 +1077,15 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 		add_plan(1, opcode, [&](unsigned key) {
 			return vex_sign_mask_row(decoder64, banks, opcode, key);
 		});
+	}
+	for (unsigned opcode : { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f }) {
+		if (plans[1][opcode])
+			throw std::runtime_error("overlapping VEX packed copy opcode");
+		add_plan(1, opcode, [&](unsigned key) {
+			return vex_packed_copy_row(decoder64, opcode, key);
+		});
+		if (!plans[1][opcode])
+			throw std::runtime_error("missing VEX packed copy row");
 	}
 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
