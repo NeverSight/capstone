@@ -97,7 +97,7 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 			      bool wide);
 
 CAPSTONE_INTERNAL bool
-X86_writeVex3Output(cs_struct *handle, const uint8_t *code, size_t size,
+X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		    cs_insn *insn, uint16_t *insn_size,
 		    const struct X86SimpleRegister regs[4][16], bool wide);
 
