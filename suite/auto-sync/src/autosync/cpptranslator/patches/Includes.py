@@ -131,7 +131,8 @@ def get_PPC_includes(filename: str) -> bytes:
             )
         case "PPCInstPrinter.cpp":
             return (
-                b'#include "../../LEB128.h"\n'
+                b'#include "PPCOperandNumbers.h"\n'
+                + b'#include "../../LEB128.h"\n'
                 + b'#include "../../MCInst.h"\n'
                 + b'#include "../../MCInstrDesc.h"\n'
                 + b'#include "../../MCInstPrinter.h"\n'

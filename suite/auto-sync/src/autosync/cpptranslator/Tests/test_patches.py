@@ -633,6 +633,30 @@ public:
         syntax = b"{ int y = 1; int x = 1; OS << x; }"
         self.check_patching_result(patch, syntax, b"printInt32(OS, x);")
 
+    def test_powerpc_immediate_stream_casts(self):
+        patch = StreamOperations(0, "PPC")
+        for typ, writer in (
+            (b"int", b"PPC_printInt32"),
+            (b"short", b"PPC_printInt32"),
+            (b"unsigned", b"PPC_printUInt32"),
+            (b"unsigned int", b"PPC_printUInt32"),
+            (b"unsigned short", b"PPC_printUInt32"),
+            (b"const char *", b"SStream_concat0"),
+        ):
+            operand = b"(" + typ + b")Value"
+            self.check_patching_result(
+                patch, b"{ O << " + operand + b"; }",
+                writer + b"(O, " + operand + b");", filename="PPCInstPrinter.cpp",
+            )
+        self.check_patching_result(
+            patch, b"{ int Value = 1; O << Value; }",
+            b"PPC_printInt32(O, Value);", filename="PPCInstPrinter.cpp",
+        )
+        self.check_patching_result(
+            patch, b"{ int Value = 1; O << Value; }",
+            b"printInt32(O, Value);", filename="PPCDisassembler.cpp",
+        )
+
     def test_arm_formatted_literal(self):
         suffix = b'SStream_concat0(O, markup(">"));'
         self.check_patching_result(

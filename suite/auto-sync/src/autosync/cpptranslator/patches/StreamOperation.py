@@ -104,7 +104,18 @@ class StreamOperations(Patch):
             string_ops.clear()
 
         last_op_text = get_text(src, last_op.start_byte, last_op.end_byte)
-        if last_op.type == "char_literal":
+        ppc_printer = self.arch == "PPC" and kwargs.get("filename") == "PPCInstPrinter.cpp"
+        if ppc_printer and last_op.type == "cast_expression":
+            cast_type = get_text_from_node(src, last_op.child_by_field_name("type"))
+            writer = {
+                b"int": b"PPC_printInt32",
+                b"short": b"PPC_printInt32",
+                b"unsigned": b"PPC_printUInt32",
+                b"unsigned int": b"PPC_printUInt32",
+                b"unsigned short": b"PPC_printUInt32",
+            }.get(cast_type, b"SStream_concat0")
+            res += writer + b"(" + s_name + b", " + last_op_text + b");"
+        elif last_op.type == "char_literal":
             res += (
                 b"SStream_concat0("
                 + s_name
@@ -135,7 +146,8 @@ class StreamOperations(Patch):
                 typ = get_text_from_node(src, query_result[0][1]["typ"][-1])
                 match typ:
                     case b"int":
-                        res += b"printInt32(" + s_name + b", " + last_op_text + b");"
+                        writer = b"PPC_printInt32" if ppc_printer else b"printInt32"
+                        res += writer + b"(" + s_name + b", " + last_op_text + b");"
                     case b"int64_t":
                         res += b"printInt64(" + s_name + b", " + last_op_text + b");"
                     case _:
