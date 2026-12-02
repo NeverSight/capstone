@@ -776,7 +776,8 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
 				  unsigned rex_bits, unsigned ll,
 				  const unsigned *numbers, unsigned reg_count,
 				  bool immediate,
-				  const VexRegisterOperand *selected = nullptr)
+				  const VexRegisterOperand *selected = nullptr,
+				  x86_reg implicit_read = X86_REG_INVALID)
 {
 	unsigned id = decoder.decode(bytes, prefix + 2 + immediate);
 	if (!id)
@@ -785,7 +786,9 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
 	const cs_detail &detail = *insn.detail;
 	const cs_x86 &x = detail.x86;
 	if (insn.illegal || insn.is_alias || insn.usesAliasDetails ||
-	    std::strlen(insn.mnemonic) >= 16 || detail.regs_read_count ||
+	    std::strlen(insn.mnemonic) >= 16 ||
+	    detail.regs_read_count != (implicit_read != X86_REG_INVALID) ||
+	    (implicit_read != X86_REG_INVALID && detail.regs_read[0] != implicit_read) ||
 	    detail.regs_write_count || detail.groups_count > 4 ||
 	    x.op_count != reg_count + immediate)
 		return {};
@@ -870,13 +873,13 @@ VexRegisterBanks vex_register_banks(Decoder &decoder)
 
 using VexImmediateBytes = std::array<uint8_t, 6>;
 
-VexImmediateBytes vex_immediate_bytes(unsigned opcode, unsigned wlpp,
+VexImmediateBytes vex_register_bytes(unsigned map, unsigned opcode, unsigned wlpp,
 				      unsigned reg, unsigned src, unsigned rm,
-				      unsigned x, unsigned imm)
+				      unsigned x, unsigned imm = 0)
 {
 	const unsigned rxb = ((reg >> 3) << 2) | x | (rm >> 3);
 	return { 0xc4,
-		 uint8_t(((7 ^ rxb) << 5) | 3),
+		 uint8_t(((7 ^ rxb) << 5) | map),
 		 uint8_t(((wlpp & 8) << 4) | ((15 ^ src) << 3) | (wlpp & 7)),
 		 uint8_t(opcode),
 		 uint8_t(0xc0 | ((reg & 7) << 3) | (rm & 7)),
@@ -892,10 +895,10 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
 	constexpr unsigned widths[] = { 16, 32, 4, 8 };
 	unsigned sample_src = 2;
 	auto sample =
-		vex_immediate_bytes(opcode, wlpp, 3, sample_src, 1, 0, 0x80);
+		vex_register_bytes(3, opcode, wlpp, 3, sample_src, 1, 0, 0x80);
 	if (!decoder.decode(sample.data(), sample.size())) {
 		sample_src = 0;
-		sample = vex_immediate_bytes(opcode, wlpp, 3, 0, 1, 0, 0x80);
+		sample = vex_register_bytes(3, opcode, wlpp, 3, 0, 1, 0, 0x80);
 		if (!decoder.decode(sample.data(), sample.size()))
 			return {};
 	}
@@ -927,7 +930,7 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
 	}
 	const auto probe = [&](unsigned reg, unsigned src, unsigned rm,
 			       unsigned xbit, unsigned imm) {
-		const auto bytes = vex_immediate_bytes(opcode, wlpp, reg, src,
+		const auto bytes = vex_register_bytes(3, opcode, wlpp, reg, src,
 						       rm, xbit, imm);
 		const unsigned rxb = ((reg >> 3) << 2) | xbit | (rm >> 3);
 		const unsigned ids[] = { reg, src, rm };
@@ -1053,6 +1056,67 @@ std::string vex_register_copy_row(Decoder &decoder, const VexRegisterBanks &bank
 }
 
 
+// The BMI2 three-register forms use L=0 and one GPR width throughout.
+// Distinct sample registers reveal whether vvvv is operand 1 or operand 2.
+std::string vex_integer_register_row(Decoder &decoder, const VexRegisterBanks &banks,
+				     unsigned opcode, unsigned key)
+{
+	if (key & 4)
+		return {};
+	const unsigned bank = 2 + (key >> 3);
+	const uint8_t width = bank == 2 ? 4 : 8;
+	const unsigned sample_regs[] = { 3, 2, 1 };
+	const auto sample = vex_register_bytes(2, opcode, key, 3, 2, 1, 0);
+	const unsigned id = decoder.decode(sample.data(), 5);
+	if (id != X86_INS_MULX && id != X86_INS_PDEP && id != X86_INS_PEXT &&
+	    id != X86_INS_SARX && id != X86_INS_SHLX && id != X86_INS_SHRX)
+		return {};
+	const cs_detail &detail = *decoder.insn->detail;
+	const cs_x86 &x = detail.x86;
+	if (x.op_count != 3 || detail.regs_read_count > 1)
+		return {};
+	const auto implicit_read = detail.regs_read_count ?
+		x86_reg(detail.regs_read[0]) : X86_REG_INVALID;
+	if (implicit_read > UINT8_MAX)
+		return {};
+	std::array<unsigned, 3> selectors{};
+	for (unsigned i = 0; i < selectors.size(); ++i) {
+		const auto &op = x.operands[i];
+		if (op.type != X86_OP_REG || op.size != width)
+			return {};
+		unsigned field = 0;
+		while (field < 3 && banks[bank][sample_regs[field]] != op.reg)
+			++field;
+		if (field == 3)
+			return {};
+		selectors[i] = field;
+	}
+	const auto probe = [&](unsigned reg, unsigned src, unsigned rm, unsigned xb) {
+		const unsigned numbers[] = { reg, src, rm };
+		const auto bytes = vex_register_bytes(2, opcode, key, reg, src, rm, xb);
+		const unsigned rex = (key & 8) | ((reg >> 3) << 2) | xb | (rm >> 3);
+		VexRegisterOperand operands[3];
+		for (unsigned i = 0; i < 3; ++i)
+			operands[i] = { banks[bank][numbers[selectors[i]]], width };
+		return checked_vex_registers(decoder, bytes.data(), 3, false, rex, 0,
+					     nullptr, 3, false, operands, implicit_read);
+	};
+	const auto row = probe(3, 2, 1, 0);
+	if (row.empty())
+		return {};
+	for (unsigned reg = 0; reg < 16; ++reg)
+		for (unsigned src = 0; src < 16; ++src)
+			for (unsigned rm = 0; rm < 16; ++rm)
+				for (unsigned xb : { 0u, 2u })
+					if (probe(reg, src, rm, xb) != row)
+						return {};
+	return "{ " + row + ", { " + std::to_string(4 * selectors[0] + bank) + ", " +
+	       std::to_string(4 * selectors[1] + bank) + ", " +
+	       std::to_string(4 * selectors[2] + bank) + " }, 3, true, " +
+	       std::to_string(unsigned(implicit_read)) + " }";
+}
+
+
 void emit_vex_mixed_immediates(Decoder &decoder64)
 {
 	Decoder decoder32(CS_MODE_32);
@@ -1063,7 +1127,8 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 	std::vector<std::string> rows;
 	std::vector<PrefixRows> prefixes(1);
 	std::array<std::array<unsigned, 256>, 2> plans{};
-	const auto add_plan = [&](unsigned wide, unsigned opcode, auto select) {
+	std::array<unsigned, 256> opcode_maps{};
+	const auto add_plan = [&](unsigned wide, unsigned map, unsigned opcode, auto select) {
 		PrefixRows p{};
 		for (unsigned key = 0; key < p.size(); ++key) {
 			const auto row = select(key);
@@ -1075,13 +1140,16 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 				rows.push_back(row);
 		}
 		const auto it = std::find(prefixes.begin(), prefixes.end(), p);
+		if (opcode_maps[opcode] && opcode_maps[opcode] != map)
+			throw std::runtime_error("overlapping VEX register opcode maps");
+		opcode_maps[opcode] = map;
 		plans[wide][opcode] = unsigned(it - prefixes.begin());
 		if (it == prefixes.end())
 			prefixes.push_back(p);
 	};
 	for (unsigned wide = 0; wide < 2; ++wide)
 		for (auto opcode : opcodes)
-			add_plan(wide, opcode, [&](unsigned key) {
+			add_plan(wide, 3, opcode, [&](unsigned key) {
 				return vex_mixed_immediate_row(
 					wide ? decoder64 : decoder32, banks,
 					!wide, opcode, key);
@@ -1090,22 +1158,29 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 	for (unsigned opcode : { 0x50, 0xd7 }) {
 		if (plans[1][opcode])
 			throw std::runtime_error("overlapping VEX register maps");
-		add_plan(1, opcode, [&](unsigned key) {
+		add_plan(1, 1, opcode, [&](unsigned key) {
 			return vex_sign_mask_row(decoder64, banks, opcode, key);
 		});
 	}
 	for (unsigned opcode : { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f, 0x6e, 0x7e }) {
 		if (plans[1][opcode])
 			throw std::runtime_error("overlapping VEX register copy opcode");
-		add_plan(1, opcode, [&](unsigned key) {
+		add_plan(1, 1, opcode, [&](unsigned key) {
 			return vex_register_copy_row(decoder64, banks, opcode, key);
 		});
 		if (!plans[1][opcode])
 			throw std::runtime_error("missing VEX register copy row");
 	}
+	for (unsigned opcode : { 0xf5, 0xf6, 0xf7 }) {
+		add_plan(1, 2, opcode, [&](unsigned key) {
+			return vex_integer_register_row(decoder64, banks, opcode, key);
+		});
+		if (!plans[1][opcode])
+			throw std::runtime_error("missing BMI2 register operands");
+	}
 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
-	    rows.size() > UINT8_MAX || prefixes.size() > UINT8_MAX + 1u)
+	    rows.size() > UINT8_MAX || prefixes.size() > 64)
 		throw std::runtime_error(
 			"unrepresentable VEX register-immediate plans");
 	std::puts(
@@ -1130,8 +1205,8 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 	}
 	std::puts("#endif");
 	std::puts("};\n#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
-		  "#define VEX_MASK_PLAN(n) n\n#else\n"
-		  "#define VEX_MASK_PLAN(n) 0\n#endif\n"
+		  "#define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))\n#else\n"
+		  "#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)\n#endif\n"
 		  "static const uint8_t vex_immediate_opcodes[2][256] = {");
 	for (const auto &map : plans) {
 		std::puts("\t{");
@@ -1139,14 +1214,18 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 			std::printf("\t\t");
 			for (unsigned j = 0; j < 16; ++j) {
 				const unsigned n = map[i + j];
-				std::printf(n < immediate_plans ? "%s%u," : "%sVEX_MASK_PLAN(%u),",
-					    j ? " " : "", n);
+				if (j)
+					std::putchar(' ');
+				if (n)
+					std::printf("VEX_REGISTER_PLAN(%u, %u),", opcode_maps[i+j], n);
+				else
+					std::printf("0,");
 			}
 			std::putchar('\n');
 		}
 		std::puts("\t},");
 	}
-	std::puts("};\n#undef VEX_MASK_PLAN");
+	std::puts("};\n#undef VEX_REGISTER_PLAN");
 	std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
 		  "/* Register spellings include the operand separator. */\n"
 		  "static const struct X86SimpleRegister vex_register_names[4][16] = {");

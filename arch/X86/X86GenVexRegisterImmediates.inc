@@ -48,6 +48,18 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
 	{ { X86_INS_VMOVQ, "vmovq", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 0, 11 }, 2, false },
 	{ { X86_INS_VMOVD, "vmovd", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 10, 0 }, 2, false },
 	{ { X86_INS_VMOVQ, "vmovq", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 11, 0 }, 2, false },
+	{ { X86_INS_PEXT, "pext", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 0 },
+	{ { X86_INS_PDEP, "pdep", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 0 },
+	{ { X86_INS_PEXT, "pext", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 0 },
+	{ { X86_INS_PDEP, "pdep", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 0 },
+	{ { X86_INS_MULX, "mulx", 1, { 136, 0, 0, 0 }, { 2, 2, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 24 },
+	{ { X86_INS_MULX, "mulx", 1, { 136, 0, 0, 0 }, { 2, 2, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 40 },
+	{ { X86_INS_SHLX, "shlx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
+	{ { X86_INS_SARX, "sarx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
+	{ { X86_INS_SHRX, "shrx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
+	{ { X86_INS_SHLX, "shlx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
+	{ { X86_INS_SARX, "sarx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
+	{ { X86_INS_SHRX, "shrx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
 #endif
 };
 static const uint8_t vex_immediate_prefixes[][16] = {
@@ -75,21 +87,22 @@ static const uint8_t vex_immediate_prefixes[][16] = {
 	{ 0, 40, 41, 0, 0, 42, 43, 0, 0, 40, 41, 0, 0, 42, 43, 0, },
 	{ 0, 44, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, },
 	{ 0, 46, 0, 0, 0, 0, 0, 0, 0, 47, 0, 0, 0, 0, 0, 0, },
+	{ 0, 0, 48, 49, 0, 0, 0, 0, 0, 0, 50, 51, 0, 0, 0, 0, },
+	{ 0, 0, 0, 52, 0, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0, 0, },
+	{ 0, 54, 55, 56, 0, 0, 0, 0, 0, 57, 58, 59, 0, 0, 0, 0, },
 #endif
 };
 #ifdef X86_VEX3_SIGN_MASK_RECORD
-#define VEX_MASK_PLAN(n) n
+#define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))
 #else
-#define VEX_MASK_PLAN(n) 0
+#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)
 #endif
 static const uint8_t vex_immediate_opcodes[2][256] = {
 	{
-		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(3, 1), VEX_REGISTER_PLAN(3, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, VEX_REGISTER_PLAN(3, 3), VEX_REGISTER_PLAN(3, 4), VEX_REGISTER_PLAN(3, 5), VEX_REGISTER_PLAN(3, 6), VEX_REGISTER_PLAN(3, 7), VEX_REGISTER_PLAN(3, 8), 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -99,28 +112,30 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(3, 11), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	},
 	{
-		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		VEX_MASK_PLAN(15), VEX_MASK_PLAN(16), 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(17), VEX_MASK_PLAN(18), 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(3, 1), VEX_REGISTER_PLAN(3, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(1, 15), VEX_REGISTER_PLAN(1, 16), 0, 0, VEX_REGISTER_PLAN(3, 3), VEX_REGISTER_PLAN(3, 4), VEX_REGISTER_PLAN(3, 5), VEX_REGISTER_PLAN(3, 6), VEX_REGISTER_PLAN(3, 7), VEX_REGISTER_PLAN(3, 8), 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 17), VEX_REGISTER_PLAN(1, 18), 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		VEX_MASK_PLAN(13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(21), VEX_MASK_PLAN(19),
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(22), VEX_MASK_PLAN(20),
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 21), VEX_REGISTER_PLAN(1, 19),
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 22), VEX_REGISTER_PLAN(1, 20),
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(14), 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 14), 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		VEX_REGISTER_PLAN(3, 12), 0, 0, 0, 0, VEX_REGISTER_PLAN(2, 23), VEX_REGISTER_PLAN(2, 24), VEX_REGISTER_PLAN(2, 25), 0, 0, 0, 0, 0, 0, 0, 0,
 	},
 };
-#undef VEX_MASK_PLAN
+#undef VEX_REGISTER_PLAN
 #ifdef X86_VEX3_SIGN_MASK_RECORD
 /* Register spellings include the operand separator. */
 static const struct X86SimpleRegister vex_register_names[4][16] = {

@@ -23,6 +23,9 @@ struct VexRegisterImmediateRow {
      * XMM, YMM, a 32-bit GPR or a 64-bit GPR. */
 	uint8_t operands[3], register_count;
 	bool uses_vvvv;
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	uint8_t implicit_read;
+#endif
 };
 #include "X86GenVexRegisterImmediates.inc"
 
@@ -52,17 +55,22 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	const unsigned form = vex_immediate_opcodes[wide][code[prefix]];
 	const unsigned w = prefix == 3 ? (flags >> 4) & 8 : 0;
 	const unsigned key = w | (flags & 7);
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
+	if ((form >> 6) != map)
+		return false;
+	const unsigned index = vex_immediate_prefixes[form & 63][key];
+#else
 	const unsigned index = vex_immediate_prefixes[form][key];
+#endif
 	if (!index)
 		return false;
 	const struct VexRegisterImmediateRow *row =
 		&vex_immediate_rows[index - 1];
 #ifdef X86_VEX3_SIGN_MASK_RECORD
-	/* The two opcode sets are disjoint. The selected row owns the map
-	 * and determines whether byte 5 is readable. */
-	const bool immediate = row->instruction.immediate;
-	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
-	if (map != (immediate ? 3u : 1u) || size < prefix + 2 + immediate)
+	/* Each admitted 0F3A row has an imm8. The two other maps end at ModR/M. */
+	const bool immediate = map == 3;
+	if (size < prefix + 2 + immediate)
 		return false;
 #else
 	const bool immediate = true;
@@ -89,6 +97,12 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	if (insn->detail) {
 		cs_detail *detail = insn->detail;
 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+		if (row->implicit_read) {
+			detail->regs_read_count = 1;
+			detail->regs_read[0] = row->implicit_read;
+		}
+#endif
 		detail->groups_count = record->group_count;
 		memcpy(detail->groups, record->groups, sizeof(record->groups));
 		x = &detail->x86;
