@@ -695,8 +695,13 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
 			break;
 		}
 	}
+	const unsigned index = Mips_map_op_index(MI, OpNum);
+	return MI->tied_op_idx_size ?
+		       map_get_op_access(MI, index) :
+		       (cs_ac_type)map_indexed_operand(MI, index)->access;
+#else
+	return CS_AC_INVALID;
 #endif
-	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
 }
 
 static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
