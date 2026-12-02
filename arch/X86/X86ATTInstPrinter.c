@@ -1056,7 +1056,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
 		}
 	}
 #endif
-	SStream_concat(OS, "%%%s",
+	X86_ATT_appendRegister(OS, "%%%s",
 		       extension_name ? extension_name :
 					getRegisterName(RegNo));
 }

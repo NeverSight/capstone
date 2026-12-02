@@ -18,7 +18,14 @@ static inline bool PPC_canPrintInt32(const SStream *ss)
 	       !(ss->markup_stream && ss->prefixed_by_markup);
 }
 
-static inline void PPC_printUInt32(SStream *ss, uint32_t value)
+/* Mixed libraries keep the numeric conversion out of each printer case. */
+#ifdef CAPSTONE_PPC_OUTLINE_INT32
+#define PPC_NUMBER_FN static __attribute__((noinline, section(".cs_ppc_operand_numbers")))
+#else
+#define PPC_NUMBER_FN static inline
+#endif
+
+PPC_NUMBER_FN void PPC_printUInt32(SStream *ss, uint32_t value)
 {
 	if (PPC_canPrintInt32(ss))
 		printUInt64(ss, value);
@@ -26,7 +33,7 @@ static inline void PPC_printUInt32(SStream *ss, uint32_t value)
 		printUInt32(ss, value);
 }
 
-static inline void PPC_printInt32(SStream *ss, int32_t value)
+PPC_NUMBER_FN void PPC_printInt32(SStream *ss, int32_t value)
 {
 	if (PPC_canPrintInt32(ss)) {
 		if (ss->unsigned_num)
@@ -36,6 +43,7 @@ static inline void PPC_printInt32(SStream *ss, int32_t value)
 	} else
 		printInt32(ss, value);
 }
+#undef PPC_NUMBER_FN
 #else
 #define PPC_printUInt32 printUInt32
 #define PPC_printInt32 printInt32

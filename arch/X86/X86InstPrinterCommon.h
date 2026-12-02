@@ -9,6 +9,14 @@
 
 #define CS_X86_MAXIMUM_OPERAND_SIZE 6
 
+#ifdef X86_ATT_REGISTER_OUTPUT
+CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+					      const char *format,
+					      const char *name);
+#else
+#define X86_ATT_appendRegister SStream_concat
+#endif
+
 static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
 						uint16_t length,
 						uint64_t displacement,
