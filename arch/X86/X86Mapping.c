@@ -12491,8 +12491,11 @@ static void repair_vector_mask_sizes(cs_x86 *x86, const SStream *assembly,
 		element_size =
 			vector_scalar_broadcast_element_size(instruction_id);
 #if defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
-	/* DIET has no mnemonic suffix. VMOVDQU uses one mask bit per element. */
+	/* DIET has no mnemonic suffix to identify the element width. */
 	switch (instruction_id) {
+	case X86_INS_VGF2P8AFFINEQB:
+	case X86_INS_VGF2P8AFFINEINVQB:
+	case X86_INS_VGF2P8MULB:
 	case X86_INS_VMOVDQU8:
 		element_size = 1;
 		break;

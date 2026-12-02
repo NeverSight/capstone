@@ -98,17 +98,26 @@ static bool check_gfni_form(csh handle, const gfni_family *family,
 
 	success &= check(insn[0].id == family->id, test_name,
 			 "instruction ID is exact");
-	success &= check(strcmp(insn[0].mnemonic, family->name) == 0, test_name,
-			 "mnemonic is exact");
 	success &= check(insn[0].size == sizeof(code), test_name,
 			 "instruction size is exact");
-	success &= check(strstr(insn[0].op_str, width->broadcast_text) != NULL,
-			 test_name, "broadcast text is present");
-	if (!att_syntax) {
-		success &= check(strstr(insn[0].op_str, "qword ptr") != NULL,
-				 test_name, "Intel memory qualifier is qword");
-		success &= check(strstr(insn[0].op_str, "byte ptr") == NULL,
-				 test_name, "Intel memory qualifier is not byte");
+	if (cs_support(CS_SUPPORT_DIET)) {
+		success &= check(!insn[0].mnemonic[0] && !insn[0].op_str[0],
+				 test_name, "DIET omits instruction text");
+	} else {
+		success &= check(strcmp(insn[0].mnemonic, family->name) == 0,
+				 test_name, "mnemonic is exact");
+		success &= check(strstr(insn[0].op_str,
+					width->broadcast_text) != NULL,
+				 test_name, "broadcast text is present");
+		if (!att_syntax) {
+			success &= check(
+				strstr(insn[0].op_str, "qword ptr") != NULL,
+				test_name, "Intel memory qualifier is qword");
+			success &= check(strstr(insn[0].op_str, "byte ptr") ==
+						 NULL,
+					 test_name,
+					 "Intel memory qualifier is not byte");
+		}
 	}
 	success &= check(insn[0].detail != NULL, test_name,
 			 "public detail is available");
@@ -179,6 +188,28 @@ done:
 	return success;
 }
 
+static bool check_multiply_mask(csh handle, const vector_width *width)
+{
+	const uint8_t code[] = {
+		0x62, 0xf2, 0x6d, (uint8_t)(0x0a | width->length_bits),
+		0xcf, 0xcb,
+	};
+	cs_insn *insn = NULL;
+	size_t count = cs_disasm(handle, code, sizeof(code), 0x1000, 1, &insn);
+	if (!check(count == 1, width->name, "masked VGF2P8MULB decodes"))
+		return false;
+
+	const cs_x86_op *mask =
+		insn->detail ? find_register(&insn->detail->x86, X86_REG_K2) :
+			       NULL;
+	bool success = check(insn->id == X86_INS_VGF2P8MULB, width->name,
+			     "VGF2P8MULB instruction ID is exact");
+	success &= check(mask && mask->size == width->size / 8, width->name,
+			 "VGF2P8MULB uses one writemask bit per byte");
+	cs_free(insn, count);
+	return success;
+}
+
 static bool check_full_displacement(csh handle, bool att_syntax)
 {
 	const uint8_t code[] = { 0x62, 0xf3, 0xed, 0x1a, 0xce, 0x88,
@@ -214,7 +245,7 @@ static bool check_full_displacement(csh handle, bool att_syntax)
 			 insn[0].detail->x86.encoding.imm_offset == 10 &&
 			 insn[0].detail->x86.encoding.imm_size == 1,
 			 test_name, "disp32 and immediate encoding are exact");
-	if (!att_syntax)
+	if (!att_syntax && !cs_support(CS_SUPPORT_DIET))
 		success &= check(strstr(insn[0].op_str, "qword ptr") != NULL,
 				 test_name, "Intel memory qualifier is qword");
 
@@ -245,7 +276,7 @@ static bool check_pinsrb_sentinel(csh handle, bool att_syntax)
 	if (memory != NULL)
 		success &= check(memory->size == 1, test_name,
 				 "PINSRB still reads one byte");
-	if (!att_syntax)
+	if (!att_syntax && !cs_support(CS_SUPPORT_DIET))
 		success &= check(strstr(insn[0].op_str, "byte ptr") != NULL,
 				 test_name, "Intel qualifier remains byte");
 
@@ -286,10 +317,18 @@ int main(void)
 	}
 
 	for (att_syntax = false;; att_syntax = true) {
-		if (att_syntax)
-			success &= check(cs_option(handle, CS_OPT_SYNTAX,
-						   CS_OPT_SYNTAX_ATT) == CS_ERR_OK,
-					 "setup", "select AT&T syntax");
+		if (att_syntax) {
+			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
+					       CS_OPT_SYNTAX_ATT);
+			if (err == CS_ERR_X86_ATT ||
+			    (err == CS_ERR_DIET && cs_support(CS_SUPPORT_DIET)))
+				break;
+			if (!check(err == CS_ERR_OK, "setup",
+				   "select AT&T syntax")) {
+				success = false;
+				break;
+			}
+		}
 		for (family_index = 0;
 		     family_index < sizeof(families) / sizeof(families[0]);
 		     ++family_index) {
@@ -309,6 +348,11 @@ int main(void)
 				}
 			}
 		}
+		for (width_index = 0;
+		     width_index < sizeof(widths) / sizeof(widths[0]);
+		     ++width_index)
+			success &= check_multiply_mask(handle,
+						       &widths[width_index]);
 		success &= check_full_displacement(handle, att_syntax);
 		success &= check_pinsrb_sentinel(handle, att_syntax);
 		if (att_syntax)
