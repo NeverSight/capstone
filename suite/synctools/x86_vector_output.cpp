@@ -998,40 +998,56 @@ std::string vex_sign_mask_row(Decoder &decoder, const VexRegisterBanks &banks,
 }
 
 
-// Both VEX encodings of a packed move select the same two registers.
-// Keep directions separate in the row since stores reverse the ModR/M fields.
-std::string vex_packed_copy_row(Decoder &decoder, unsigned opcode, unsigned key)
+// Select register classes and operand order at generation time. Both the text
+// and the full x86 detail record must agree for every pair of registers.
+std::string vex_register_copy_row(Decoder &decoder, const VexRegisterBanks &banks,
+				  unsigned opcode, unsigned key)
 {
 	const unsigned pp = key & 3, ll = (key >> 2) & 1, w = key >> 3;
-	const bool integer = opcode == 0x6f || opcode == 0x7f;
-	if (integer ? (pp != 1 && pp != 2) : pp > 1)
+	const bool gpr = opcode == 0x6e || opcode == 0x7e;
+	if (gpr) {
+		if (pp != 1)
+			return {};
+	} else if (opcode == 0x6f || opcode == 0x7f) {
+		if (pp != 1 && pp != 2)
+			return {};
+	} else if (pp > 1) {
 		return {};
-	const bool reverse = opcode == 0x11 || opcode == 0x29 || opcode == 0x7f;
+	}
+	const bool reverse = opcode == 0x11 || opcode == 0x29 ||
+			     opcode == 0x7e || opcode == 0x7f;
+	const unsigned reg_bank = gpr ? 0 : ll;
+	const unsigned rm_bank = gpr ? 2 + w : ll;
+	constexpr uint8_t sizes[] = { 16, 32, 4, 8 };
 	std::string row;
 	for (unsigned reg = 0; reg < 16; ++reg) {
 		for (unsigned rm = 0; rm < 16; ++rm) {
-			const unsigned operands[] = { reverse ? rm : reg, reverse ? reg : rm };
+			const VexRegisterOperand r{ banks[reg_bank][reg], sizes[reg_bank] };
+			const VexRegisterOperand m{ banks[rm_bank][rm], sizes[rm_bank] };
+			const VexRegisterOperand ops[] = { reverse ? m : r, reverse ? r : m };
 			const uint8_t mr = uint8_t(0xc0 | ((reg & 7) << 3) | (rm & 7));
 			for (unsigned x = 0; x < 2; ++x) {
 				const unsigned rxb = ((reg >> 3) << 2) | (x << 1) | (rm >> 3);
 				const uint8_t bytes[] = { 0xc4, uint8_t(((7 ^ rxb) << 5) | 1),
-							  uint8_t((w << 7) | 0x78 | (ll << 2) | pp),
-							  uint8_t(opcode), mr };
+					uint8_t((w << 7) | 0x78 | (ll << 2) | pp),
+					uint8_t(opcode), mr };
 				const auto value = checked_vex_registers(decoder, bytes, 3, false,
-									(w << 3) | rxb, ll, operands, 2, false);
+						(w << 3) | rxb, ll, nullptr, 2, false, ops);
 				if (value.empty() || (!row.empty() && row != value))
 					return {};
 				row = value;
 			}
 			if (!w && rm < 8) {
-				const uint8_t bytes[] = {0xc5, uint8_t(((reg < 8) << 7) | 0x78 | (ll << 2) | pp), uint8_t(opcode), mr};
-				if (checked_vex_registers(decoder, bytes, 2, false,
-							  (reg >> 3) << 2, ll, operands, 2, false) != row)
+				const uint8_t bytes[] = { 0xc5, uint8_t(((reg < 8) << 7) | 0x78 |
+					(ll << 2) | pp), uint8_t(opcode), mr };
+				if (checked_vex_registers(decoder, bytes, 2, false, (reg >> 3) << 2,
+						ll, nullptr, 2, false, ops) != row)
 					return {};
 			}
 		}
 	}
-	const unsigned first = (reverse ? 8 : 0) + ll, second = (reverse ? 0 : 8) + ll;
+	const unsigned first = reverse ? 8 + rm_bank : reg_bank;
+	const unsigned second = reverse ? reg_bank : 8 + rm_bank;
 	return "{ " + row + ", { " + std::to_string(first) + ", " +
 	       std::to_string(second) + " }, 2, false }";
 }
@@ -1078,14 +1094,14 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 			return vex_sign_mask_row(decoder64, banks, opcode, key);
 		});
 	}
-	for (unsigned opcode : { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f }) {
+	for (unsigned opcode : { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f, 0x6e, 0x7e }) {
 		if (plans[1][opcode])
-			throw std::runtime_error("overlapping VEX packed copy opcode");
+			throw std::runtime_error("overlapping VEX register copy opcode");
 		add_plan(1, opcode, [&](unsigned key) {
-			return vex_packed_copy_row(decoder64, opcode, key);
+			return vex_register_copy_row(decoder64, banks, opcode, key);
 		});
 		if (!plans[1][opcode])
-			throw std::runtime_error("missing VEX packed copy row");
+			throw std::runtime_error("missing VEX register copy row");
 	}
 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
