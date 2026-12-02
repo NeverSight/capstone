@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "PPCOperandNumbers.h"
 #include "../../utils.h"
 #include "../../LEB128.h"
 #include "../../Mapping.h"
@@ -259,7 +260,7 @@ static inline void printU1ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U1ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 1 && "Invalid u1imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU2ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -267,7 +268,7 @@ static inline void printU2ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U2ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 3 && "Invalid u2imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU3ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -275,7 +276,7 @@ static inline void printU3ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U3ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 8 && "Invalid u3imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU4ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -283,7 +284,7 @@ static inline void printU4ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U4ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 15 && "Invalid u4imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printS5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -291,7 +292,7 @@ static inline void printS5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_S5ImmOperand, OpNo);
 	int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	Value = SignExtend32((Value), 5);
-	printInt32(O, (int)Value);
+	PPC_printInt32(O, (int)Value);
 }
 
 static inline void printImmZeroOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -299,7 +300,7 @@ static inline void printImmZeroOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_ImmZeroOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value == 0 && "Operand must be zero");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -307,7 +308,7 @@ static inline void printU5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U5ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 31 && "Invalid u5imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU6ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -315,7 +316,7 @@ static inline void printU6ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U6ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 63 && "Invalid u6imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU7ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -323,7 +324,7 @@ static inline void printU7ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U7ImmOperand, OpNo);
 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 127 && "Invalid u7imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 // Operands of BUILD_VECTOR are signed and we use this to print operands
@@ -334,7 +335,7 @@ static inline void printU8ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U8ImmOperand, OpNo);
 	unsigned char Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 255 && "Invalid u8imm argument!");
-	printUInt32(O, (unsigned int)Value);
+	PPC_printUInt32(O, (unsigned int)Value);
 }
 
 static inline void printU10ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -342,7 +343,7 @@ static inline void printU10ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U10ImmOperand, OpNo);
 	unsigned short Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 1023 && "Invalid u10imm argument!");
-	printUInt32(O, (unsigned short)Value);
+	PPC_printUInt32(O, (unsigned short)Value);
 }
 
 static inline void printU12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -350,7 +351,7 @@ static inline void printU12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U12ImmOperand, OpNo);
 	unsigned short Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
 	CS_ASSERT(Value <= 4095 && "Invalid u12imm argument!");
-	printUInt32(O, (unsigned short)Value);
+	PPC_printUInt32(O, (unsigned short)Value);
 }
 
 static inline void printS12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -359,7 +360,7 @@ static inline void printS12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	if (MCOperand_isImm(MCInst_getOperand(MI, OpNo))) {
 		int Imm = (int)MCOperand_getImm(MCInst_getOperand(MI, OpNo));
 		Imm = SignExtend32(Imm, 12);
-		printInt32(O, Imm);
+		PPC_printInt32(O, Imm);
 	} else
 		printOperand(MI, OpNo, O);
 }
@@ -380,7 +381,7 @@ static inline void printS16ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 {
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_S16ImmOperand, OpNo);
 	if (MCOperand_isImm(MCInst_getOperand(MI, (OpNo))))
-		printInt32(O, (short)MCOperand_getImm(
+		PPC_printInt32(O, (short)MCOperand_getImm(
 				      MCInst_getOperand(MI, (OpNo))));
 	else
 		printOperand(MI, OpNo, O);
@@ -402,7 +403,7 @@ static inline void printU16ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
 {
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U16ImmOperand, OpNo);
 	if (MCOperand_isImm(MCInst_getOperand(MI, (OpNo))))
-		printUInt32(O, (unsigned short)MCOperand_getImm(
+		PPC_printUInt32(O, (unsigned short)MCOperand_getImm(
 				       MCInst_getOperand(MI, (OpNo))));
 	else
 		printOperand(MI, OpNo, O);
@@ -436,7 +437,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
 
 		if (Imm >= 0)
 			SStream_concat0(O, "+");
-		printInt32(O, Imm);
+		PPC_printInt32(O, Imm);
 	}
 }
 
@@ -486,7 +487,7 @@ static inline void printcrbitm(MCInst *MI, unsigned OpNo, SStream *O)
 		RegNo = 7;
 		break;
 	}
-	printUInt32(O, (0x80 >> RegNo));
+	PPC_printUInt32(O, (0x80 >> RegNo));
 }
 
 static inline void printMemRegImm(MCInst *MI, unsigned OpNo, SStream *O)
@@ -508,7 +509,7 @@ static inline void printMemRegImmHash(MCInst *MI, unsigned OpNo, SStream *O)
 {
 	set_mem_access(MI, true);
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_MemRegImmHash, OpNo);
-	printInt32(O, MCOperand_getImm(MCInst_getOperand(MI, (OpNo))));
+	PPC_printInt32(O, MCOperand_getImm(MCInst_getOperand(MI, (OpNo))));
 	SStream_concat0(O, "(");
 
 	printOperand(MI, OpNo + 1, O);
@@ -640,7 +641,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 			SStream_concat0(O, ", ");
 			printOperand(MI, 1, O);
 			SStream_concat(O, "%s", ", ");
-			printUInt32(O, (unsigned int)SH);
+			PPC_printUInt32(O, (unsigned int)SH);
 			PPC_insert_detail_op_imm_at(MI, 2, SH, CS_AC_READ);
 
 			if (useAliasDetails)
@@ -664,7 +665,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 			SStream_concat0(O, ", ");
 			printOperand(MI, 1, O);
 			SStream_concat(O, "%s", ", ");
-			printUInt32(O, (unsigned int)SH);
+			PPC_printUInt32(O, (unsigned int)SH);
 			PPC_insert_detail_op_imm_at(MI, 2, SH, CS_AC_READ);
 
 			if (useAliasDetails)
@@ -696,7 +697,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 		bool IsBookE =
 			PPC_fixedFeature(MI->csh->mode, PPC_FeatureBookE);
 		if (IsBookE && TH != 0 && TH != 16) {
-			printUInt32(O, (unsigned int)TH);
+			PPC_printUInt32(O, (unsigned int)TH);
 			SStream_concat0(O, ", ");
 			PPC_set_detail_op_imm(MI, 0, TH);
 		}
@@ -708,7 +709,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
 
 		if (!IsBookE && TH != 0 && TH != 16) {
 			SStream_concat(O, "%s", ", ");
-			printUInt32(O, (unsigned int)TH);
+			PPC_printUInt32(O, (unsigned int)TH);
 			PPC_set_detail_op_imm(MI, 0, TH);
 		}
 

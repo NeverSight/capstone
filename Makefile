@@ -147,6 +147,10 @@ ifeq ($(sort $(CAPSTONE_ARCHS)),mips)
 CFLAGS += -DCAPSTONE_MIPS_ONLY
 endif
 
+ifeq ($(sort $(CAPSTONE_ARCHS)),powerpc)
+CFLAGS += -DCAPSTONE_USE_DIRECT_INT32_OUTPUT
+endif
+
 ifeq ($(sort $(CAPSTONE_ARCHS)),systemz)
 CFLAGS += -DCAPSTONE_SYSTEMZ_DEDICATED_MAPPING
 endif

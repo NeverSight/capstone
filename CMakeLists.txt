@@ -213,6 +213,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
     endif()
 endif()
 
+if(capstone_enabled_architectures STREQUAL "PPC")
+    add_compile_definitions(CAPSTONE_USE_DIRECT_INT32_OUTPUT)
+endif()
+
 if(capstone_enabled_architectures STREQUAL "SYSTEMZ")
     add_compile_definitions(CAPSTONE_SYSTEMZ_DEDICATED_MAPPING)
 endif()
