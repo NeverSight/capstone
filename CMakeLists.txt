@@ -599,6 +599,14 @@ if(CAPSTONE_X86_SUPPORT)
         set(capstone_x86_postprinter arch/X86/X86PostPrinter.c)
         set_property(SOURCE arch/X86/X86Mapping.c ${capstone_x86_postprinter} APPEND
                      PROPERTY COMPILE_DEFINITIONS CAPSTONE_X86_SHARED_POSTPRINTER)
+        if(NOT CAPSTONE_BUILD_STATIC_LIBS AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE
+           AND capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+           AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+            set_property(SOURCE ${capstone_x86_postprinter} APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_PLAIN_DETAIL>")
+        endif()
     endif()
     set(SOURCES_X86
         arch/X86/X86Disassembler.c

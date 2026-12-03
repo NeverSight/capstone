@@ -462,7 +462,7 @@ def packed_terminal_decision(first, kind, words, kinds):
     return TERMINAL_INDEXED | (kinds[kind] << tables.TYPE_SHIFT) | first
 
 
-def public_instruction_ids(suffix):
+def public_instruction_values():
     header = (ROOT / "include/capstone/x86.h").read_text()
     body = header.split("typedef enum x86_insn {", 1)[1].split("} x86_insn;", 1)[0]
     public = {}
@@ -476,6 +476,11 @@ def public_instruction_ids(suffix):
         tables.require(name not in public, "Duplicate public instruction ID")
         public[name] = value
     tables.require(public["X86_INS_INVALID"] == 0, "Invalid public ID changed")
+    return public
+
+
+def public_instruction_ids(suffix):
+    public = public_instruction_values()
     source = (X86 / f"X86GenInstrInfo{suffix}.inc").read_text()
     body = source.split("enum {", 1)[1].split("};", 1)[0]
     internal = {
@@ -1655,6 +1660,77 @@ def emit_writemask_opcodes(suffix):
     )
 
 
+def vector_narrowing_ids(source):
+    """Read the public IDs that the canonical postprinter's narrowing switch can repair."""
+    declaration = "static uint8_t vector_narrow_source_element_size(unsigned int id)"
+    source = tables.uncomment(source)
+    tables.require(source.count(declaration) == 1, "Review vector narrowing helper")
+    switch = re.match(
+        r"\s*\{\s*switch\s*\(id\)\s*\{\s*default\s*:\s*return\s+0\s*;"
+        r"([^{}]*)\}\s*\}", source.split(declaration, 1)[1]
+    )
+    tables.require(switch is not None, "Review vector narrowing switch")
+    groups = tables.scan_entries(
+        switch[1], re.compile(r"((?:\s*case\s+X86_INS_\w+\s*:)+)\s*return\s+[248]\s*;"),
+        "vector narrowing cases",
+    )
+    return {name for cases, in groups for name in re.findall(r"X86_INS_\w+", cases)}
+
+
+def vex_plain_public_ids():
+    """All reachable VEX forms of each selected ID have ordinary vector operands."""
+    source = X86 / "X86GenDisassemblerTables.inc"
+    operands = read_sets(source)
+    descriptors = instruction_specifiers(source.read_text())
+    public = public_instruction_ids("")
+    contexts, _, names = tables.parse_common((X86 / "X86DisassemblerDecoderCommon.h").read_text())
+    ids = tables.parse_ids(source.read_text(), contexts)
+    maps = tables.parse_maps((X86 / "X86GenDisassemblerTables2.inc").read_text(), names, len(contexts))
+    vex = [i for i, context in enumerate(contexts) if context.startswith("IC_VEX")]
+    tables.require(vex, "No VEX decoder contexts")
+    decisions = set()
+    for _, indices, rows in maps[1:4]:
+        for index in {indices[i] for i in vex} - {0}:
+            decisions.update(rows[index - 1])
+
+    vector = {"TYPE_XMM", "TYPE_YMM"}
+    ordinary = vector | {
+        "TYPE_R32", "TYPE_R64", "TYPE_M", "TYPE_MVSIBX", "TYPE_MVSIBY", "TYPE_UIMM8", "TYPE_IMM5"
+    }
+    reads = {"ENCODING_REG", "ENCODING_RM", "ENCODING_VVVV", "ENCODING_IB", "ENCODING_VSIB"}
+    reachable = {
+        tables.source_id(ids, kind, offset, modrm)
+        for kind, offset in decisions
+        for modrm in range(256)
+    } - {0}
+    values = public_instruction_values()
+    # LES and LDS use the same leading byte in legacy mode.
+    excluded = {values["X86_INS_LES"], values["X86_INS_LDS"]}
+    excluded.update(values[name] for name in vector_narrowing_ids((X86 / "X86Mapping.c").read_text()))
+
+    ordinary_ids = set()
+    for opcode in reachable:
+        current = operands[descriptors[opcode]]
+        if any(t in vector for _, t in current) and all(e in reads and t in ordinary for e, t in current):
+            ordinary_ids.add(public[opcode])
+        else:
+            excluded.add(public[opcode])
+    return ordinary_ids - excluded
+
+
+def emit_vex_plain_detail(suffix):
+    if suffix:
+        return "/* Only full builds use the VEX detail classifier. */"
+    members = vex_plain_public_ids()
+    bits = bytearray(max(members) // 8 + 1)
+    for value in members:
+        bits[value // 8] |= 1 << (value % 8)
+    lines = ["static const uint8_t x86PlainVexDetail[] = {"]
+    for start in range(0, len(bits), 16):
+        lines.append("\t" + ", ".join(f"0x{v:02x}" for v in bits[start:start + 16]) + ",")
+    return "\n".join(lines + ["};"])
+
+
 def generated_output(emit):
     return (
         "/* Capstone Disassembly Engine */\n"
@@ -1681,6 +1757,7 @@ def main():
         (X86 / "X86GenVexScan.inc", emit_vex_scan),
         (X86 / "X86GenVexPublicPlans.inc", lambda suffix: emit_vex_scan(suffix, True)),
         (X86 / "X86GenWritemask.inc", emit_writemask_opcodes),
+        (X86 / "X86GenVexPlainDetail.inc", emit_vex_plain_detail),
     ]
     generated = [(path, generated_output(emit)) for path, emit in outputs]
     for path, output in generated:
