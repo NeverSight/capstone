@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import importlib.util
+import re
 from pathlib import Path
 import tempfile
 import sys
@@ -17,6 +18,19 @@ SPEC.loader.exec_module(GENERATOR)
 
 
 class PostprocessGeneration(unittest.TestCase):
+    def test_spill_requires_implicit_operand(self):
+        source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
+        text, count = re.subn(
+            r"(&AArch64Descs\.OperandInfo)\[\d+\](\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
+            r"\1[0]\2", source.read_text()
+        )
+        self.assertEqual(count, 1)
+        with tempfile.TemporaryDirectory() as directory:
+            changed = Path(directory) / source.name
+            changed.write_text(text)
+            with self.assertRaisesRegex(ValueError, "LDR_ZA must insert"):
+                GENERATOR.generated_flags(changed)
+
     def test_checkout_newlines(self):
         source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
         expected = GENERATOR.generated_flags(source)

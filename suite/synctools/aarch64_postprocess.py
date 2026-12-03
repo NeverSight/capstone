@@ -40,7 +40,9 @@ def generated_flags(source):
         "AArch64 opcode coverage changed",
     )
     flags = [0] * count
-    for length, offset, uid, _ in descriptors:
+    spill_fill = {"LDR_ZA", "STR_ZA"}
+    checked_spill_fill = set()
+    for length, offset, uid, name in descriptors:
         length, offset, uid = int(length), int(offset), int(uid)
         require(
             offset + length <= len(operands), "AArch64 operand extent exceeds table"
@@ -63,6 +65,10 @@ def generated_flags(source):
                     constraints in {"0", "CONSTRAINT_MCOI_EARLY_CLOBBER"},
                     "Unknown AArch64 operand constraint: " + constraints,
                 )
+        if name in spill_fill:
+            require(flags[uid] & 1, f"{name} must insert an implicit operand before duplicating its offset")
+            checked_spill_fill.add(name)
+    require(checked_spill_fill == spill_fill, "Missing AArch64 ZA spill/fill descriptor")
     lines = [
         "/* Capstone Disassembly Engine */",
         "/* SPDX-License-Identifier: BSD-3-Clause */",
@@ -112,6 +118,24 @@ def integrated_source(source):
             + "\t\t}\n"
             + source[end:]
         )
+    # Both ZA spill/fill opcodes already enter the implicit-operand traversal.
+    # Move their offset duplication into that branch, after operand insertion.
+    spill = "if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||\n"
+    outside = "\n\t\t" + spill
+    if outside in source:
+        start = source.index(outside)
+        close = "\n\t\t}\n"
+        require(source[:start].endswith(close), "Missing implicit guard before ZA spill/fill")
+        end = source.index("\n\n\t\tif (Result != MCDisassembler_Fail)", start)
+        block = source[start + 1:end]
+        source = (
+            source[:start - len(close)]
+            + "\n\n"
+            + "\n".join("\t" + line if line else "" for line in block.splitlines())
+            + "\n\t\t}"
+            + source[end:]
+        )
+    require(source.count("\n\t\t\t" + spill) == 1, "Missing guarded ZA spill/fill")
     if "AARCH64_POSTPROCESS_TIED" not in source:
         call = "\tMCInst_handleWriteback(MI, AArch64Descs.Insts,\n\t\t\t       ARR_SIZE(AArch64Descs.Insts));"
         require(source.count(call) == 1, "AArch64 writeback call changed")

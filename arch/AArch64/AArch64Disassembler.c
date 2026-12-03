@@ -398,16 +398,16 @@ static DecodeStatus getInstruction(csh handle, const uint8_t *Bytes,
 									    0));
 				}
 			}
-		}
 
-		if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
-		    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
-			// Spill and fill instructions have a single immediate used for both
-			// the vector select offset and optional memory offset. Replicate
-			// the decoded immediate.
-			MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
+			if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
+			    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
+				// Spill and fill instructions have a single immediate used for both
+				// the vector select offset and optional memory offset. Replicate
+				// the decoded immediate.
+				MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
 
-			MCInst_addOperand2(MI, (Imm4Op));
+				MCInst_addOperand2(MI, (Imm4Op));
+			}
 		}
 
 		if (Result != MCDisassembler_Fail)
