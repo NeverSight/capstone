@@ -93,6 +93,36 @@ class CheckoutNewlines(unittest.TestCase):
                         self.check(root)
 
 
+class ARMFeaturePredicates(unittest.TestCase):
+    def test_conditional_edges_that_rejoin(self):
+        node = DECODER.Node
+        nodes = {
+            0: node("CheckPredicate", (22,), 1, 1),
+            1: node("CheckPredicate", (22,), 2, 3),
+            2: node("Decode", (1, 1), 3, None),
+            3: node("Fail", (), 4, None),
+        }
+        guards, redundant = DECODER.common_feature_checks(nodes, {})
+        self.assertEqual(guards, {})
+        self.assertNotIn(1, redundant)
+
+    def test_zero_skip_alone_cannot_admit_a_guard(self):
+        node = DECODER.Node
+        nodes = {
+            0: node("ExtractField", (0, 2), 1, None),
+            1: node("FilterValue", (0,), 2, 4),
+            2: node("CheckPredicate", (22,), 3, 3),
+            3: node("Decode", (1, 1), 4, None),
+            4: node("FilterValue", (1,), 5, 7),
+            5: node("CheckPredicate", (22,), 6, 6),
+            6: node("Decode", (2, 2), 7, None),
+            7: node("Fail", (), 8, None),
+        }
+        guards, redundant = DECODER.common_feature_checks(nodes, {1: (1, 4)})
+        self.assertEqual(guards, {})
+        self.assertEqual(redundant, set())
+
+
 class TriCoreShortTableAdmission(unittest.TestCase):
     def test_odd_halfwords_fail_before_touching_instruction_state(self):
         text = (ROOT / "arch/TriCore/TriCoreGenDisassemblerTables.inc").read_text()

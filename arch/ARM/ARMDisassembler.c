@@ -603,6 +603,9 @@ static DecodeStatus DecodeT2AddSubSPImm(MCInst *Inst, unsigned Insn,
 					uint64_t Address, const void *Decoder);
 
 #include "ARMGenDisassemblerTables.inc"
+#ifndef ARM_MVE_SHARED_PREDICATES
+#define ARM_MVE_SHARED_PREDICATES 0
+#endif
 #include "ARMGenDirectDecoder.inc"
 #include "ARMGenWriteback.inc"
 

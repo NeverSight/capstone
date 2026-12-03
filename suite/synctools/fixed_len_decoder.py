@@ -248,6 +248,58 @@ def riscv_compressed_entry(nodes, groups):
     ]
 
 
+def common_feature_checks(nodes, groups):
+    """Move a shared feature requirement ahead of a multiway opcode selection."""
+    # A predicate can have a zero skip. Its two edges still carry distinct facts.
+    required = {}
+    for pos, node in reversed(list(nodes.items())):
+        if node.op in ("Decode", "TryDecode"):
+            required[pos] = set()
+        elif node.op == "Fail":
+            required[pos] = None
+        else:
+            paths = []
+            for edge, dest in enumerate(successors(node)):
+                if required[dest] is None:
+                    continue
+                features = required[dest].copy()
+                if node.op == "CheckPredicate" and edge == 0:
+                    features.add(node.args[0])
+                paths.append(features)
+            required[pos] = set.intersection(*paths) if paths else None
+
+    # Only remove a later check if every incoming edge guarantees the feature.
+    available = {0: set()}
+    guards = {}
+    redundant = set()
+    for pos, node in nodes.items():
+        if pos not in available:
+            continue
+        known = available[pos]
+        if (node.op == "ExtractField" and len(groups.get(node.end, ())) > 1
+                and required[pos] and len(required[pos]) == 1):
+            feature, = required[pos]
+            if feature not in known:
+                guards[pos] = feature
+                known = known | {feature}
+        if node.op == "CheckPredicate" and node.args[0] in known:
+            redundant.add(pos)
+        for edge, dest in enumerate(successors(node)):
+            facts = known
+            if node.op == "CheckPredicate":
+                if edge == 0:
+                    facts = known | {node.args[0]}
+                elif pos in redundant:
+                    continue
+            elif node.op == "TryDecode":
+                facts = set()
+            if dest in available:
+                available[dest].intersection_update(facts)
+            else:
+                available[dest] = facts.copy()
+    return guards, redundant
+
+
 def emit(name, nodes, width, w, compressed=False):
     incoming = {p: set() for p in nodes}
     for p, n in nodes.items():
@@ -275,6 +327,9 @@ def emit(name, nodes, width, w, compressed=False):
             seen.add(nn.args[0])
             absorbed.add(dst)
         groups[p] = group
+    guards, redundant = {}, set()
+    if name == "DecoderTableMVE32":
+        guards, redundant = common_feature_checks(nodes, groups)
     out = [
         f"static DecodeStatus direct_{name}(MCInst *MI, uint{width}_t insn, uint64_t Address, const void *Decoder)",
         "{",
@@ -295,6 +350,8 @@ def emit(name, nodes, width, w, compressed=False):
             continue
         out.append(f"L{p}:;")
         a = n.args
+        if p in guards:
+            line(f"if (ARM_MVE_SHARED_PREDICATES && !checkDecoderPredicate(MI, {guards[p]})) return MCDisassembler_Fail;")
         if n.op == "ExtractField":
             line(f"CurFieldValue = fieldFromInstruction_{w}(insn, {a[0]}, {a[1]});")
         elif n.op == "FilterValue":
@@ -312,7 +369,10 @@ def emit(name, nodes, width, w, compressed=False):
                 f"if (fieldFromInstruction_{w}(insn, {a[0]}, {a[1]}) != UINT64_C({a[2]})) goto L{n.target};"
             )
         elif n.op == "CheckPredicate":
-            line(f"if (!checkDecoderPredicate(MI, {a[0]})) goto L{n.target};")
+            test = f"!checkDecoderPredicate(MI, {a[0]})"
+            if p in redundant:
+                test = "!ARM_MVE_SHARED_PREDICATES && " + test
+            line(f"if ({test}) goto L{n.target};")
         elif n.op == "Decode":
             line(f"Opc = {a[0]}; DecodeIdx = {a[1]}; goto Decode;")
             continue
