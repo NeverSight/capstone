@@ -23,6 +23,12 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
 		if (handle->mode == CS_MODE_64)
 			return X86_decodeFixedRecord64(handle, code, size, insn,
 						       length);
+#ifdef X86_REAL_MODE_FULL_BODY
+		/* The generic scalar writer probes 32/64-bit records only. */
+		if (handle->mode == CS_MODE_16)
+			return cs_decode_full_insn_body(handle, code, size, insn,
+							length, false);
+#endif
 	}
 #else
 	/* The caller owns skipdata callbacks, bulk boundaries and the public
