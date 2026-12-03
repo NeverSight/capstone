@@ -13,6 +13,9 @@
 	!defined(_WIN32_WCE)
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
+#ifdef X86_I386_SHARED_IMMEDIATE
+#include "X86RegisterImmediateOutput.h"
+#endif
 #include "X86VectorRegisterOutput.h"
 #define X86_VEX32_REGISTER_MOVES
 #include "X86GenVex32MemoryOutput.inc"
@@ -109,6 +112,25 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 				return true;
 		}
 		break;
+#ifdef X86_I386_SHARED_IMMEDIATE
+	default:
+		/* Each accumulator ALU opcode uses the access and flags of its
+		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
+		if ((opcode & 0xc6) == 0x04) {
+			const unsigned width = (opcode & 1) ? 4 : 1;
+			if (size >= 1 + width &&
+			    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+				const unsigned row =
+					x86_simple_plans[0][0][opcode & 0x39] >> 2;
+				writeUnsignedRegisterImmediate(
+					insn, &x86_simple_outputs[row],
+					&x86_simple_registers[width == 4 ? 2 : 0][0],
+					code, 0, 0, 1, width, insn_size);
+				return true;
+			}
+		}
+		break;
+#endif
 	}
 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
 }
