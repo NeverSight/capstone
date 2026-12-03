@@ -413,3 +413,13 @@ static const uint8_t vex_base_plans[3][256] = {
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	},
 };
+static const struct VectorOutputRow vex_aligned_load_rows[2][2] = {
+	{
+		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+	},
+	{
+		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+	},
+};
