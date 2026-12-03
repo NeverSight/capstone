@@ -268,7 +268,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
 #undef CS_DECODE_OUTPUT_MISS
 
 #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
 			     cs_insn *insn, uint16_t *length)
 {
 	return decode_insn(handle, code, size, insn, length, false, false);

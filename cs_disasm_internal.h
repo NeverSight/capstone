@@ -34,7 +34,14 @@ typedef bool cs_record_request;
 #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
 CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
-CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
+/* Keep live iterator state in registers across this fixed record so the
+ * public dispatcher can tail-call it on AArch64. */
+#if defined(CAPSTONE_X86_PRESERVE_FIXED_RECORD) && defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+#define X86_FIXED_RECORD_CC64 CS_PRESERVE_MOST
+#else
+#define X86_FIXED_RECORD_CC64
+#endif
+CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle,
 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
 #endif
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
