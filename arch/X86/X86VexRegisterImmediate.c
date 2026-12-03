@@ -68,7 +68,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	const struct VexRegisterImmediateRow *row =
 		&vex_immediate_rows[index - 1];
 #ifdef X86_VEX3_SIGN_MASK_RECORD
-	/* Each admitted 0F3A row has an imm8. The two other maps end at ModR/M. */
+	/* Map 0F3A has one payload byte. The two other maps end at ModR/M. */
 	const bool immediate = map == 3;
 	if (size < prefix + 2 + immediate)
 		return false;
@@ -78,6 +78,11 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
 		return false;
 	const struct VectorOutputRow *record = &row->instruction;
+#ifdef X86_VEX3_SIGN_MASK_RECORD
+	const bool immediate_operand = record->immediate;
+#else
+	const bool immediate_operand = true;
+#endif
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
 	const unsigned mr = code[prefix + 1];
 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
@@ -116,7 +121,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 			x->encoding.imm_size = 1;
 		}
 		x->op_count = row->register_count + immediate;
-		if (immediate) {
+		if (immediate_operand) {
 			cs_x86_op *imm = &x->operands[row->register_count];
 			imm->type = X86_OP_IMM;
 			imm->imm = code[5];
@@ -161,9 +166,24 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 		out += 2;
 #endif
 	}
-	if (immediate)
+	if (immediate_operand)
 		writeUnsignedImmediate(out, code[5]);
 #ifdef X86_VEX3_SIGN_MASK_RECORD
+	else if (immediate) {
+		/* The /is4 high nibble names the last XMM or YMM register. */
+		const unsigned bank = (flags >> 2) & 1;
+		const struct X86SimpleRegister *mask =
+			&vex_register_names[bank][code[5] >> 4];
+		memcpy(out, mask->name, sizeof(mask->name));
+		memset(out + mask->length - 2, 0, 2);
+		if (x) {
+			cs_x86_op *last = &x->operands[row->register_count];
+			last->type = X86_OP_REG;
+			last->reg = (x86_reg)mask->reg;
+			last->size = (uint8_t)(16U << bank);
+			last->access = (cs_ac_type)record->access[row->register_count];
+		}
+	}
 	else
 		/* The last register's separator is padding in the public record. */
 		memset(out - 2, 0, 2);

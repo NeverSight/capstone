@@ -777,9 +777,10 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
 				  const unsigned *numbers, unsigned reg_count,
 				  bool immediate,
 				  const VexRegisterOperand *selected = nullptr,
-				  x86_reg implicit_read = X86_REG_INVALID)
+				  x86_reg implicit_read = X86_REG_INVALID,
+				  bool trailing_register = false)
 {
-	unsigned id = decoder.decode(bytes, prefix + 2 + immediate);
+	unsigned id = decoder.decode(bytes, prefix + 2 + (immediate || trailing_register));
 	if (!id)
 		return {};
 	const cs_insn &insn = *decoder.insn;
@@ -824,6 +825,10 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
 			text += std::to_string(numbers[i]);
 		}
 	}
+	if (immediate || trailing_register) {
+		expected.encoding.imm_offset = uint8_t(prefix + 2);
+		expected.encoding.imm_size = 1;
+	}
 	if (immediate) {
 		const unsigned value = bytes[prefix + 2];
 		auto &op = expected.operands[reg_count];
@@ -832,8 +837,6 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
 		op.size = 1;
 		op.access = x.operands[reg_count].access;
 		access[reg_count] = unsigned(op.access);
-		expected.encoding.imm_offset = uint8_t(prefix + 2);
-		expected.encoding.imm_size = 1;
 		char digits[8];
 		std::snprintf(digits, sizeof(digits),
 			      value <= 9 ? "%u" : "0x%x", value);
@@ -903,8 +906,10 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
 			return {};
 	}
 	const cs_x86 &x = decoder.insn->detail->x86;
+	const bool trailing_register = !mode32 && x.op_count == 4 &&
+				       x.operands[3].type == X86_OP_REG;
 	if (x.op_count < 3 || x.op_count > 4 ||
-	    x.operands[x.op_count - 1].type != X86_OP_IMM)
+	    (!trailing_register && x.operands[x.op_count - 1].type != X86_OP_IMM))
 		return {};
 	const unsigned reg_count = x.op_count - 1;
 	const std::array<unsigned, 3> numbers = { 3, sample_src, 1 };
@@ -934,15 +939,20 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
 						       rm, xbit, imm);
 		const unsigned rxb = ((reg >> 3) << 2) | xbit | (rm >> 3);
 		const unsigned ids[] = { reg, src, rm };
-		VexRegisterOperand selected[3]{};
+		VexRegisterOperand selected[4]{};
 		for (unsigned i = 0; i < reg_count; ++i) {
 			const unsigned bank = operands[i] & 3;
 			selected[i] = { banks[bank][ids[operands[i] >> 2]],
 					uint8_t(widths[bank]) };
 		}
+		if (trailing_register) {
+			const unsigned bank = (wlpp >> 2) & 1;
+			selected[3] = { banks[bank][imm >> 4], uint8_t(widths[bank]) };
+		}
 		return checked_vex_registers(decoder, bytes.data(), 3, mode32,
 					     (wlpp & 8) | rxb, 0, nullptr,
-					     reg_count, true, selected);
+					     reg_count + trailing_register, !trailing_register,
+					     selected, X86_REG_INVALID, trailing_register);
 	};
 	const auto row = probe(3, uses_vvvv ? 2 : 0, 1, 0, 0x80);
 	if (row.empty())
@@ -1178,6 +1188,14 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 		if (!plans[1][opcode])
 			throw std::runtime_error("missing BMI2 register operands");
 	}
+	// VEX.0F3A register blends encode their fourth vector register in /is4.
+	for (unsigned opcode : { 0x4a, 0x4b, 0x4c }) {
+		add_plan(1, 3, opcode, [&](unsigned key) {
+			return vex_mixed_immediate_row(decoder64, banks, false, opcode, key);
+		});
+		if (!plans[1][opcode])
+			throw std::runtime_error("missing VEX blend register row");
+	}
 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
 	    rows.size() > UINT8_MAX || prefixes.size() > 64)
@@ -1204,10 +1222,10 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
 		std::puts(" },");
 	}
 	std::puts("#endif");
-	std::puts("};\n#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
+	std::printf("};\n#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
 		  "#define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))\n#else\n"
-		  "#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)\n#endif\n"
-		  "static const uint8_t vex_immediate_opcodes[2][256] = {");
+		  "#define VEX_REGISTER_PLAN(map, index) ((map) == 3 && (index) < %zu ? (index) : 0)\n#endif\n"
+		  "static const uint8_t vex_immediate_opcodes[2][256] = {\n", immediate_plans);
 	for (const auto &map : plans) {
 		std::puts("\t{");
 		for (unsigned i = 0; i < map.size(); i += 16) {

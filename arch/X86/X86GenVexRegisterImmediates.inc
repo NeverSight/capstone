@@ -60,6 +60,12 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
 	{ { X86_INS_SHLX, "shlx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
 	{ { X86_INS_SARX, "sarx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
 	{ { X86_INS_SHRX, "shrx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
+	{ { X86_INS_VBLENDVPS, "vblendvps", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
+	{ { X86_INS_VBLENDVPS, "vblendvps", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
+	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
+	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
+	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
+	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 133, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
 #endif
 };
 static const uint8_t vex_immediate_prefixes[][16] = {
@@ -90,12 +96,15 @@ static const uint8_t vex_immediate_prefixes[][16] = {
 	{ 0, 0, 48, 49, 0, 0, 0, 0, 0, 0, 50, 51, 0, 0, 0, 0, },
 	{ 0, 0, 0, 52, 0, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0, 0, },
 	{ 0, 54, 55, 56, 0, 0, 0, 0, 0, 57, 58, 59, 0, 0, 0, 0, },
+	{ 0, 60, 0, 0, 0, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
+	{ 0, 62, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
+	{ 0, 64, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
 #endif
 };
 #ifdef X86_VEX3_SIGN_MASK_RECORD
 #define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))
 #else
-#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)
+#define VEX_REGISTER_PLAN(map, index) ((map) == 3 && (index) < 13 ? (index) : 0)
 #endif
 static const uint8_t vex_immediate_opcodes[2][256] = {
 	{
@@ -121,7 +130,7 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
 		VEX_REGISTER_PLAN(1, 15), VEX_REGISTER_PLAN(1, 16), 0, 0, VEX_REGISTER_PLAN(3, 3), VEX_REGISTER_PLAN(3, 4), VEX_REGISTER_PLAN(3, 5), VEX_REGISTER_PLAN(3, 6), VEX_REGISTER_PLAN(3, 7), VEX_REGISTER_PLAN(3, 8), 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 17), VEX_REGISTER_PLAN(1, 18), 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 26), VEX_REGISTER_PLAN(3, 27), VEX_REGISTER_PLAN(3, 28), 0, 0, 0,
 		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 21), VEX_REGISTER_PLAN(1, 19),
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 22), VEX_REGISTER_PLAN(1, 20),

@@ -40,6 +40,25 @@ static bool check_case(const prefix_case *test)
 				      !insn->mnemonic[0] && !insn->op_str[0] :
 				      strcmp(actual, test->text) == 0) :
 		     count == 0;
+	cs_insn *iter = cs_malloc(handle);
+	const uint8_t *cursor = test->code;
+	size_t remaining = test->size;
+	uint64_t address = 0x1000;
+	if (iter) {
+		const bool decoded = cs_disasm_iter(handle, &cursor, &remaining,
+						    &address, iter);
+		const size_t consumed = count ? insn->size : 0;
+		ok = ok && decoded == (count == 1) &&
+		     cursor == test->code + consumed &&
+		     remaining == test->size - consumed &&
+		     address == 0x1000 + consumed &&
+		     (!decoded || (iter->id == insn->id &&
+				   strcmp(iter->mnemonic, insn->mnemonic) == 0 &&
+				   strcmp(iter->op_str, insn->op_str) == 0));
+		cs_free(iter, 1);
+	} else {
+		ok = false;
+	}
 	if (!ok)
 		fprintf(stderr, "%s: decoded as \"%s\", expected %s\n",
 			test->name, actual,
@@ -57,6 +76,15 @@ int main(void)
 	 * A segment or address-size prefix does not, and neither does a REX
 	 * prefix that a later prefix makes ineffective. */
 	static const prefix_case cases[] = {
+		{ CS_MODE_64, "vex blend fourth register",
+		  { 0xc4, 0xe3, 0x65, 0x4b, 0xd8, 0xaf }, 6,
+		  "vblendvpd ymm3, ymm3, ymm0, ymm10", true },
+		/* A two-byte VEX prefix selects map 0F. Following bytes cannot
+		 * turn it into the map-0F3A RORX encoding. */
+		{ CS_MODE_64, "vex2 register map", { 0xc5, 0x03, 0x7b, 0xf0, 0xc0, 0x00 },
+		  6, NULL },
+		{ CS_MODE_64, "vex3 rorx", { 0xc4, 0xe3, 0x7b, 0xf0, 0xc0, 0x00 },
+		  6, "rorx eax, eax, 0" },
 		/* Unlike HLE on BT/BTS/BTR/BTC, F3 selects these opcodes while
 		 * 66 continues to select their 16-bit operands. */
 		{ CS_MODE_64,
