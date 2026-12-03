@@ -67,8 +67,12 @@ static const name_map insn_alias_mnem_map[] = {
 };
 #endif
 
-#ifdef CAPSTONE_USE_ALIAS_TRIE
-static const alias_trie_node alias_trie[] = {
+#if defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE) || defined(CAPSTONE_USE_ALIAS_TRIE)
+static const alias_trie_node alias_trie[]
+#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
+	__attribute__((section(".cs_ppc_alias_rodata")))
+#endif
+	= {
 #include "PPCGenAliasTrie.inc"
 };
 #endif
@@ -255,6 +259,8 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
 #ifndef CAPSTONE_DIET
 #ifdef PPC_INDEXED_ALIAS_NAMES
 	PPC_setAliasId(MI, O, insn_alias_mnem_map, PPC_ALIAS_BUCKET_MASK);
+#elif defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
+	map_set_alias_id_trie(MI, O, alias_trie, ARR_SIZE(alias_trie));
 #else
 	MAP_SET_ALIAS_ID(MI, O, insn_alias_mnem_map,
 			ARR_SIZE(insn_alias_mnem_map), alias_trie);

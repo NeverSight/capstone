@@ -20,12 +20,10 @@ static inline bool char_ends_mnem(const char c, cs_arch arch)
 	}
 }
 
-#ifdef CAPSTONE_ALIAS_ROLLED_LOOP
-static
-#else
+#ifndef CAPSTONE_ALIAS_ROLLED_LOOP
 static inline
 #endif
-	void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
 					const alias_trie_node *trie,
 					size_t trie_size)
 {

@@ -19,7 +19,13 @@
 
 /* Preserve the original caller ABI while the generated trie owns lookup.
  * Keep a compiler-outlined parser in the same dedicated code section. */
-static void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
+#define map_set_alias_id_trie_impl map_set_alias_id_trie
+CAPSTONE_INTERNAL
+#else
+static
+#endif
+void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
 				       const alias_trie_node *trie,
 				       size_t trie_size) ALIAS_LOOKUP_CODE
 	__attribute__((minsize));

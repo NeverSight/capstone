@@ -365,11 +365,21 @@ CAPSTONE_INTERNAL void map_set_mips_alias_id(MCInst *MI, const SStream *O,
 					     const name_map *map, int map_size);
 #endif
 
-#ifdef CAPSTONE_USE_ALIAS_TRIE
+/* The mixed Linux AArch64 build already has a shared alias trie walker. */
+#if defined(__linux__) && defined(__aarch64__) && \
+	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && defined(CAPSTONE_HAS_POWERPC) && \
+	!defined(CAPSTONE_USE_ALIAS_TRIE) && !defined(CAPSTONE_DIET) && \
+	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
+#define CAPSTONE_PPC_SHARED_ALIAS_TRIE
+#endif
 
+#if defined(CAPSTONE_USE_ALIAS_TRIE) || defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
 CAPSTONE_INTERNAL void map_set_alias_id_trie(MCInst *MI, const SStream *O,
 					    const alias_trie_node *trie,
 					    size_t trie_size);
+#endif
+
+#ifdef CAPSTONE_USE_ALIAS_TRIE
 #define MAP_SET_ALIAS_ID(mi, stream, map, count, trie) \
 	map_set_alias_id_trie((mi), (stream), (trie), ARR_SIZE(trie))
 #else
