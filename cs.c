@@ -856,6 +856,12 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
 	}
 }
 
+#ifdef CS_X86_SHARED_ITERATOR
+static void select_iter_record(cs_struct *handle);
+#else
+#define select_iter_record(handle) ((void)0)
+#endif
+
 CAPSTONE_EXPORT
 cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
 {
@@ -902,6 +908,7 @@ cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
 	if ((err = populate_insn_map_cache(ud)))
 		goto fail;
 
+	select_iter_record(ud);
 	*handle = (uintptr_t)ud;
 	return CS_ERR_OK;
 
@@ -976,6 +983,24 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
 #endif
 
 #include "cs_disasm_internal.h"
+
+#ifdef CS_X86_SHARED_ITERATOR
+/* The public iterator uses the same output route until an option changes.
+ * The record reader owns operand checks and the iterator owns cursor updates. */
+static void select_iter_record(cs_struct *handle)
+{
+	handle->iter_record = CS_ITER_FULL;
+	if (use_x86_scan(handle)) {
+		handle->iter_record = CS_ITER_SCAN;
+	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
+		if (handle->mode == CS_MODE_32)
+			handle->iter_record = CS_ITER_INTEL32;
+		else if (handle->mode == CS_MODE_64)
+			handle->iter_record = CS_ITER_INTEL64;
+	}
+}
+#endif
 
 /* Keep the generic copy specialized without the private x86 length checks. */
 #if defined(__GNUC__)
@@ -1129,7 +1154,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	MCInst mci;
 #ifdef CAPSTONE_HAS_X86
 	if (handle->arch == CS_ARCH_X86) {
-#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
 			if (handle->mode == CS_MODE_32)
 				return X86_decodeFixedRecord32(handle, code, size,
@@ -1417,6 +1442,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 
 	case CS_OPT_TEXT:
 		handle->no_text = value == CS_OPT_OFF;
+		select_iter_record(handle);
 #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
 		Mips_selectScanDecoder(handle);
 #endif
@@ -1430,6 +1456,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 		if (value != CS_OPT_OFF)
 			value |= handle->detail_opt | CS_OPT_ON;
 		handle->detail_opt = (cs_opt_value)value;
+		select_iter_record(handle);
 #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
 		Mips_selectScanDecoder(handle);
 #endif
@@ -1546,7 +1573,12 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 	if (!arch_configs[handle->arch].arch_option)
 		return CS_ERR_ARCH;
 
-	return arch_configs[handle->arch].arch_option(handle, type, value);
+	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+#ifdef CS_X86_SHARED_ITERATOR
+	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+		select_iter_record(handle);
+#endif
+	return result;
 }
 
 // generate @op_str for data instruction of SKIPDATA

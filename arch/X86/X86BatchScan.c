@@ -267,6 +267,18 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
 	return 0;
 }
 
+#ifdef X86_SHARED_PACKED_SCAN
+/* Return the same public opcode and extent that the native batch loop uses. */
+uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+{
+	if (mode == CS_MODE_64)
+		return readFirst64(code, size);
+	if (mode == CS_MODE_32)
+		return readFirst32(code, size);
+	return 0;
+}
+#endif
+
 CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
 					      size_t size, uint64_t address,
 					      uint32_t *output, size_t capacity,

@@ -18,6 +18,10 @@
  * the compiler can combine scan and output state without an extra boundary.
  * Otherwise cs.c instantiates the same iterator. Input validation, option
  * selection and callbacks keep their original order. */
+#ifdef X86_SHARED_PACKED_SCAN
+CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+	const uint8_t *code, size_t size);
+#endif
 #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
@@ -25,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 /* The public iterator can enter a fixed x86 reader once. Misses from that
  * reader call the same full decoder with the ordinary iterator request. */
-#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
 typedef uint8_t cs_record_request;
 enum { CS_RECORD_PUBLIC_ITER = 2 };
 #else
@@ -215,7 +219,9 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 
 	handle->errnum = CS_ERR_OK;
 
+#ifndef CS_PUBLIC_ITER_SELECT
 	const bool scan = use_x86_scan(handle);
+#endif
 	insn->address = *address;
 #ifdef CAPSTONE_DIET
 	// zero out mnemonic & op_str
@@ -223,7 +229,24 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	insn->op_str[0] = '\0';
 #endif
 
+#ifdef CS_PUBLIC_ITER_SELECT
+	switch (handle->iter_record) {
+	case CS_ITER_SCAN:
+		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+		break;
+	case CS_ITER_INTEL32:
+		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
+		break;
+	case CS_ITER_INTEL64:
+		r = X86_decodeFixedRecord64(handle, *code, *size, insn, &insn_size);
+		break;
+	default:
+		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+		break;
+	}
+#else
 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+#endif
 	if (CS_DECODE_LIKELY(r)) {
 		*code += insn_size;
 		*size -= insn_size;

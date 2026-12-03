@@ -373,6 +373,39 @@ static bool test_x86_scan_option_transition(void)
 	return success;
 }
 
+static bool test_x86_iter_changes_syntax(void)
+{
+	static const uint8_t bytes[] = { 0x89, 0xd8 };
+	static const cs_opt_value syntaxes[] = {
+		CS_OPT_SYNTAX_INTEL, CS_OPT_SYNTAX_ATT,
+		CS_OPT_SYNTAX_MASM, CS_OPT_SYNTAX_DEFAULT
+	};
+	csh handle = 0;
+	if (cs_open(CS_ARCH_X86, CS_MODE_32, &handle) != CS_ERR_OK)
+		return false;
+	cs_insn *iter = cs_malloc(handle);
+	bool ok = iter != NULL;
+	for (size_t i = 0; ok && i < sizeof(syntaxes) / sizeof(syntaxes[0]); ++i) {
+		const cs_err result = cs_option(handle, CS_OPT_SYNTAX, syntaxes[i]);
+		if (result == CS_ERR_X86_ATT || result == CS_ERR_DIET)
+			continue;
+		const uint8_t *cursor = bytes;
+		size_t left = sizeof(bytes);
+		uint64_t ip = 0x1000;
+		cs_insn *batch = NULL;
+		size_t count = cs_disasm(handle, bytes, left, ip, 1, &batch);
+		ok = result == CS_ERR_OK && count == 1 &&
+		     cs_disasm_iter(handle, &cursor, &left, &ip, iter) &&
+		     left == 0 && iter->id == batch->id &&
+		     strcmp(iter->mnemonic, batch->mnemonic) == 0 &&
+		     strcmp(iter->op_str, batch->op_str) == 0;
+		cs_free(batch, count);
+	}
+	cs_free(iter, iter ? 1 : 0);
+	cs_close(&handle);
+	return check(ok, "iterator follows syntax changes on the same handle");
+}
+
 static bool test_x86_iter_changes_mode(void)
 {
 	/* In 64-bit mode 48 is REX.W. In 16/32-bit modes it decrements AX/EAX. */
@@ -628,6 +661,7 @@ int main(void)
 	success &= test_x86_scan_validation();
 	success &= test_x86_scan_option_transition();
 	success &= test_x86_iter_changes_mode();
+	success &= test_x86_iter_changes_syntax();
 	success &= test_x86_scan_mode_priority();
 	success &= test_x86_scan_size_prefixes();
 	success &= test_aarch64();

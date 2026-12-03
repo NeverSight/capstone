@@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 
 #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
 #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+#elif defined(CS_X86_SHARED_ITERATOR)
+#define CS_PUBLIC_ITER_SELECT
 #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 #define CS_PUBLIC_FIXED_RECORD
 #endif
@@ -3775,6 +3777,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 {
 	unsigned instructionID = 0;
 	uint16_t length;
+#ifdef X86_SHARED_PACKED_SCAN
+	/* The public iterator owns cursor changes, retained detail and skipdata.
+	 * A packed miss falls through to the ordinary scan, including extensions. */
+	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+	    handle->disasm == X86_getInstruction) {
+		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
+		if (word) {
+			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
+			*insn_size = result.length;
+			finish_x86_scan(handle, insn, &result, code, false, true);
+			return true;
+		}
+	}
+#endif
 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
 					   &length, true);
 	if (initial == X86_SCAN_NOT_HANDLED) {

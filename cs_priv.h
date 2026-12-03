@@ -108,6 +108,13 @@ typedef struct insn_map {
 #endif
 } insn_map;
 
+#if defined(CAPSTONE_SHARED_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+	!defined(_WIN32_WCE)
+#define CS_X86_SHARED_ITERATOR
+enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+#endif
+
 struct cs_struct {
 	cs_arch arch;
 	cs_mode mode;
@@ -142,6 +149,9 @@ struct cs_struct {
 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
 	bool skipdata; // set this to True if we skip data when disassembling
 	uint8_t skipdata_size; // how many bytes to skip
+#ifdef CS_X86_SHARED_ITERATOR
+	uint8_t iter_record;
+#endif
 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
 	const uint8_t *regsize_map; // map to register size (x86-only for now)
 	GetRegisterAccess_t reg_access;

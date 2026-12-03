@@ -1204,10 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
-        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD;X86_EARLY_INTEL_PRINTER>")
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EARLY_INTEL_PRINTER>")
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
@@ -1242,8 +1240,22 @@ target_include_directories(capstone_build_settings INTERFACE
 )
 set_property(TARGET capstone PROPERTY POSITION_INDEPENDENT_CODE ON)
 
+# Mixed shared libraries can use the same fixed-width public record decoders
+# as standalone x86. The public iterator still owns skipdata and cursor state.
+if(CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_STATIC_LIBS
+   AND capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+   AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE
+   AND NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+   AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_BUILD_TYPE STREQUAL "Release"
+   AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+   AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    set(capstone_mixed_shared_readers ON)
+    set(capstone_vex3_memory_output ON)
+endif()
+
 # The x86-only public iterator uses the fixed-mode readers in both library forms.
-if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST OR capstone_enabled_architectures STREQUAL "X86"))
+if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST OR capstone_mixed_shared_readers OR capstone_enabled_architectures STREQUAL "X86"))
     add_library(capstone_x86_iter32 OBJECT arch/X86/X86Vex32Output.c)
     target_link_libraries(capstone_x86_iter32 PRIVATE capstone_build_settings)
     set_target_properties(capstone_x86_iter32 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
@@ -1255,7 +1267,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
     set(capstone_x86_memory32 arch/X86/X86MemoryFallback32.c)
     set(capstone_x86_scan arch/X86/X86BatchScan.c)
-    if(capstone_vex3_memory_output)
+    if(capstone_mixed_shared_readers)
+        set(capstone_x86_readers ${capstone_x86_memory32})
+        if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+            list(APPEND capstone_x86_readers ${capstone_x86_scan})
+            set_property(SOURCE ${capstone_x86_scan} arch/X86/X86DisassemblerDecoder.c
+                APPEND PROPERTY COMPILE_DEFINITIONS X86_SHARED_PACKED_SCAN)
+        endif()
+    elseif(capstone_vex3_memory_output)
         # Keep the batch scanner before the variable-size operand formatter.
         set(capstone_x86_readers
             "$<$<CONFIG:Release>:${capstone_x86_scan}>"
@@ -1266,18 +1285,27 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
     endif()
     add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
     if(capstone_vex3_memory_output)
+        # The memory fallback forwards both VEX2 and VEX3 register encodings.
+        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
+        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
         target_sources(capstone_x86_native PRIVATE
             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
     endif()
     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-    if(capstone_enabled_architectures STREQUAL "X86" OR
+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
         if(capstone_enabled_architectures STREQUAL "X86")
             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
+        elseif(capstone_mixed_shared_readers)
+            set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
+                PROPERTIES C_VISIBILITY_PRESET hidden)
+            target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
         else()
             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
         endif()
