@@ -797,9 +797,7 @@ bool RISCV_LLVM_getInstruction(csh handle, const uint8_t *Bytes, size_t ByteLen,
 	DecodeStatus ret =
 		RISCV_getInstruction(MI, Size, Bytes, ByteLen, Address, NULL);
 
-	if (RISCVWritebackFlags[MCInst_getOpcode(MI)])
-		MCInst_handleWriteback(MI, RISCVDescs.Insts,
-				       ARR_SIZE(RISCVDescs.Insts));
+	RISCV_recordWriteback(MI);
 
 	return ret != MCDisassembler_Fail;
 }

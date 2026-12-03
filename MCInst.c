@@ -125,16 +125,7 @@ void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
 			if (idx == -1)
 				continue;
 
-			if (i >= MAX_MC_OPS) {
-				assert(0 &&
-				       "Maximum number of MC operands reached.");
-			}
-			MI->tied_op_idx[i] = idx;
-			if (i >= MI->tied_op_idx_size)
-				MI->tied_op_idx_size = i + 1;
-
-			if (MI->flat_insn->detail)
-				MI->flat_insn->detail->writeback = true;
+			MCInst_recordTiedOperand(MI, i, idx);
 		}
 	}
 }

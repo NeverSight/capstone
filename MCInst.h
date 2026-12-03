@@ -316,6 +316,17 @@ void MCInst_addOperand2(MCInst *inst, MCOperand *Op);
 
 bool MCInst_isPredicable(const MCInstrDesc *MIDesc);
 
+static inline void MCInst_recordTiedOperand(MCInst *MI, unsigned operand,
+					     unsigned target)
+{
+	assert(operand < MAX_MC_OPS && "Maximum number of MC operands reached.");
+	MI->tied_op_idx[operand] = target;
+	if (operand >= MI->tied_op_idx_size)
+		MI->tied_op_idx_size = operand + 1;
+	if (MI->flat_insn->detail)
+		MI->flat_insn->detail->writeback = true;
+}
+
 void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
 			    unsigned tbl_size);
 

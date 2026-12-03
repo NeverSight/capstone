@@ -7,7 +7,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from operand_writeback import WRITEBACK_BODY, body_digest, function_body, require
+from operand_writeback import body_digest, check_writeback_implementation, function_body, require
 
 ROOT = Path(__file__).resolve().parents[2]
 # Skipping a descriptor traversal is valid only while an unflagged traversal
@@ -94,12 +94,7 @@ def integrated_source(source):
         == IMPLICIT_BODY,
         "Review changed AArch64 implicit operand handling",
     )
-    writeback = (ROOT / "MCInst.c").read_text()
-    require(
-        body_digest(function_body(writeback, "void MCInst_handleWriteback("))
-        == WRITEBACK_BODY,
-        "Review changed operand writeback handling",
-    )
+    check_writeback_implementation()
     include = '#include "AArch64GenPostprocess.inc"'
     if include not in source:
         anchor = '#include "AArch64GenDirectDecoder.inc"'
