@@ -62,7 +62,7 @@ enum X86SimpleForm {
 
 /* This plan gets its ALU row from ModR/M.reg. Its low bits select the
  * same register-only operand check as a register pair. */
-#ifdef X86_AMD64_MODRM_PLANS
+#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
 #define X86_SCALAR_PLAN_MASK 0x07ffu
 #else
 #define X86_SCALAR_PLAN_MASK UINT16_MAX

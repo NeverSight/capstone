@@ -1190,30 +1190,31 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
 
 } // namespace
 
-/* Pack the existing plan and its permitted ModR/M forms into one i386
- * descriptor. Bits 16..23 select memory groups and bit 24 admits a register.
- * XCHG and immediate register rows do not describe their memory forms. */
+/* The high four bits select the allowed ModR/M.mod values. The FF
+ * writer selects its /2, /4 or /6 memory row after operand admission. */
 static void emit_i386_modrm_plans(const PlanTable &plans)
 {
 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
-		     "static const uint32_t x86_i386_modrm_plans[2][256] = {\n";
+		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
 	for (unsigned cls : { 0u, 3u }) {
 		std::cout << "\t{\n";
 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
-			uint32_t record = plans[0][cls][opcode];
-			const unsigned form = record & 3;
+			const unsigned plan = plans[0][cls][opcode];
+			if (plan >= 0x7f8 && plan < X86_PLAN_PUSH_IMMEDIATE)
+				throw std::runtime_error("i386 output plan exceeds 11 bits");
+			unsigned record = plan & 0x7ff;
+			const unsigned form = plan & 3;
 			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
 				const bool pair_memory = pair_opcode(opcode) &&
 							 (opcode & 0xfe) != 0x86;
-				const unsigned groups = pair_memory || opcode == 0x8d ?
-					0xff : opcode == 0xff ? 0x54 : 0;
-				record |= groups << 16;
+				if (pair_memory || opcode == 0x8d || opcode == 0xff)
+					record |= 0x7000;
 				if (opcode != 0x8d && opcode != 0xff)
-					record |= 1u << 24;
+					record |= 0x8000;
 			}
 			if (opcode % 8 == 0)
 				std::cout << "\t\t";
-			std::cout << record << "U," << (opcode % 8 == 7 ? '\n' : ' ');
+			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
 		}
 		std::cout << "\t},\n";
 	}

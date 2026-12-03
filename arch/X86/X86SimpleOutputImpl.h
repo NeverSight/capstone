@@ -69,8 +69,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned descriptor = plans[opcode];
 	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
 #elif defined(X86_I386_MODRM_PLANS)
-	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
-	const unsigned plan = (uint16_t)descriptor;
+	const uint16_t *plans = x86_i386_modrm_plans[escaped];
+	const unsigned descriptor = plans[opcode];
+	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
 #else
 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
 #endif
@@ -104,8 +105,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		base_memory = modrm < 0xc0;
 #elif defined(X86_I386_MODRM_PLANS)
 		base_memory = modrm < 0xc0;
-		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
-		if (!(descriptor & (1u << (16 + kind))))
+		if (!(descriptor & (0x1000u << (modrm >> 6))))
 			return false;
 #else
 		if (modrm < 0xc0) {
@@ -152,7 +152,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 						     x86_simple_registers[3],
 						     wide);
 		}
-#ifdef X86_AMD64_MODRM_PLANS
+#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
 #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
 #else
 #define X86_SCALAR_IMMEDIATE_ROW(op) (x86_simple_plans[wide][prefix_class][(op)] >> 2)
@@ -189,8 +189,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
 	if (base_memory) {
 #ifdef X86_MEMORY32_OUTPUT
-		if (opcode == 0xff && (modrm & 0x38) != 0x30)
+		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
+#ifdef X86_I386_MODRM_PLANS
+			/* The /6 push row is already selected. */
+			const unsigned group = modrm & 0x38;
+			if (group != 0x10 && group != 0x20)
+				return false;
+#endif
 			row = &x86_indirect_memory[(modrm & 0x20) != 0];
+		}
 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
 					   x86_simple_registers);
 #else

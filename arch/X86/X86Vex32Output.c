@@ -184,7 +184,12 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
 			return false;
 		const unsigned opcode = 0x88 | (code[0] & 1);
+#ifdef X86_I386_MODRM_PLANS
+		const unsigned row = (x86_i386_modrm_plans[0][opcode] &
+				      X86_SCALAR_PLAN_MASK) >> 2;
+#else
 		const unsigned row = x86_simple_plans[0][0][opcode] >> 2;
+#endif
 		return writeMemoryImmediate32(code, size, insn, insn_size,
 					      &x86_simple_outputs[row],
 					      x86_simple_registers);
