@@ -1250,7 +1250,7 @@
 
 {	/* X86_CALL32r, X86_INS_CALL: call */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_CALL32r_NT, X86_INS_CALL: call */
@@ -1260,7 +1260,7 @@
 
 {	/* X86_CALL64m, X86_INS_CALL: call */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_CALL64m_NT, X86_INS_CALL: call */
@@ -1275,7 +1275,7 @@
 
 {	/* X86_CALL64r, X86_INS_CALL: call */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_CALL64r_NT, X86_INS_CALL: call */
@@ -2820,7 +2820,7 @@
 
 {	/* X86_JMP16r, X86_INS_JMP: jmp */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_JMP16r_NT, X86_INS_JMP: jmp */
@@ -2840,7 +2840,7 @@
 
 {	/* X86_JMP32r, X86_INS_JMP: jmp */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_JMP32r_NT, X86_INS_JMP: jmp */
@@ -2860,7 +2860,7 @@
 
 {	/* X86_JMP64r, X86_INS_JMP: jmp */
 	0,
-	{ CS_AC_IGNORE, 0 }
+	{ CS_AC_READ, 0 }
 },
 
 {	/* X86_JMP64r_NT, X86_INS_JMP: jmp */

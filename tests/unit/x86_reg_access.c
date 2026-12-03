@@ -772,6 +772,43 @@ static bool check_scalar_segment_reads(void)
 	return true;
 }
 
+static bool check_near_indirect_access(csh handle)
+{
+	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+	for (unsigned mode = 0; mode < 3; ++mode) {
+		if (cs_option(handle, CS_OPT_MODE, modes[mode]) != CS_ERR_OK)
+			return false;
+		for (unsigned jump = 0; jump < 2; ++jump) {
+			for (unsigned reg = 0; reg < 2; ++reg) {
+				const uint8_t code[] = {
+					0xff, (uint8_t)((jump ? 0x20 : 0x10) |
+							(reg ? 0xc0 : 0))
+				};
+				cs_insn *insn = NULL;
+				if (cs_disasm(handle, code, sizeof(code), 0, 1,
+					      &insn) != 1)
+					return false;
+				const cs_x86 *x = &insn->detail->x86;
+				bool ok = insn->id ==
+						  (jump ? X86_INS_JMP : X86_INS_CALL) &&
+					  x->op_count == 1 &&
+					  x->operands[0].type ==
+						  (reg ? X86_OP_REG : X86_OP_MEM) &&
+					  x->operands[0].access == CS_AC_READ;
+				cs_free(insn, 1);
+				if (!ok) {
+					fprintf(stderr,
+						"Indirect target access: mode=%u ModR/M=%02x\n",
+						(unsigned)modes[mode], code[1]);
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -786,7 +823,7 @@ int main(void)
 	bool success = check_implicit_copies(handle) && check_test_operands() &&
 		       check_scalar_move_flags() &&
 		       check_scalar_segment_reads() &&
-		       check_vector_compare_flags();
+		       check_vector_compare_flags() && check_near_indirect_access(handle);
 	cs_close(&handle);
 	return success ? 0 : 1;
 }
