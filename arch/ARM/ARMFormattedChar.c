@@ -38,3 +38,25 @@ void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
 	O->index = (size_t)(out - O->buffer);
 }
 #endif
+
+#ifdef ARM_FORMATTED_CHAR_CALL
+/* The two imm12 address forms pass ", " and the current immediate markup.
+ * Keep the variadic ABI at both generated sites and forward the same
+ * format and arguments when the application supplies a formatter. */
+__attribute__((section(".cs_arm_imm12_prefix")))
+void ARM_formatImm12Prefix(SStream *O, const char *fmt,
+					     const char *separator, const char *tag, ...)
+{
+	if (cs_vsnprintf != cs_default_vsnprintf) {
+		SStream_concat(O, fmt, separator, tag);
+		return;
+	}
+	if (!tag[0] && !O->is_closed && !O->markup_stream &&
+	    O->index < sizeof(O->buffer) - 2) {
+		memcpy(O->buffer + O->index, ", ", sizeof(", "));
+		O->index += 2;
+		return;
+	}
+	SStream_concat2(O, separator, tag);
+}
+#endif

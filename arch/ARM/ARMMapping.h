@@ -47,6 +47,13 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
 #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
 #endif
 
+#ifdef ARM_FORMATTED_CHAR_CALL
+CAPSTONE_INTERNAL void ARM_formatImm12Prefix(SStream *O, const char *fmt,
+					     const char *separator, const char *tag, ...);
+#else
+#define ARM_formatImm12Prefix SStream_concat
+#endif
+
 #if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
 	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
