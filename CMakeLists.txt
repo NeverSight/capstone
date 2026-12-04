@@ -1200,6 +1200,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
     endif()
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
         set(capstone_vex3_memory_output ON)
         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY

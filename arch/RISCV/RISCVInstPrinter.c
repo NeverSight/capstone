@@ -451,7 +451,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 	MI->flat_insn->usesAliasDetails = usesAliasDetails;
 
 	MCInst Uncompressed;
-#ifdef CAPSTONE_RISCV_ONLY
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
 	/* Only the 16-bit decoder can produce an opcode with an expansion. */
 	const bool can_expand = MI->flat_insn->size == 2;
 #else
@@ -508,7 +508,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 		}
 	}
 
-#ifdef CAPSTONE_RISCV_ONLY
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
 	/* Group construction and operand compaction only consume detail. */
 	if (!detail_is_set(MI)) {
 		RISCV_set_alias_id(MI, O);
