@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 		d->groups_count = row->group_count;
 		memcpy(d->groups, row->groups, sizeof(row->groups));
 		cs_x86 *x = &d->x86;
-		memcpy(x->opcode, code, prefix);
+		/* VEX has two or three prefix bytes. */
+		memcpy(x->opcode, code, 2);
+		x->opcode[prefix - 1] = code[prefix - 1];
 		x->rex = (uint8_t)rex;
 		x->addr_size = 8;
 		x->modrm = code[prefix + 1];
