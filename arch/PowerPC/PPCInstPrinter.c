@@ -123,11 +123,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 #endif
 		unsigned Reg = MCOperand_getReg(Op);
 		if (!MI->csh->ShowVSRNumsAsVR)
-			Reg = PPCInstrInfo_getRegNumForOperand(
-				MCInstrDesc_get(MCInst_getOpcode(MI),
-						PPCDescs.Insts,
-						ARR_SIZE(PPCDescs.Insts)),
-				Reg, OpNo);
+			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
 
 		const char *RegName;
 		RegName = getVerboseConditionRegName(
