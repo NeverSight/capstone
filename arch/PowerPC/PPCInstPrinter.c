@@ -117,6 +117,10 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_Operand, OpNo);
 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
 	if (MCOperand_isReg(Op)) {
+#ifdef CAPSTONE_DIET
+		/* The operand detail is complete and DIET omits register names. */
+		return;
+#endif
 		unsigned Reg = MCOperand_getReg(Op);
 		if (!MI->csh->ShowVSRNumsAsVR)
 			Reg = PPCInstrInfo_getRegNumForOperand(

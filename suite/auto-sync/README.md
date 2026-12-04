@@ -125,6 +125,10 @@ After regenerating the AArch64 assembly writer or translating its printer,
 run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
 `--check` to verify short register spellings against the default name pool.
 
+When translating the PowerPC printer, retain the DIET return in the register
+branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
+in both full and DIET builds to verify register spelling and operand details.
+
 After regenerating the MIPS assembly writer or translating its printer,
 run `python3 suite/synctools/mips_register_names.py`. Use `--check` to
 verify the short spellings, ABI aliases and combined dollar-prefix append.
