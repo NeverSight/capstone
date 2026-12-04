@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 #else
 	const bool can_expand = true;
 #endif
-	if (can_expand)
-		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
 	MCInst *MIUncompressed = MI;
 	bool is_uncompressed = false;
 
@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 		// uncompressed instruction in case of returning true
 		// False means no side effect happened
 		// (LLVM doesn't have an API for doing a pure check)
+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
 		if (uncompressInst(&Uncompressed, MI)) {
 			MIUncompressed = &Uncompressed;
 			Uncompressed.address = MI->address;
