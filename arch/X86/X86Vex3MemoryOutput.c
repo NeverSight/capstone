@@ -10,6 +10,9 @@
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #include "X86VexBaseMemory.h"
+#ifdef X86_MIXED_SIB_TRANSFERS
+#include "X86VexSibTransfer.h"
+#endif
 #ifndef CAPSTONE_SHARED_X86_READERS
 #define X86_VEX3_ALIGNED_INDEXED_LOADS
 #include "X86VexIndexedMemory.h"
@@ -22,9 +25,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
 				       uint16_t *insn_size,
 				       const struct X86SimpleRegister *regs)
 {
+#ifdef X86_MIXED_SIB_TRANSFERS
+	/* Both callers already checked a complete memory ModR/M. The base
+	 * reader declines SIB addresses, so these records are disjoint. */
+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	if ((code[3] & 7) == 4)
+		return size >= 5 && writeVexSibTransfer(code, size, 2, insn,
+						       insn_size, regs);
+	return (code[1] & 3) == 1 &&
+	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+#else
 	return size >= 4 && code[3] < 0xc0 &&
 	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
 	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+#endif
 }
 
 CAPSTONE_INTERNAL bool
@@ -49,6 +64,12 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		if ((code[1] & 31) == 1 && code[3] == 0x28)
 			return writeVexIndexedOutput(code, size, insn, insn_size,
 						     regs[3]);
+#endif
+#ifdef X86_MIXED_SIB_TRANSFERS
+		if ((code[4] & 7) == 4)
+			return (code[1] & 31) == 1 && size >= 6 &&
+			       writeVexSibTransfer(code, size, 3, insn,
+						   insn_size, regs[3]);
 #endif
 		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
 	}

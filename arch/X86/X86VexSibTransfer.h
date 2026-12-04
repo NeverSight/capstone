@@ -25,32 +25,17 @@ static char *writeTransferRegister(char *out, bool mask, unsigned number)
 /* The caller checked map 0F and a complete memory ModR/M and SIB.
  * Keep the indexed-move record out of the ordinary vector reader. */
 static __attribute__((noinline, minsize)) bool
-writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 		    cs_insn *insn, uint16_t *insn_size,
-		    const struct X86SimpleRegister *regs)
+		    const struct X86SimpleRegister *regs, unsigned form)
 {
 	/* VEX2 encodes inverted R in bit 7. Its W, X and B bits are zero. */
 	const bool short_prefix = prefix == 2;
 	const unsigned flags = code[prefix - 1] & (short_prefix ? 0x7f : 0xff);
 	const unsigned opcode = code[prefix], mr = code[prefix + 1];
 	const unsigned offset = prefix + 3;
-	if ((flags & 0x7c) != 0x78)
-		return false;
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
 	const bool mask = (opcode & 0xfe) == 0x90;
-	unsigned form;
-	if (mask) {
-		/* ModR/M.reg names K0..K7. */
-		if ((flags & 2) || (rxb & 4))
-			return false;
-		form = ((flags >> 6) & 2) | (flags & 1);
-	} else if ((opcode & 0xef) == 0x6e && (flags & 0x83) == 1) {
-		form = 6;
-	} else {
-		if ((opcode & 0xfe) != 0x10 || (flags & 0x82) != 2)
-			return false;
-		form = 4 + (flags & 1);
-	}
 	const unsigned mod = mr >> 6, sib = code[prefix + 2];
 	const unsigned base_number = (sib & 7) | ((rxb & 1) << 3);
 	const unsigned index_number = ((sib >> 3) & 7) | ((rxb & 2) << 2);
@@ -126,5 +111,33 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
 		mem->access = (cs_ac_type)row->access[store][!store];
 	}
 	return true;
+}
+static inline bool
+writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+		    cs_insn *insn, uint16_t *insn_size,
+		    const struct X86SimpleRegister *regs)
+{
+	/* VEX2 encodes inverted R in bit 7. Its W, X and B bits are zero. */
+	const bool short_prefix = prefix == 2;
+	const unsigned flags = code[prefix - 1] & (short_prefix ? 0x7f : 0xff);
+	const unsigned opcode = code[prefix];
+	if ((flags & 0x7c) != 0x78)
+		return false;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
+	const bool mask = (opcode & 0xfe) == 0x90;
+	unsigned form;
+	if (mask) {
+		/* ModR/M.reg names K0..K7. */
+		if ((flags & 2) || (rxb & 4))
+			return false;
+		form = ((flags >> 6) & 2) | (flags & 1);
+	} else if ((opcode & 0xef) == 0x6e && (flags & 0x83) == 1) {
+		form = 6;
+	} else {
+		if ((opcode & 0xfe) != 0x10 || (flags & 0x82) != 2)
+			return false;
+		form = 4 + (flags & 1);
+	}
+	return writeVexSibTransferRecord(code, size, prefix, insn, insn_size, regs, form);
 }
 #endif
