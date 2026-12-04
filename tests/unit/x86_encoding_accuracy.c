@@ -314,6 +314,53 @@ static bool decode(csh handle, const uint8_t *bytes, size_t size, unsigned id,
 	return decode_reference(handle, bytes, size, id, length, NULL);
 }
 
+/* Intel SDM, "Obsolete Instructions and Undefined Opcodes". These aliases
+ * compare ST(0) with ST(i) and retain the
+ * original opcode and ModR/M in the public encoding metadata. */
+static bool check_x87_compare_aliases(csh handle)
+{
+	static const struct {
+		uint8_t opcode, modrm, canonical_modrm;
+	} forms[] = {
+		{ 0xdc, 0xd0, 0xd0 }, { 0xdc, 0xd8, 0xd8 }, { 0xde, 0xd0, 0xd8 },
+	};
+	for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
+		for (unsigned reg = 0; reg < 8; ++reg) {
+			uint8_t bytes[] = { forms[i].opcode,
+					    (uint8_t)(forms[i].modrm + reg) };
+#ifdef CAPSTONE_X86_REDUCE
+			if (!decode(handle, bytes, sizeof(bytes), X86_INS_INVALID, 0))
+				return false;
+#else
+			uint8_t canonical[] = {
+				0xd8, (uint8_t)(forms[i].canonical_modrm + reg)
+			};
+			cs_insn *ref = NULL;
+			if (cs_disasm(handle, canonical, sizeof(canonical),
+				      0x1000, 1, &ref) != 1)
+				return false;
+			unsigned id = forms[i].canonical_modrm == 0xd0 ?
+					      X86_INS_FCOM : X86_INS_FCOMP;
+			bool ok = ref->id == id;
+			memcpy(ref->bytes, bytes, sizeof(bytes));
+			if (ref->detail) {
+				cs_x86 *x86 = &ref->detail->x86;
+				ok &= x86->opcode[0] == canonical[0] &&
+				      x86->modrm == canonical[1];
+				x86->opcode[0] = bytes[0];
+				x86->modrm = bytes[1];
+			}
+			ok &= decode_reference(handle, bytes, sizeof(bytes),
+					       id, sizeof(bytes), ref);
+			cs_free(ref, 1);
+			if (!ok)
+				return false;
+#endif
+		}
+	}
+	return true;
+}
+
 static bool check_x87_stack_registers(csh handle, bool detail, bool text)
 {
 	static const struct {
@@ -1767,6 +1814,7 @@ int main(void)
 							text) == CS_ERR_OK;
 					if (detail)
 						ok &= check_legacy_opcode_bytes(handle);
+					ok &= check_x87_compare_aliases(handle);
 					ok &= check_x87_stack_registers(handle, detail, text);
 					ok &= check_public_id_cache(handle,
 								    modes[m]);
