@@ -7,6 +7,9 @@
 	".cs_x86_vex3_memory_rodata"
 #endif
 #define X86_VEX_HEX_BYTE_PAIRS
+#ifdef X86_MIXED_SIB_TRANSFERS
+#define X86_VEX_MEMORY_REGISTER_NAMES
+#endif
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #include "X86VexBaseMemory.h"
