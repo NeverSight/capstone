@@ -1134,7 +1134,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
 		unsigned Shift = AArch64_AM_getShiftValue(
 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum + 1))));
 		SStream_concat(O, "%s", markup("<imm:"));
-		printUInt32Bang(O, (Val));
+		SStream_concatUImm32(O, (Val));
 		SStream_concat0(O, markup(">"));
 		if (Shift != 0) {
 			printShifter(MI, OpNum + 1, O);
@@ -1431,7 +1431,7 @@ void printUImm12Offset(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
 	MCOperand *MO = MCInst_getOperand(MI, (OpNum));
 	if (MCOperand_isImm(MO)) {
 		SStream_concat(O, "%s", markup("<imm:"));
-		printUInt32Bang(O, (MCOperand_getImm(MO) * Scale));
+		SStream_concatUImm32(O, (MCOperand_getImm(MO) * Scale));
 		SStream_concat0(O, markup(">"));
 	} else {
 		printUInt64Bang(O, MCOperand_getImm(MO));

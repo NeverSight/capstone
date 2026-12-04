@@ -243,4 +243,10 @@ static inline void SStream_concat0_small(SStream *ss, const char *s, size_t len)
 	SStream_concat0(ss, s);
 }
 
+#ifdef AARCH64_COMBINED_UIMM
+void SStream_concatUImm32(SStream *ss, uint32_t val);
+#else
+#define SStream_concatUImm32 printUInt32Bang
+#endif
+
 #endif

@@ -316,7 +316,7 @@
     },
     "printAddSubImm": {
       "apply_type": "OLD",
-      "old_hash": "0ec508ed20c61a37c2f9a990c3b74675cc523450ca27a353106fd0531a56979e",
+      "old_hash": "d79446ef3bdfbde66be3961a1a40f0760e5a386e92bd31219ed4df0bbe9fd69d",
       "new_hash": "a9326a2ac2a9fb289a45aac83efdb3869581da304f08c1e99706b5ce23a7ec33",
       "edit": ""
     },
@@ -526,7 +526,7 @@
     },
     "printUImm12Offset": {
       "apply_type": "OLD",
-      "old_hash": "83a656ad8e9b9f949d4ce486839d75bd6beef10308737c49d89230ae117a1184",
+      "old_hash": "ddf89bd64ebcf222a2720f5e2b553b9cefe71d837ea0528561ad5174cde2643e",
       "new_hash": "47363cd6a2686d6a9e73271238c087d86d9d6ecf32757caf60004151785270f1",
       "edit": ""
     },
