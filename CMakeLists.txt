@@ -183,6 +183,11 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
        AND NOT CAPSTONE_BUILD_DIET)
         add_compile_definitions(CAPSTONE_ARM_FORMAT_PUNCTUATION_X64)
         set(capstone_arm_char_source arch/ARM/ARMFormattedChar.c)
+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19)
+            set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMFormattedChar.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+        endif()
     endif()
     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
@@ -205,6 +210,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
         set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_INLINE_ALIAS_DETAILS>")
+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS)
+            set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_SUFFIX>")
+        endif()
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
             set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_CONDITION_WIDTH>")

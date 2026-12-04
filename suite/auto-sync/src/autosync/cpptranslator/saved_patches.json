@@ -2984,7 +2984,7 @@
     },
     "DEFINE_printAddrModeImm12Operand": {
       "apply_type": "OLD",
-      "old_hash": "d65168522e78b52c4939bf8ef9542d945a74c196ac05c6a635cfa69f7f598b0d",
+      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
       "edit": ""
     },

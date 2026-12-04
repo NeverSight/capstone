@@ -47,6 +47,58 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
 #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
 #endif
 
+#if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
+/* The caller has reserved five bytes for the digits of an unsigned imm12. */
+static inline char *ARM_writeImm12Digits(char *out, int32_t value)
+{
+	static const char digits[] = "0123456789abcdef";
+	if (value <= HEX_THRESHOLD) {
+		*out++ = (char)('0' + value);
+	} else {
+		*out++ = '0';
+		*out++ = 'x';
+		if (value >= 0x100)
+			*out++ = digits[value >> 8];
+		if (value >= 0x10)
+			*out++ = digits[(value >> 4) & 15];
+		*out++ = digits[value & 15];
+	}
+	return out;
+}
+#define ARM_HAS_IMM12_DIGITS
+#endif
+
+#if defined(CAPSTONE_ARM_IMM12_SUFFIX) && defined(ARM_HAS_IMM12_DIGITS)
+static inline bool ARM_printPositiveImm12End(SStream *O, int32_t offset)
+{
+	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
+	    O->index > sizeof(O->buffer) - sizeof(", #0xfff]") ||
+	    cs_vsnprintf != cs_default_vsnprintf || getUseMarkup())
+		return false;
+
+	char *out = O->buffer + O->index;
+	memcpy(out, ", #", 3);
+	out = ARM_writeImm12Digits(out + 3, offset);
+	*out++ = ']';
+	*out = '\0';
+	O->index = (size_t)(out - O->buffer);
+	return true;
+}
+#else
+#define ARM_printPositiveImm12End(O, offset) false
+#endif
+
+#if defined(CAPSTONE_ARM_IMM12_NUMBER) && defined(ARM_FORMATTED_CHAR_CALL) && \
+	defined(ARM_HAS_IMM12_DIGITS)
+#define ARM_FORMATTED_IMM12_CALL
+CAPSTONE_INTERNAL void ARM_printImm12OffsetNumber(SStream *O, int32_t offset);
+#else
+#define ARM_printImm12OffsetNumber printInt32Bang
+#endif
+
 /* A disabled markup tag contributes no text. A callback can observe
  * even an empty argument, and a markup stream can close a pending tag. */
 #if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \

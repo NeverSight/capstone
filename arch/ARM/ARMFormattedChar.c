@@ -19,3 +19,22 @@ void ARM_formatChar(SStream *O, const char *fmt, ...)
 		SStream_concat(O, fmt, literal);
 }
 #endif
+
+#ifdef ARM_FORMATTED_IMM12_CALL
+__attribute__((section(".cs_arm_offset_number")))
+void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
+{
+	if (offset < 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
+	    O->index > sizeof(O->buffer) - sizeof("#0xfff") ||
+	    cs_vsnprintf != cs_default_vsnprintf) {
+		printInt32Bang(O, offset);
+		return;
+	}
+
+	char *out = O->buffer + O->index;
+	*out++ = '#';
+	out = ARM_writeImm12Digits(out, offset);
+	*out = '\0';
+	O->index = (size_t)(out - O->buffer);
+}
+#endif

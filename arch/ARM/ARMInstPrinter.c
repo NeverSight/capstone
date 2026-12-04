@@ -1128,17 +1128,19 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
 		printRegName(O, MCOperand_getReg(MO1)); \
 \
 		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
+		if (ARM_printPositiveImm12End(O, OffImm)) \
+			return; \
 		bool isSub = OffImm < 0; \
 \
 		if (OffImm == INT32_MIN) \
 			OffImm = 0; \
 		if (isSub) { \
 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
-			printInt32Bang(O, OffImm); \
+			ARM_printImm12OffsetNumber(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
-			printInt32Bang(O, OffImm); \
+			ARM_printImm12OffsetNumber(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} \
 		ARM_printFormattedChar(O, "]"); \
