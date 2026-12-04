@@ -1154,7 +1154,17 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
 						regs[2][rm]);
 		std::cout << "\t" << row.fields << ",\n";
 	}
-	std::cout << "};\n";
+	std::cout << "};\n"
+		     "#ifdef X86_MEMORY32_OUTPUT\n"
+		     "static const struct X86SimpleOutput x86_unary_memory[] = {\n";
+	for (unsigned group = 0; group < 2; ++group) {
+		const auto id = group ? X86_INS_DEC : X86_INS_INC;
+		const auto row = check_ff_memory(decoder, 0, regs, false, group, id);
+		if (!row.encodings)
+			throw std::runtime_error("missing i386 unary memory operand");
+		std::cout << "\t" << row.fields << ",\n";
+	}
+	std::cout << "};\n#endif\n";
 }
 
 // Near indirect register and memory targets have the same access and implicit

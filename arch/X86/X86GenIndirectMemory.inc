@@ -3,3 +3,9 @@ static const struct X86SimpleOutput x86_indirect_memory[2] = {
 	{ 62, "call", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 1, 4, 1, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
 	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 26, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 1, 4, 1, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
 };
+#ifdef X86_MEMORY32_OUTPUT
+static const struct X86SimpleOutput x86_unary_memory[] = {
+	{ 230, "inc", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+};
+#endif

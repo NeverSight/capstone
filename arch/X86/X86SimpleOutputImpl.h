@@ -119,7 +119,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			const unsigned group = (modrm >> 3) & 7;
 			const bool single =
 				opcode == 0xff &&
-				(group == 2 || group == 4 || group == 6);
+				(group <= 2 || group == 4 || group == 6);
 #else
 			const bool single = opcode == 0xff &&
 					    (modrm & 0x38) == 0x30;
@@ -190,13 +190,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	if (base_memory) {
 #ifdef X86_MEMORY32_OUTPUT
 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
-#ifdef X86_I386_MODRM_PLANS
-			/* The /6 push row is already selected. */
-			const unsigned group = modrm & 0x38;
-			if (group != 0x10 && group != 0x20)
+			const unsigned group = (modrm >> 3) & 7;
+			if (group < 2)
+				row = &x86_unary_memory[group];
+			else if (group == 2 || group == 4)
+				row = &x86_indirect_memory[group == 4];
+			else
 				return false;
-#endif
-			row = &x86_indirect_memory[(modrm & 0x20) != 0];
 		}
 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
 					   x86_simple_registers);
