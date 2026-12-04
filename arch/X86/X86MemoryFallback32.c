@@ -37,15 +37,16 @@
 #undef X86_MEMORY32_OUTPUT
 
 /* The fixed-width iterator delegates uncommon encodings here. */
+#ifdef X86_I386_SHARED_IMMEDIATE
+static __attribute__((noinline)) CS_PRESERVE_MOST bool
+decodeIntelMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *insn_size, bool batch)
+#else
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		       cs_insn *insn, uint16_t *insn_size, bool batch)
-{
-#ifdef X86_I386_SHARED_IMMEDIATE
-	/* All register and memory miss handlers below produce Intel syntax. */
-	if (handle->printer != X86_Intel_printInst)
-		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
 #endif
+{
 	const unsigned opcode = code[0];
 	switch (opcode) {
 	case 0xc4:
@@ -134,5 +135,17 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
 }
+
+#ifdef X86_I386_SHARED_IMMEDIATE
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *insn_size, bool batch)
+{
+	/* All register and memory miss handlers below produce Intel syntax. */
+	if (handle->printer != X86_Intel_printInst)
+		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
+}
+#endif
 #endif
 #endif
