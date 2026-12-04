@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
 	std::cout << "};\n";
 }
 
+// The operand register varies while the rest of the public row must agree
+// with the memory target for the same mode and group.
+void check_indirect_register(Decoder &decoder, CheckedRow &row, unsigned id,
+			     uint8_t rex, uint8_t mr, const X86SimpleRegister &reg)
+{
+	decode_pair(decoder, rex, 0xff, mr);
+	cs_insn projected = *decoder.insn;
+	cs_detail detail = *projected.detail;
+	projected.detail = &detail;
+	auto &op = detail.x86.operands[0];
+	if (projected.id != id || detail.x86.op_count != 1 ||
+	    op.type != X86_OP_REG || unsigned(op.reg) != reg.reg ||
+	    std::strcmp(projected.op_str, reg.name))
+		throw std::runtime_error("unexpected near indirect register target");
+	op.reg = X86_REG_INVALID;
+	projected.op_str[0] = 0;
+	row.observe(describe(projected, 0xff, rex, mr, nullptr, nullptr));
+}
+
 void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
 {
 	std::cout
@@ -1124,11 +1143,15 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
 		   "static const struct X86SimpleOutput x86_indirect_memory[2] = {\n";
 	for (unsigned group : { 2u, 4u }) {
 		const auto id = group == 2 ? X86_INS_CALL : X86_INS_JMP;
-		const auto row =
+		auto row =
 			check_ff_memory(decoder, 0, regs, false, group, id);
 		if (!row.encodings)
 			throw std::runtime_error(
 				"missing i386 indirect branch operands");
+		for (unsigned rm = 0; rm < 8; ++rm)
+			check_indirect_register(decoder, row, id, 0,
+						uint8_t(0xc0 | group << 3 | rm),
+						regs[2][rm]);
 		std::cout << "\t" << row.fields << ",\n";
 	}
 	std::cout << "};\n";
@@ -1159,26 +1182,8 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
 				for (unsigned rm = 0; rm < 8; ++rm) {
 					const uint8_t mr =
 						uint8_t(0xc0 | group << 3 | rm);
-					decode_pair(decoder, rex, 0xff, mr);
-					cs_insn projected = *decoder.insn;
-					cs_detail detail = *projected.detail;
-					projected.detail = &detail;
-					auto &op = detail.x86.operands[0];
-					const auto &reg =
-						regs[3][(rex & 1) << 3 | rm];
-					if (projected.id != id ||
-					    detail.x86.op_count != 1 ||
-					    op.type != X86_OP_REG ||
-					    unsigned(op.reg) != reg.reg ||
-					    std::strcmp(projected.op_str,
-							reg.name))
-						throw std::runtime_error(
-							"unexpected near indirect register target");
-					op.reg = X86_REG_INVALID;
-					projected.op_str[0] = 0;
-					row.observe(describe(projected, 0xff,
-							     uint8_t(rex), mr,
-							     nullptr, nullptr));
+					check_indirect_register(decoder, row, id, rex, mr,
+								regs[3][(rex & 1) << 3 | rm]);
 				}
 			}
 			std::cout << "\t\t" << row.fields << ",\n";

@@ -15,6 +15,7 @@
 #include "X86SimpleOutput.h"
 #ifdef X86_I386_SHARED_IMMEDIATE
 #include "X86RegisterImmediateOutput.h"
+#include "X86GenIndirectMemory.inc"
 #endif
 #include "X86VectorRegisterOutput.h"
 #define X86_VEX32_REGISTER_MOVES
@@ -114,6 +115,32 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		}
 		break;
 #ifdef X86_I386_SHARED_IMMEDIATE
+	case 0xff: {
+		if (size < 2)
+			break;
+		const uint8_t modrm = code[1];
+		const unsigned group = modrm & 0xf8;
+		if ((group != 0xd0 && group != 0xe0) ||
+		    X86_OUTPUT_UNSUPPORTED(handle, false))
+			break;
+		/* Near CALL and JMP use the same implicit effects for every
+		 * register target as for the corresponding memory target. */
+		const struct X86SimpleOutput *row =
+			&x86_indirect_memory[group == 0xe0];
+		const struct X86SimpleRegister *reg =
+			&x86_simple_registers[2][modrm & 7];
+		insn->id = row->id;
+		*insn_size = insn->size = 2;
+		memcpy(insn->bytes, code, 2);
+		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+		memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+		memset(insn->op_str, 0, sizeof(insn->op_str));
+		memcpy(insn->op_str, reg->name, sizeof(reg->name));
+		if (insn->detail)
+			X86_writeSimpleDetail(insn->detail, row, opcode, 0,
+					      modrm, reg->reg, 0);
+		return true;
+	}
 	default:
 		/* Each accumulator ALU opcode uses the access and flags of its
 		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
