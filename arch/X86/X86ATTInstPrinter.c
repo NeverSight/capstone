@@ -277,9 +277,9 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 			}
 		} else {
 			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "$0x%" PRIx64, imm);
+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
 			else
-				SStream_concat(O, "$%" PRIu64, imm);
+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
 		}
 	}
 }
@@ -569,9 +569,9 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
 					imm);
 		} else {
 			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
 			else
-				SStream_concat(O, "%" PRIu64, imm);
+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
 		}
 	}
 
@@ -639,12 +639,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
 			MCOperand_getImm(Op), MI->imm_size);
 
 		if (imm < 0) {
-			SStream_concat(O, "0x%" PRIx64, imm);
+			X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
 		} else {
 			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
 			else
-				SStream_concat(O, "%" PRIu64, imm);
+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
 		}
 		if (MI->csh->detail_opt) {
 			MI->flat_insn->detail->x86
@@ -717,9 +717,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		default:
 			if (imm >= 0) {
 				if (imm > HEX_THRESHOLD)
-					SStream_concat(O, "$0x%" PRIx64, imm);
+					X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
 				else
-					SStream_concat(O, "$%" PRIu64, imm);
+					X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
 			} else {
 				if (MI->csh->imm_unsigned) {
 					// the mask is for display only: the value
@@ -764,9 +764,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 			// do not print number in negative form
 			// Use unsigned comparison to handle values >= 2^63 correctly
 			if ((uint64_t)imm > HEX_THRESHOLD)
-				SStream_concat(O, "$0x%" PRIx64, imm);
+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
 			else
-				SStream_concat(O, "$%" PRIu64, imm);
+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
 			break;
 
 		case X86_INS_IN:
@@ -942,10 +942,10 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 							       DispVal);
 				} else {
 					if (DispVal > HEX_THRESHOLD)
-						SStream_concat(O, "0x%" PRIx64,
+						X86_ATT_appendUnsigned(O, "0x%" PRIx64,
 							       DispVal);
 					else
-						SStream_concat(O, "%" PRIu64,
+						X86_ATT_appendUnsigned(O, "%" PRIu64,
 							       DispVal);
 				}
 			}

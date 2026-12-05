@@ -3,6 +3,8 @@
 
 #include "../../cs_priv.h"
 #include "X86InstPrinterCommon.h"
+#include "../../utils.h"
+#include "X86UnsignedImmediate.h"
 
 #ifdef __ELF__
 __attribute__((section(".cs_x86_att_register_text")))
@@ -26,4 +28,27 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
 		}
 	}
 	SStream_concat(stream, format, name);
+}
+
+#ifdef __ELF__
+__attribute__((section(".cs_x86_att_number_text")))
+#endif
+void X86_ATT_appendUnsigned(SStream *stream, const char *format, uint64_t value)
+{
+#if HEX_THRESHOLD == 9
+	/* Callers select the same decimal or hex spelling used by the custom
+	 * formatter. Leave partial writes and markup boundaries to the stream. */
+	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+	    !(stream->markup_stream && stream->prefixed_by_markup) &&
+	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
+		char *out = stream->buffer + stream->index;
+		if (format[0] == '$')
+			*out++ = '$';
+		out = writeUnsignedImmediate(out, value);
+		*out = '\0';
+		stream->index = (size_t)(out - stream->buffer);
+		return;
+	}
+#endif
+	SStream_concat(stream, format, value);
 }
