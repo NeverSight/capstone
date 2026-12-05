@@ -564,15 +564,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
 				.operands[MI->flat_insn->detail->x86.op_count]
 				.mem.disp = imm;
 		if (imm < 0) {
-			SStream_concat(
+			X86_ATT_appendAddress(
 				O, "0x%" PRIx64,
 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
-					imm);
+					(uint64_t)imm);
 		} else {
 			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
+				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
 			else
-				SStream_concat(O, "%" PRIu64, imm);
+				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
 		}
 	}
 
@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
 			MCOperand_getImm(Op), MI->imm_size);
 
 		if (imm < 0) {
-			SStream_concat(O, "0x%" PRIx64, imm);
+			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
 		} else {
 			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
+				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
 			else
-				SStream_concat(O, "%" PRIu64, imm);
+				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
 		}
 		if (detail_is_set(MI)) {
 			MI->flat_insn->detail->x86
@@ -937,17 +937,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 			} else {
 				// only immediate as address of memory
 				if (DispVal < 0) {
-					SStream_concat(O, "0x%" PRIx64,
+					X86_ATT_appendAddress(O, "0x%" PRIx64,
 						       x86_get_address_mask(
 							       MI->csh->mode) &
-							       DispVal);
+							       (uint64_t)DispVal);
 				} else {
 					if (DispVal > HEX_THRESHOLD)
-						SStream_concat(O, "0x%" PRIx64,
-							       DispVal);
+						X86_ATT_appendAddress(O, "0x%" PRIx64,
+							       (uint64_t)DispVal);
 					else
-						SStream_concat(O, "%" PRIu64,
-							       DispVal);
+						X86_ATT_appendAddress(O, "%" PRIu64,
+							       (uint64_t)DispVal);
 				}
 			}
 		}

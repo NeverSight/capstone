@@ -1,6 +1,9 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
+#ifdef __x86_64__
+#include <stdarg.h>
+#endif
 #include "../../cs_priv.h"
 #include "X86InstPrinterCommon.h"
 
@@ -26,4 +29,28 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
 		}
 	}
 	SStream_concat(stream, format, name);
+}
+
+#ifdef __ELF__
+__attribute__((section(".cs_x86_att_address_text")))
+#endif
+#ifdef __x86_64__
+void X86_ATT_appendAddress(SStream *stream, const char *format, ...)
+{
+	va_list ap;
+	va_start(ap, format);
+	uint64_t value = va_arg(ap, uint64_t);
+	va_end(ap);
+#else
+void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
+{
+#endif
+	/* The caller supplies either the decimal or 0x-prefixed address
+	 * format. Custom formatters receive that original format and value. */
+	if (cs_vsnprintf != cs_default_vsnprintf)
+		SStream_concat(stream, format, value);
+	else if (format[0] == '0')
+		SStream_concat_hex64(stream, value, false);
+	else
+		SStream_concat_dec64(stream, value, false);
 }
