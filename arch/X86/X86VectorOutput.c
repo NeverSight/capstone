@@ -305,48 +305,6 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
 #include "X86OutputOptions.h"
 #include "X86UnsignedImmediate.h"
 
-static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
-		uint16_t *insn_size, const struct VectorOutputRow *row,
-		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
-		const unsigned *regs, unsigned reg_count)
-{
-	startVectorRegisters(code, insn, insn_size, row, prefix);
-	char *out = insn->op_str;
-	if (row->immediate) {
-		*out++ = '$';
-		out = writeUnsignedImmediate(out, code[prefix + 2]);
-		memcpy(out, ", ", 2);
-		out += 2;
-	}
-	for (unsigned n = reg_count; n; --n) {
-		*out++ = '%';
-		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
-		if (n > 1) {
-			memcpy(out, ", ", 2);
-			out += 2;
-		}
-	}
-	if (insn->detail) {
-		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
-		for (unsigned i = 0; i < reg_count; ++i) {
-			const unsigned width = i ? ll : first_ll;
-			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
-			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
-						 reg, width, row->access[i]);
-		}
-		if (row->immediate) {
-			cs_x86_op *imm = &x->operands[0];
-			imm->type = X86_OP_IMM;
-			imm->imm = code[prefix + 2];
-			imm->access = (cs_ac_type)row->access[reg_count];
-			imm->size = 1;
-			x->encoding.imm_offset = (uint8_t)(prefix + 2);
-			x->encoding.imm_size = 1;
-		}
-	}
-	return true;
-}
-
 #define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
 #define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
 #include "X86VexRegisterPlanImpl.h"

@@ -168,9 +168,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			if (plan == X86_PLAN_VECTOR && code[0] == 0x66)
 				return X86_writeAttLegacyRegisters(code, size, insn,
 								 insn_size, wide);
-			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62)
+			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62) {
+				if (size >= 6 && code[5] >= 0xc0)
+					return X86_writeAttEvexRegisters(handle, code, size,
+									insn, insn_size);
 				return X86_writeAttEvexMemory(code, size, insn, insn_size,
 							     x86_simple_registers[3]);
+			}
 			return false;
 		}
 	}

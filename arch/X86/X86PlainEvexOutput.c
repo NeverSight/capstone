@@ -27,9 +27,9 @@ struct EvexRegisterOutput {
 #include "X86GenPlainEvexRegisterOutput.inc"
 
 /* The caller identified six bytes with an EVEX prefix and register ModR/M. */
-bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+static inline bool writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
 				 size_t size, cs_insn *insn,
-				 uint16_t *insn_size)
+				 uint16_t *insn_size, bool att)
 {
 	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
 	const unsigned ll = p2 >> 5;
@@ -45,7 +45,7 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
 	const bool pair = record->order != EVEX_REGISTERS_THREE;
 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
 	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
-	    X86_OUTPUT_UNSUPPORTED(handle, false))
+	    (!att && X86_OUTPUT_UNSUPPORTED(handle, false)))
 		return false;
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
 	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
@@ -54,10 +54,32 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
 	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
 	const unsigned regs[] = { reversed ? rm : reg,
 				  reversed ? reg : (pair ? rm : src), rm };
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	if (att)
+		return writeAttVectorRegisters(code, insn, insn_size, &record->instruction,
+					       4, ll, 0x40 | (w << 3) | rxb, ll, regs,
+					       pair ? 2 : 3);
+#endif
 	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
 				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
 				    pair ? 2 : 3);
 }
+
+bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+				 size_t size, cs_insn *insn,
+				 uint16_t *insn_size)
+{
+	return writePlainEvexRegisters(handle, code, size, insn, insn_size, false);
+}
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+/* The AT&T iterator has checked both the public options and register ModR/M. */
+bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
+				 size_t size, cs_insn *insn,
+				 uint16_t *insn_size)
+{
+	return writePlainEvexRegisters(handle, code, size, insn, insn_size, true);
+}
+#endif
 
 #include "X86GenEvexRipMemory.inc"
 

@@ -33,6 +33,16 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
 }
 #endif
 
+static inline void setNumberedVectorOperand(cs_x86_op *op, unsigned reg,
+					    unsigned width, uint8_t access)
+{
+	static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+	op->type = X86_OP_REG;
+	op->reg = (x86_reg)(bases[width] + reg);
+	op->access = (cs_ac_type)access;
+	op->size = (uint8_t)(16 << width);
+}
+
 static inline void startVectorRegisters(const uint8_t *code, cs_insn *insn,
 		uint16_t *insn_size, const struct VectorOutputRow *row,
 		unsigned prefix)
@@ -115,16 +125,9 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 		if (third)
 			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
 #else
-		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
-						 X86_REG_ZMM0 };
-		for (unsigned n = 0; n != reg_count; ++n) {
-			cs_x86_op *op = &x->operands[n];
-			op->type = X86_OP_REG;
-			const unsigned width = n == 0 ? first_ll : ll;
-			op->reg = (x86_reg)(bases[width] + regs[n]);
-			op->access = (cs_ac_type)row->access[n];
-			op->size = (uint8_t)(16 << width);
-		}
+		for (unsigned n = 0; n != reg_count; ++n)
+			setNumberedVectorOperand(&x->operands[n], regs[n],
+						n == 0 ? first_ll : ll, row->access[n]);
 #endif
 		if (row->immediate) {
 			x->operands[reg_count].type = X86_OP_IMM;
@@ -144,5 +147,57 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 #endif
 	return true;
 }
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+#include "X86UnsignedImmediate.h"
+
+static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
+		uint16_t *insn_size, const struct VectorOutputRow *row,
+		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
+		const unsigned *regs, unsigned reg_count)
+{
+	startVectorRegisters(code, insn, insn_size, row, prefix);
+	char *out = insn->op_str;
+	if (row->immediate) {
+		*out++ = '$';
+		out = writeUnsignedImmediate(out, code[prefix + 2]);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	for (unsigned n = reg_count; n; --n) {
+		*out++ = '%';
+		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
+		if (n > 1) {
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+	}
+	if (insn->detail) {
+		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
+		for (unsigned i = 0; i < reg_count; ++i) {
+			const unsigned width = i ? ll : first_ll;
+#ifdef X86_VECTOR_REGISTER_TOKENS
+			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
+			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
+						 reg, width, row->access[i]);
+#else
+			setNumberedVectorOperand(&x->operands[x->op_count - 1 - i],
+						 regs[i], width, row->access[i]);
+#endif
+		}
+		if (row->immediate) {
+			cs_x86_op *imm = &x->operands[0];
+			imm->type = X86_OP_IMM;
+			imm->imm = code[prefix + 2];
+			imm->access = (cs_ac_type)row->access[reg_count];
+			imm->size = 1;
+			x->encoding.imm_offset = (uint8_t)(prefix + 2);
+			x->encoding.imm_size = 1;
+		}
+	}
+	return true;
+}
+
+#endif
 
 #endif
