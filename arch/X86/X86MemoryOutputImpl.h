@@ -5,14 +5,7 @@
 
 /* No-base SIB and encodings exposing EIZ/RIZ retain the general printer. */
 #ifdef X86_ATT_MEMORY
-#include "X86UnsignedImmediate.h"
-
-static char *writeATTMemoryRegister(char *out, const struct X86SimpleRegister *reg)
-{
-	*out++ = '%';
-	memcpy(out, reg->name, reg->length);
-	return out + reg->length;
-}
+#include "X86ATTAddress.h"
 
 static bool X86_ATT_MEMORY(
 #elif defined(X86_MEMORY_IMMEDIATE)
@@ -143,31 +136,8 @@ bool X86_writeMemoryOutput(
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
-	if (displacement) {
-		int64_t value = displacement;
-		if (value < 0) {
-			*out++ = '-';
-			value = -value;
-		}
-		out = writeUnsignedImmediate(out, (uint64_t)value);
-	}
-	*out++ = '(';
-	if (disp32_only) {
-		memcpy(out, "%rip", 4);
-		out += 4;
-	} else {
-		out = writeATTMemoryRegister(out, base);
-	}
-	if (index) {
-		memcpy(out, ", ", 2);
-		out = writeATTMemoryRegister(out + 2, index);
-		if (scale_bits) {
-			memcpy(out, ", ", 2);
-			out += 2;
-			*out++ = (char)('0' + (1 << scale_bits));
-		}
-	}
-	*out++ = ')';
+	out = writeATTAddress(out, disp32_only ? NULL : base, index,
+			      scale_bits, displacement);
 	if (load) {
 		memcpy(out, ", ", 2);
 		out = writeATTMemoryRegister(out + 2, reg);

@@ -60,6 +60,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
 #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
 #elif defined(CAPSTONE_X86_MIXED_ITERATOR)
 #define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+CAPSTONE_INTERNAL bool X86_writeAttVexMemory(const uint8_t *code, size_t size,
+		unsigned prefix, bool wide, cs_insn *insn, uint16_t *length);
 CAPSTONE_INTERNAL bool X86_tryAttVexOutput(cs_struct *handle,
 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
 CAPSTONE_INTERNAL bool X86_tryAttScalarOutput(cs_struct *handle,

@@ -346,7 +346,7 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
 {
 	const bool wide = handle->mode == CS_MODE_64;
 	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-	if (size < prefix + 2 || code[prefix + 1] < 0xc0)
+	if (size < prefix + 2)
 		return false;
 	/* In 32-bit mode these rows use only low vector registers, with W clear. */
 	if (!wide && (prefix == 2 ? (code[1] & 0xc0) != 0xc0 :
@@ -356,6 +356,8 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
 				       handle->syntax != CS_OPT_SYNTAX_ATT,
 				       X86_ATT_printInst))
 		return false;
+	if (code[prefix + 1] < 0xc0)
+		return X86_writeAttVexMemory(code, size, prefix, wide, insn, insn_size);
 	if (!writeAttVexRegisterOutput(code, size, insn, insn_size, prefix))
 		return false;
 	if (!wide && insn->detail) {
