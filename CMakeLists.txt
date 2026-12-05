@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
     endif()
+    if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+        set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+        set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+    endif()
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
@@ -1211,11 +1216,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-        if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-            set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
-            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-        endif()
         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
         # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
