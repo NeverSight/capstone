@@ -184,17 +184,11 @@ static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t
 	memcpy(out, ", %", att ? 3 : 2);
 	writeVectorRegister(out + (att ? 3 : 2), 0, att ? first : second);
 	if (insn->detail) {
-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
 				      (uint16_t)(X86_REG_XMM0 + first),
-				      (uint16_t)(X86_REG_XMM0 + second));
+				      (uint16_t)(X86_REG_XMM0 + second), att);
 		insn->detail->x86.opcode[1] = opcode;
 		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
-		if (att) {
-			cs_x86 *x = &insn->detail->x86;
-			cs_x86_op tmp = x->operands[0];
-			x->operands[0] = x->operands[1];
-			x->operands[1] = tmp;
-		}
 	}
 	return true;
 }

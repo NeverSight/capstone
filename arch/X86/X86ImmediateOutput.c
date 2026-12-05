@@ -104,22 +104,17 @@ static void writeRegisterImmediate(cs_insn *insn,
 		memcpy(out + 3, reg->name, reg->length);
 	}
 	if (insn->detail) {
-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
-				      reg->reg, 0);
+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
+				      reg->reg, 0, att);
 		cs_x86 *x = &insn->detail->x86;
-		x->operands[1].type = X86_OP_IMM;
-		x->operands[1].imm = logical && !wide ?
+		x->operands[!att].type = X86_OP_IMM;
+		x->operands[!att].imm = logical && !wide ?
 					     (int64_t)(uint32_t)immediate :
 					     immediate;
 		if (!shift)
-			x->operands[1].access = 0;
+			x->operands[!att].access = 0;
 		x->encoding.imm_offset = (uint8_t)offset;
 		x->encoding.imm_size = (uint8_t)imm_size;
-		if (att) {
-			cs_x86_op dst = x->operands[0];
-			x->operands[0] = x->operands[1];
-			x->operands[1] = dst;
-		}
 	}
 }
 

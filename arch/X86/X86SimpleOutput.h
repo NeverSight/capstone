@@ -240,11 +240,13 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
 #endif
 }
 
-static inline void X86_writeSimpleDetail(cs_detail *detail,
+/* AT&T two-operand forms place the source first. Keep access and size
+ * attached to the operand described by the generated row. */
+static inline void X86_writeOrderedSimpleDetail(cs_detail *detail,
 					 const struct X86SimpleOutput *row,
 					 uint8_t opcode, uint8_t rex,
 					 uint8_t modrm, uint16_t first,
-					 uint16_t second)
+					 uint16_t second, bool reverse_pair)
 {
 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
@@ -264,12 +266,22 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
 	x86->encoding.imm_size = row->imm_size;
 	x86->op_count = row->operand_count;
 	for (unsigned i = 0; i < x86->op_count; ++i) {
-		cs_x86_op *op = &x86->operands[i];
+		cs_x86_op *op = &x86->operands[i ^ (unsigned)reverse_pair];
 		op->type = X86_OP_REG;
 		op->reg = (x86_reg)(i ? second : first);
 		op->size = row->ops[i].size;
 		op->access = (cs_ac_type)row->ops[i].access;
 	}
+}
+
+static inline void X86_writeSimpleDetail(cs_detail *detail,
+					 const struct X86SimpleOutput *row,
+					 uint8_t opcode, uint8_t rex,
+					 uint8_t modrm, uint16_t first,
+					 uint16_t second)
+{
+	X86_writeOrderedSimpleDetail(detail, row, opcode, rex, modrm, first,
+				     second, false);
 }
 
 #endif

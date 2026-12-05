@@ -93,9 +93,9 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
 	if (insn->detail) {
 		const uint16_t reg =
 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
 				      entry->reverse ? 0 : reg,
-				      entry->reverse ? reg : 0);
+				      entry->reverse ? reg : 0, att);
 		cs_x86 *x = &insn->detail->x86;
 		if (vex) {
 			memcpy(x->opcode, code, 2);
@@ -117,16 +117,11 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
 			x->sib_scale = 1;
 		}
 		x->disp = disp;
-		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+		cs_x86_op *op = &x->operands[entry->reverse == att];
 		op->type = X86_OP_MEM;
 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
 		op->mem.scale = 1;
 		op->mem.disp = disp;
-		if (att) {
-			cs_x86_op tmp = x->operands[0];
-			x->operands[0] = x->operands[1];
-			x->operands[1] = tmp;
-		}
 	}
 	return true;
 }

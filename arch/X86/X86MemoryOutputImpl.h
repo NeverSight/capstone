@@ -245,8 +245,14 @@ bool X86_writeMemoryOutput(
 #endif
 #endif /* X86_ATT_MEMORY */
 	if (insn->detail) {
-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
-				      load ? reg->reg : 0, load ? 0 : reg->reg);
+#ifdef X86_ATT_MEMORY
+		const bool reverse_pair = true;
+#else
+		const bool reverse_pair = false;
+#endif
+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
+					     load ? reg->reg : 0,
+					     load ? 0 : reg->reg, reverse_pair);
 		cs_x86 *x = &insn->detail->x86;
 #ifdef X86_EXTEND64_MEMORY
 		if (opcode != 0x63) {
@@ -269,7 +275,7 @@ bool X86_writeMemoryOutput(
 		x->encoding.imm_offset = (uint8_t)imm_offset;
 		x->encoding.imm_size = (uint8_t)imm_size;
 #endif
-		cs_x86_op *mem = &x->operands[load ? 1 : 0];
+		cs_x86_op *mem = &x->operands[load != reverse_pair];
 		mem->type = X86_OP_MEM;
 #ifdef X86_MEMORY32_OUTPUT
 		mem->mem.base = disp32_only ? X86_REG_INVALID :
@@ -291,11 +297,6 @@ bool X86_writeMemoryOutput(
 			x->sib_scale = (int8_t)mem->mem.scale;
 			x->sib_index = mem->mem.index;
 		}
-#ifdef X86_ATT_MEMORY
-		cs_x86_op dest = x->operands[0];
-		x->operands[0] = x->operands[1];
-		x->operands[1] = dest;
-#endif
 	}
 	return true;
 }

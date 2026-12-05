@@ -359,8 +359,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		*insn_size = insn->size = 2 + has_rex;
 	}
 	if (insn->detail) {
-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
-				      first, second);
+#ifdef X86_ATT_SCALAR_IMPL
+		const bool reverse_pair = !relative && form != X86_SIMPLE_FIXED;
+#else
+		const bool reverse_pair = false;
+#endif
+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
+					     first, second, reverse_pair);
 		if (relative) {
 			cs_x86 *x = &insn->detail->x86;
 			if (escaped) {
@@ -370,14 +375,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			x->operands[0].type = X86_OP_IMM;
 			x->operands[0].imm = (int64_t)target;
 		}
-#ifdef X86_ATT_SCALAR_IMPL
-		else if (form != X86_SIMPLE_FIXED) {
-			cs_x86_op *ops = insn->detail->x86.operands;
-			const cs_x86_op dest = ops[0];
-			ops[0] = ops[1];
-			ops[1] = dest;
-		}
-#endif
 	}
 	return true;
 }
