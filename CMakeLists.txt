@@ -1218,6 +1218,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         endif()
         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+        # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
+        set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY

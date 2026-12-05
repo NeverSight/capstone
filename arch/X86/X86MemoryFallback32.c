@@ -22,6 +22,10 @@
 #include "X86GenVex32MemoryOutput.inc"
 #undef X86_VEX32_REGISTER_MOVES
 #include "X86GenSimpleOutput.inc"
+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+#include "X86ExtendRegisterOutput.h"
+#include "X86GenEscapedGpr32.inc"
+#endif
 #include "../../cs_disasm_internal.h"
 #define X86_MEMORY32_OUTPUT
 #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
@@ -37,6 +41,29 @@
 #undef X86_SEGMENT_LEA32
 #undef X86_MEMORY32_OUTPUT
 
+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+/* An admitted row describes both dword operands across the entire register bank. */
+static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+			     cs_insn *insn, uint16_t *insn_size)
+{
+	const uint8_t mr = code[2];
+	if (mr < 0xc0)
+		return false;
+	const uint8_t opcode = code[1];
+	const unsigned plan = x86_escaped_gpr_plans[opcode];
+	if (!plan || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const unsigned reg = (mr >> 3) & 7, rm = mr & 7;
+	const bool reverse = (plan & 0x80) != 0;
+	const struct X86SimpleRegister *regs = x86_simple_registers[2];
+	writeExtendRegisters(code, 3, insn, insn_size,
+			     &x86_escaped_gpr_rows[plan & 0x7f],
+			     &regs[reverse ? rm : reg], &regs[reverse ? reg : rm],
+			     0, opcode, mr, true);
+	return true;
+}
+#endif
+
 /* The fixed-width iterator delegates uncommon encodings here. */
 #ifdef X86_I386_SHARED_IMMEDIATE
 static __attribute__((noinline)) CS_PRESERVE_MOST bool
@@ -50,6 +77,13 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 {
 	const unsigned opcode = code[0];
 	switch (opcode) {
+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+	case 0x0f:
+		if (size >= 3 &&
+		    writeEscapedGpr32(handle, code, insn, insn_size))
+			return true;
+		break;
+#endif
 	case 0xc4:
 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
 						  insn_size, x86_simple_registers, false))

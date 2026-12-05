@@ -1287,6 +1287,27 @@ static bool check_group3_registers32(csh handles[2])
 	return true;
 }
 
+static bool check_escaped_gpr32(csh handles[2])
+{
+	/* Include both operand orders, implicit flag effects and the adjacent
+	 * unsupported opcodes. An incomplete ModR/M must use the ordinary path. */
+	static const uint8_t opcodes[] = {
+		0x02, 0x03, 0x19, 0x40, 0x44, 0x4f, 0x7e, 0x7f,
+		0xa3, 0xab, 0xaf, 0xb1, 0xb3, 0xb9, 0xbb, 0xbc, 0xc1
+	};
+	for (size_t i = 0; i < sizeof(opcodes); ++i) {
+		for (unsigned mr = 0xc0; mr < 0x100; ++mr) {
+			const uint8_t code[] = { 0x0f, opcodes[i], (uint8_t)mr };
+			if (!compare(handles, code, sizeof(code), mr))
+				return false;
+		}
+		const uint8_t prefix[] = { 0x0f, opcodes[i] };
+		if (!compare(handles, prefix, sizeof(prefix), opcodes[i]))
+			return false;
+	}
+	return true;
+}
+
 static bool check_extend32(csh handles[2])
 {
 	for (unsigned op = 0xb6; op <= 0xbf; ++op) {
@@ -1745,7 +1766,8 @@ static bool check_mode(cs_mode mode)
 		    !check_vex_register_immediates(handles, mode) ||
 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
 		     (!check_absolute_addresses32(handles) ||
-		      !check_extend32(handles) || !check_group3_registers32(handles))) ||
+		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
+	      !check_group3_registers32(handles))) ||
 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
 		     !check_extend64(handles)) ||
 		    (private_iter != X86_disasmIter &&
