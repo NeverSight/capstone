@@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
         endif()
     endif()
-    # Linux x86-64 retains its inlined initialization for MIPS text throughput.
     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
             (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
         add_compile_definitions(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS)
         set(capstone_storage_source MCInstStorage.c)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
+           AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+           AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+        # The mixed decoders construct every active operand. Keep the existing
+        # short initializer outside the full decoder on this static build.
+        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
+        set(capstone_storage_source "$<$<CONFIG:Release>:MCInstStorage.c>")
     endif()
 endif()
 
