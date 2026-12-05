@@ -341,6 +341,10 @@ static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
 #undef X86_WRITE_VEX_REGISTERS
 #undef X86_VEX_REGISTER_PLAN
 
+#define X86_VEX32_REGISTER_MOVES
+#include "X86GenVex32MemoryOutput.inc"
+#undef X86_VEX32_REGISTER_MOVES
+
 bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			 cs_insn *insn, uint16_t *insn_size)
 {
@@ -358,6 +362,23 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		return false;
 	if (code[prefix + 1] < 0xc0)
 		return X86_writeAttVexMemory(code, size, prefix, wide, insn, insn_size);
+	/* Both directions of VMOVDQA and VMOVDQU share these generated register
+	 * records. W=1, other maps and encodings naming vvvv retain the decoder. */
+	const unsigned flags = code[prefix - 1], opcode = code[prefix], pp = flags & 3;
+	if ((opcode & 0xef) == 0x6f && (flags & 0x78) == 0x78 &&
+	    (pp == 1 || pp == 2) &&
+	    (prefix == 2 || ((code[1] & 31) == 1 && !(flags & 0x80)))) {
+		const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+		const unsigned modrm = code[prefix + 1], ll = (flags >> 2) & 1;
+		const unsigned reg = ((modrm >> 3) & 7) | ((rxb & 4) << 1);
+		const unsigned rm = (modrm & 7) | ((rxb & 1) << 3);
+		const unsigned regs[] = { opcode == 0x6f ? reg : rm, opcode == 0x6f ? rm : reg };
+		writeAttVectorRegisters(code, insn, insn_size, &vex32_move_rows[pp - 1],
+					prefix, ll, wide ? 0x40 | rxb : 0, ll, regs, 2);
+		if (!wide && insn->detail)
+			insn->detail->x86.addr_size = 4;
+		return true;
+	}
 	if (!writeAttVexRegisterOutput(code, size, insn, insn_size, prefix))
 		return false;
 	if (!wide && insn->detail) {
