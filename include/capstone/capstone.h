@@ -898,6 +898,7 @@ void CAPSTONE_API cs_free(cs_insn *insn, size_t count);
 
 /**
  Allocate memory for 1 instruction to be used by cs_disasm_iter().
+ Enable CS_OPT_DETAIL before this call to allocate storage for operand details.
 
  @handle: handle returned by cs_open()
 

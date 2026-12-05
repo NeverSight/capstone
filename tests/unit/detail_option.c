@@ -80,6 +80,54 @@ static bool test_iter(cs_arch arch, cs_mode mode, const uint8_t *insn_code,
 	return success;
 }
 
+/* Enabling detail after allocation leaves a text-only cache owned by the
+ * caller. It can still receive each decoded instruction and advance normally. */
+static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
+						const uint8_t *input,
+						size_t size)
+{
+	csh handle = 0;
+	if (!cs_support(arch))
+		return true;
+	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
+		return false;
+	cs_insn *plain = cs_malloc(handle);
+	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
+	cs_insn *full = cs_malloc(handle);
+	bool ok = check(plain && !plain->detail && full && full->detail,
+			"allocate both iterator views");
+	const uint8_t *a = input, *b = input;
+	size_t na = size, nb = na;
+	uint64_t ia = 0x1000, ib = ia;
+	while (ok && nb) {
+		ok = check(cs_disasm_iter(handle, &b, &nb, &ib, full) &&
+				   cs_disasm_iter(handle, &a, &na, &ia,
+						  plain) &&
+				   a == b && na == nb && ia == ib &&
+				   !plain->detail &&
+				   plain->address == full->address &&
+				   plain->id == full->id &&
+				   plain->size == full->size &&
+				   plain->is_alias == full->is_alias &&
+				   plain->alias_id == full->alias_id &&
+				   plain->usesAliasDetails == full->usesAliasDetails &&
+				   !memcmp(plain->bytes, full->bytes,
+					   plain->size) &&
+				   !strcmp(plain->mnemonic, full->mnemonic) &&
+				   !strcmp(plain->op_str, full->op_str),
+			   "detail option with a text-only iterator cache");
+	}
+	if (!ok)
+		fprintf(stderr, "cache mismatch for arch %u, mode %u at byte %zu\n",
+			(unsigned)arch, (unsigned)mode, size - nb);
+	if (full)
+		cs_free(full, 1);
+	if (plain)
+		cs_free(plain, 1);
+	cs_close(&handle);
+	return ok;
+}
+
 typedef struct {
 	cs_insn *insn;
 	cs_detail *expected, *alternate;
@@ -335,6 +383,15 @@ int main(void)
 	cs_close(&handle);
 
 	success &= test_iter(CS_ARCH_X86, CS_MODE_64, code, sizeof(code));
+	static const uint8_t evm_add[] = { 0x01 };
+	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
+	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
+	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
+						       evm_add, sizeof(evm_add));
+	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
+						       xcore_get, sizeof(xcore_get));
+	success &= test_cache_allocated_without_detail(
+		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, tms_add, sizeof(tms_add));
 	success &= test_iter(CS_ARCH_AARCH64, CS_MODE_ARM, aarch64_code,
 			     sizeof(aarch64_code));
 	const uint8_t truncated[] = { 0x0f, 0xc4, 0xc5 };

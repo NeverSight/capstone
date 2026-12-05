@@ -2692,7 +2692,7 @@ void TMS320C64x_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 	if ((insn_map = lookup_insn_map(h, id))) {
 		insn->id = insn_map->mapid;
 
-		if (h->detail_opt) {
+		if (RECORD_HAS_DETAIL(h, insn)) {
 #ifndef CAPSTONE_DIET
 			memcpy(insn->detail->regs_read, insn_map->regs_use,
 			       sizeof(insn_map->regs_use));

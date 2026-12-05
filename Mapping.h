@@ -305,10 +305,15 @@ DEFINE_check_safe_inc(BPF, BPF);
 DEFINE_check_safe_inc(ARC, ARC);
 DEFINE_check_safe_inc(Sparc, SPARC);
 
+/* A cache can outlive the option setting that allocated it. The option
+ * remains live even while a formatter callback is running. */
+#define RECORD_HAS_DETAIL(handle, insn) \
+	((insn)->detail != NULL && ((handle)->detail_opt & CS_OPT_ON))
+
 static inline bool detail_is_set(const MCInst *MI)
 {
 	assert(MI && MI->flat_insn);
-	return MI->flat_insn->detail != NULL && MI->csh->detail_opt & CS_OPT_ON;
+	return RECORD_HAS_DETAIL(MI->csh, MI->flat_insn);
 }
 
 static inline cs_detail *get_detail(const MCInst *MI)

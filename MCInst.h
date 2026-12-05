@@ -172,7 +172,13 @@ struct MCInst {
 	uint8_t ac_idx;
 	uint8_t popcode_adjust; // Pseudo X86 instruction adjust
 	char assembly[8]; // for special instruction, so that we don't need printer
-	unsigned char evm_data[32]; // for EVM PUSH operand
+	union {
+		unsigned char evm_data[32]; // for EVM PUSH operand
+		struct {
+			uint8_t reg, zero, side, crosspath, parallel;
+			bool valid;
+		} tms320c64x_print;
+	};
 	cs_wasm_op wasm_data; // for WASM operand
 	MCRegisterInfo *MRI;
 	uint8_t xAcquireRelease; // X86 xacquire/xrelease
