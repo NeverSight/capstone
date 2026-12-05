@@ -26,6 +26,7 @@
 #include "../../SStream.h"
 #include "../../MCRegisterInfo.h"
 #include "../../MathExtras.h"
+#include "../../Mapping.h"
 #include "XCoreMapping.h"
 
 #define GET_INSTRINFO_ENUM
@@ -35,7 +36,7 @@ static const char *getRegisterName(unsigned RegNo);
 
 static void set_mem_access(MCInst *MI, bool status, int reg)
 {
-	if (!MI->csh->detail_opt)
+	if (!detail_is_set(MI))
 		return;
 
 	cs_xcore *detail = &MI->flat_insn->detail->xcore;
@@ -119,7 +120,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
 		reg = MCOperand_getReg(MO);
 		SStream_concat0(O, getRegisterName(reg));
 
-		if (MI->csh->detail_opt) {
+		if (detail_is_set(MI)) {
 			if (MI->csh->doing_mem) {
 				if (MI->flat_insn->detail->xcore
 					    .operands[MI->flat_insn->detail
@@ -171,7 +172,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
 				printInt32(O, Imm);
 		}
 
-		if (MI->csh->detail_opt) {
+		if (detail_is_set(MI)) {
 			if (MI->csh->doing_mem) {
 				MI->flat_insn->detail->xcore
 					.operands[MI->flat_insn->detail->xcore

@@ -641,6 +641,32 @@ static DecodeStatus DecodeNop(MCInst *Inst, unsigned Val, uint64_t Address,
 #define GET_INSTRINFO_ENUM
 #include "TMS320C64xGenInstrInfo.inc"
 
+/* The requested text includes the condition, unit and cross-path register
+ * even when the caller allocated the iterator before enabling detail. The
+ * decoder has no user callbacks. Restore the public record before printing. */
+static DecodeStatus decodeForText(MCInst *MI, uint32_t insn, uint64_t address,
+				  void *info)
+{
+	cs_detail detail = { 0 };
+	cs_insn record = { 0 };
+	cs_insn *original = MI->flat_insn;
+	record.detail = &detail;
+	MI->flat_insn = &record;
+	DecodeStatus result = decodeInstruction_4(DecoderTable32, MI, insn,
+						  address, info, 0);
+	MI->flat_insn = original;
+	if (result == MCDisassembler_Success) {
+		const cs_tms320c64x *d = &detail.tms320c64x;
+		MI->tms320c64x_print.reg = (uint8_t)d->condition.reg;
+		MI->tms320c64x_print.zero = (uint8_t)d->condition.zero;
+		MI->tms320c64x_print.side = (uint8_t)d->funit.side;
+		MI->tms320c64x_print.crosspath = (uint8_t)d->funit.crosspath;
+		MI->tms320c64x_print.parallel = (uint8_t)d->parallel;
+		MI->tms320c64x_print.valid = true;
+	}
+	return result;
+}
+
 bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
 			       MCInst *MI, uint16_t *size, uint64_t address,
 			       void *info)
@@ -658,8 +684,11 @@ bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
 		       offsetof(cs_detail, tms320c64x) + sizeof(cs_tms320c64x));
 
 	insn = readBytes32(MI, code);
-	result =
-		decodeInstruction_4(DecoderTable32, MI, insn, address, info, 0);
+	if (!MI->flat_insn->detail && (MI->csh->detail_opt & CS_OPT_ON))
+		result = decodeForText(MI, insn, address, info);
+	else
+		result = decodeInstruction_4(DecoderTable32, MI, insn, address,
+					     info, 0);
 
 	if (result == MCDisassembler_Success) {
 		*size = 4;

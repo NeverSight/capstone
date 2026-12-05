@@ -427,7 +427,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
   SStream_concat0(O, AsmStrs+(Bits & 2047)-1);
 #endif
 
-  if (MI->csh->detail_opt)
+  if (detail_is_set(MI))
     add_literal_operands(MI, opcode);
 
   // Fragment 0 encoded into 2 bits for 4 unique commands.
@@ -561,7 +561,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
     // SETEV_1r, SETV_1r
     SStream_concat0(O, "], r11"); 
     set_mem_access(MI, false, 0);
-    if (MI->csh->detail_opt)
+    if (detail_is_set(MI))
       add_literal_register(MI, XCORE_REG_R11);
     return;
     break;

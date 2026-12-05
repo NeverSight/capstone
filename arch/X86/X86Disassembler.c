@@ -105,6 +105,7 @@
 #include "../../MCInst.h"
 #include "../../utils.h"
 #include "X86FeatureExtension.h"
+#include "../../Mapping.h"
 #include "X86Mapping.h"
 
 #include "X86DisassemblerTranslator.h"
@@ -701,7 +702,7 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
 			instr->xAcquireRelease = insn.xAcquireRelease;
 			instr->x86Lock = insn.hasLockPrefix;
 
-			if (handle->detail_opt) {
+			if (detail_is_set(instr)) {
 				update_pub_insn(instr->flat_insn, &insn);
 			}
 
