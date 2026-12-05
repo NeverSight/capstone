@@ -233,3 +233,21 @@ test_cases:
       insns:
         -
           asm_text: "addq $0xFFFFFFFFFFFFFF00, %rax"
+  -
+    input:
+      bytes: [ 0xe4, 0xab ]
+      arch: "CS_ARCH_X86"
+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
+    expected:
+      insns:
+        -
+          asm_text: "inb $0xab, %al"
+  -
+    input:
+      bytes: [ 0xc2, 0xcd, 0xab ]
+      arch: "CS_ARCH_X86"
+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
+    expected:
+      insns:
+        -
+          asm_text: "retq $0xabcd"
