@@ -238,6 +238,33 @@ static void printf512mem(MCInst *MI, unsigned OpNo, SStream *O)
 
 static void printRegName(SStream *OS, unsigned RegNo);
 
+#if defined(X86_ATT_UNSIGNED_OUTPUT) && HEX_THRESHOLD == 9
+#include "X86UnsignedImmediate.h"
+__attribute__((noinline, section(".cs_x86_att_number_text")))
+#endif
+static void printUnsignedNumber(SStream *stream, uint64_t value, bool dollar)
+{
+#if defined(X86_ATT_UNSIGNED_OUTPUT) && HEX_THRESHOLD == 9
+	/* A callback can replace the formatter between operands. The ordinary
+	 * stream writer also owns partial writes and markup boundaries. */
+	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+	    !(stream->markup_stream && stream->prefixed_by_markup) &&
+	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
+		char *out = stream->buffer + stream->index;
+		if (dollar)
+			*out++ = '$';
+		out = writeUnsignedImmediate(out, value);
+		*out = '\0';
+		stream->index = (size_t)(out - stream->buffer);
+		return;
+	}
+#endif
+	if (value > HEX_THRESHOLD)
+		SStream_concat(stream, dollar ? "$0x%" PRIx64 : "0x%" PRIx64, value);
+	else
+		SStream_concat(stream, dollar ? "$%" PRIu64 : "%" PRIu64, value);
+}
+
 // local printOperand, without updating public operands
 static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 {
@@ -277,10 +304,7 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 					SStream_concat(O, "$-%" PRIu64, -imm);
 			}
 		} else {
-			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "$0x%" PRIx64, imm);
-			else
-				SStream_concat(O, "$%" PRIu64, imm);
+			printUnsignedNumber(O, (uint64_t)imm, true);
 		}
 	}
 }
@@ -498,10 +522,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
 					imm);
 		} else {
-			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
-			else
-				SStream_concat(O, "%" PRIu64, imm);
+			printUnsignedNumber(O, (uint64_t)imm, false);
 		}
 	}
 
@@ -568,14 +589,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
 			MI->csh->mode, MI->address, MI->flat_insn->size,
 			MCOperand_getImm(Op), MI->imm_size);
 
-		if (imm < 0) {
-			SStream_concat(O, "0x%" PRIx64, imm);
-		} else {
-			if (imm > HEX_THRESHOLD)
-				SStream_concat(O, "0x%" PRIx64, imm);
-			else
-				SStream_concat(O, "%" PRIu64, imm);
-		}
+		printUnsignedNumber(O, (uint64_t)imm, false);
 		if (detail_is_set(MI)) {
 			MI->flat_insn->detail->x86
 				.operands[MI->flat_insn->detail->x86.op_count]
@@ -623,10 +637,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		switch (MI->flat_insn->id) {
 		default:
 			if (imm >= 0) {
-				if (imm > HEX_THRESHOLD)
-					SStream_concat(O, "$0x%" PRIx64, imm);
-				else
-					SStream_concat(O, "$%" PRIu64, imm);
+				printUnsignedNumber(O, (uint64_t)imm, true);
 			} else {
 				if (MI->csh->imm_unsigned) {
 					// the mask is for display only: the value
@@ -670,10 +681,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		case X86_INS_MOV:
 			// do not print number in negative form
 			// Use unsigned comparison to handle values >= 2^63 correctly
-			if ((uint64_t)imm > HEX_THRESHOLD)
-				SStream_concat(O, "$0x%" PRIx64, imm);
-			else
-				SStream_concat(O, "$%" PRIu64, imm);
+			printUnsignedNumber(O, (uint64_t)imm, true);
 			break;
 
 		case X86_INS_IN:
@@ -827,12 +835,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 							       MI->csh->mode) &
 							       DispVal);
 				} else {
-					if (DispVal > HEX_THRESHOLD)
-						SStream_concat(O, "0x%" PRIx64,
-							       DispVal);
-					else
-						SStream_concat(O, "%" PRIu64,
-							       DispVal);
+					printUnsignedNumber(O, (uint64_t)DispVal, false);
 				}
 			}
 		}
