@@ -13,8 +13,12 @@
 CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
 					      const char *format,
 					      const char *name);
+CAPSTONE_INTERNAL void X86_ATT_appendUnsigned(SStream *stream,
+					      const char *format,
+					      uint64_t value);
 #else
 #define X86_ATT_appendRegister SStream_concat
+#define X86_ATT_appendUnsigned SStream_concat
 #endif
 
 static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
