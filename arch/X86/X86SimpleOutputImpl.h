@@ -150,7 +150,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			((opcode < 0x40 && (opcode & 7) < 4) ||
 			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
 			 (opcode & 0xfe) == 0x84);
-		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || fixed || pair || memory) ||
+		const bool group_imm = plan == X86_PLAN_GROUP1_IMMEDIATE && !escaped;
+		if ((!group_imm && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
+				    !(branch || fixed || pair || memory))) ||
 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
 				!wide && handle->mode != CS_MODE_32,
 				handle->syntax != CS_OPT_SYNTAX_ATT,
@@ -209,8 +211,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 						    (modrm & 7)];
 		}
 #undef X86_SCALAR_IMMEDIATE_ROW
+#ifdef X86_ATT_SCALAR_IMPL
+		X86_writeAttGroupImmediate(code, insn, insn_size, rex,
+					   &x86_simple_outputs[row], reg);
+#else
 		X86_writeImmediateOutput(code, insn, insn_size, rex,
 					 &x86_simple_outputs[row], reg);
+#endif
 		return true;
 	}
 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];

@@ -55,7 +55,7 @@ static void writeRegisterImmediate(cs_insn *insn,
 				   const struct X86SimpleRegister *reg,
 				   const uint8_t *code, uint8_t rex,
 				   uint8_t modrm, uint8_t opcode,
-				   uint16_t *insn_size)
+				   uint16_t *insn_size, bool att)
 {
 	const unsigned offset = 2 + (rex != 0);
 	const bool shift = opcode == 0xc1;
@@ -82,13 +82,23 @@ static void writeRegisterImmediate(cs_insn *insn,
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
-	memcpy(insn->op_str, reg->name, sizeof(reg->name));
-	char *out = insn->op_str + reg->length;
-	memcpy(out, ", ", 2);
-	out += 2;
+	char *out = insn->op_str;
+	if (att) {
+		insn->mnemonic[strlen(row->mnemonic)] = wide ? 'q' : 'l';
+		*out++ = '$';
+	} else {
+		memcpy(out, reg->name, sizeof(reg->name));
+		out += reg->length;
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
 	if (negative)
 		*out++ = '-';
-	writeUnsignedImmediate(out, value);
+	out = writeUnsignedImmediate(out, value);
+	if (att) {
+		memcpy(out, ", %", 3);
+		memcpy(out + 3, reg->name, reg->length);
+	}
 	if (insn->detail) {
 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
 				      reg->reg, 0);
@@ -101,8 +111,24 @@ static void writeRegisterImmediate(cs_insn *insn,
 			x->operands[1].access = 0;
 		x->encoding.imm_offset = (uint8_t)offset;
 		x->encoding.imm_size = (uint8_t)imm_size;
+		if (att) {
+			cs_x86_op dst = x->operands[0];
+			x->operands[0] = x->operands[1];
+			x->operands[1] = dst;
+		}
 	}
 }
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+void X86_writeAttGroupImmediate(const uint8_t *code, cs_insn *insn,
+		uint16_t *length, uint8_t rex, const struct X86SimpleOutput *row,
+		const struct X86SimpleRegister *reg)
+{
+	const unsigned lead = rex != 0;
+	writeRegisterImmediate(insn, row, reg, code, rex, code[lead + 1],
+			       code[lead], length, true);
+}
+#endif
 
 void X86_writeImmediateOutput(const uint8_t *code, cs_insn *insn,
 			      uint16_t *insn_size, uint8_t rex,
@@ -118,7 +144,7 @@ void X86_writeImmediateOutput(const uint8_t *code, cs_insn *insn,
 					       1 + (rex != 0), 4, insn_size);
 	else
 		writeRegisterImmediate(insn, row, reg, code, rex,
-				       code[1 + (rex != 0)], opcode, insn_size);
+				       code[1 + (rex != 0)], opcode, insn_size, false);
 }
 #endif
 #endif

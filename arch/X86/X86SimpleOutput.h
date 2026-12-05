@@ -80,6 +80,11 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		      uint16_t *insn_size, const struct X86SimpleOutput *row,
 		      const struct X86SimpleRegister regs[4][16]);
 
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+CAPSTONE_INTERNAL void X86_writeAttGroupImmediate(const uint8_t *code,
+		cs_insn *insn, uint16_t *length, uint8_t rex,
+		const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
+#endif
 CAPSTONE_INTERNAL void X86_writeImmediateOutput(
 	const uint8_t *code, cs_insn *insn, uint16_t *insn_size, uint8_t rex,
 	const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
