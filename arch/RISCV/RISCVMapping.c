@@ -426,7 +426,7 @@ void RISCV_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 		const insn_map *insn_map = &insns[id];
 		insn->id = insn_map->mapid;
 
-		if (h->detail_opt) {
+		if (RECORD_HAS_DETAIL(h, insn)) {
 #ifndef CAPSTONE_DIET
 			memcpy(insn->detail->regs_read, insn_map->regs_use,
 			       sizeof(insn_map->regs_use));

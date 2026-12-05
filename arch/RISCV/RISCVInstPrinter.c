@@ -446,9 +446,9 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 	MI->MRI = (MCRegisterInfo *)info;
 
 	MCInst_setIsAlias(MI, false);
-	bool usesAliasDetails = detail_is_set(MI) && isAliasDetail(MI) &&
-				!isRealDetail(MI);
-	MI->flat_insn->usesAliasDetails = usesAliasDetails;
+	/* The selected alias view is part of cs_insn even without cs_detail. */
+	MI->flat_insn->usesAliasDetails =
+		(MI->csh->detail_opt & CS_OPT_ON) && isAliasDetail(MI);
 
 	MCInst Uncompressed;
 #if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)

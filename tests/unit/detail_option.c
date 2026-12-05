@@ -383,6 +383,9 @@ int main(void)
 	cs_close(&handle);
 
 	success &= test_iter(CS_ARCH_X86, CS_MODE_64, code, sizeof(code));
+	static const uint8_t riscv_add[] = { 0x33, 0x85, 0xc5, 0x00 };
+	success &= test_cache_allocated_without_detail(CS_ARCH_RISCV, CS_MODE_RISCV64,
+						       riscv_add, sizeof(riscv_add));
 	static const uint8_t evm_add[] = { 0x01 };
 	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
 	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
