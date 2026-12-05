@@ -136,7 +136,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 	}
 #ifdef X86_ATT_SCALAR_IMPL
-	const bool att = true;
 	{
 		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE && opcode != 0xe8;
 		const bool pair = modrm >= 0xc0 &&
@@ -155,7 +154,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			return false;
 	}
 #else
-	const bool att = false;
 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
 		return false;
 #endif
@@ -299,21 +297,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
 		const struct X86SimpleRegister *b =
 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
-		if (att) {
-			insn->mnemonic[strlen(row->mnemonic)] =
-				(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
-			insn->op_str[0] = '%';
-			memcpy(insn->op_str + 1, b->name, sizeof(b->name));
-			char *separator = insn->op_str + 1 + b->length;
-			memcpy(separator, ", %", 3);
-			memcpy(separator + 3, a->name, sizeof(a->name));
-		} else {
-			memcpy(insn->op_str, a->name, sizeof(a->name));
-			char *separator = insn->op_str + a->length;
-			separator[0] = ',';
-			separator[1] = ' ';
-			memcpy(separator + 2, b->name, sizeof(b->name));
-		}
+#ifdef X86_ATT_SCALAR_IMPL
+		insn->mnemonic[strlen(row->mnemonic)] =
+			(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
+		insn->op_str[0] = '%';
+		memcpy(insn->op_str + 1, b->name, sizeof(b->name));
+		char *separator = insn->op_str + 1 + b->length;
+		memcpy(separator, ", %", 3);
+		memcpy(separator + 3, a->name, sizeof(a->name));
+#else
+		memcpy(insn->op_str, a->name, sizeof(a->name));
+		char *separator = insn->op_str + a->length;
+		separator[0] = ',';
+		separator[1] = ' ';
+		memcpy(separator + 2, b->name, sizeof(b->name));
+#endif
 		first = a->reg;
 		second = b->reg;
 		insn->bytes[1] = code[1];
@@ -332,12 +330,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			}
 			x->operands[0].type = X86_OP_IMM;
 			x->operands[0].imm = (int64_t)target;
-		} else if (att) {
+		}
+#ifdef X86_ATT_SCALAR_IMPL
+		else {
 			cs_x86_op *ops = insn->detail->x86.operands;
 			const cs_x86_op dest = ops[0];
 			ops[0] = ops[1];
 			ops[1] = dest;
 		}
+#endif
 	}
 	return true;
 }
