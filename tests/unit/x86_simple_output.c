@@ -1085,6 +1085,31 @@ static bool check_indirect_memory(csh handles[2], cs_mode mode)
 	return true;
 }
 
+static bool check_pe32_simd(csh handles[2])
+{
+	/* Absolute, stack and indexed operands occur in i386 libjpeg-turbo.
+	 * Compare the entire record and cursor at each truncation boundary. */
+	static const struct {
+		uint8_t size;
+		uint8_t bytes[8];
+	} forms[] = {
+		{ 8, { 0x66, 0x0f, 0xf5, 0x05, 0xfe, 0xff, 0xff, 0xff } },
+		{ 6, { 0x66, 0x0f, 0x7f, 0x44, 0x24, 0x80 } },
+		{ 8, { 0xf3, 0x0f, 0x6f, 0x85, 0x80, 0xff, 0xff, 0xff } },
+		{ 6, { 0x66, 0x0f, 0xf5, 0x44, 0x58, 0x7f } },
+		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 0xff } },
+		{ 5, { 0x66, 0x0f, 0x71, 0xf0, 0x10 } },
+		{ 5, { 0x66, 0x0f, 0x73, 0xfb, 0x04 } },
+		{ 5, { 0x66, 0x0f, 0x71, 0xc0, 0x02 } }, /* Reserved /0 */
+	};
+	for (size_t i = 0; i < ARR_SIZE(forms); ++i)
+		for (size_t n = 0; n <= forms[i].size; ++n)
+			if (!compare_at(handles, forms[i].bytes, n, 0xa5 + (unsigned)i,
+					UINT64_C(0xfffffffe)))
+				return false;
+	return true;
+}
+
 static bool check_absolute_addresses32(csh handles[2])
 {
 	static const uint32_t addresses[] = {
@@ -1765,7 +1790,7 @@ static bool check_mode(cs_mode mode)
 		    !check_alu_memory(handles, mode) ||
 		    !check_vex_register_immediates(handles, mode) ||
 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
-		     (!check_absolute_addresses32(handles) ||
+		     (!check_pe32_simd(handles) || !check_absolute_addresses32(handles) ||
 		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
 	      !check_group3_registers32(handles))) ||
 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
