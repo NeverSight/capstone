@@ -11,15 +11,7 @@
 #include "../../cs_priv.h"
 
 #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
-#ifdef X86_PACKED_PUBLIC_ITERATOR
-static inline uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code,
-					    size_t size);
-#define CS_DECODE_PACKED_WORD readPackedScanRecord
-#define CS_DECODE_SCAN_IMPL X86_decodeUnpackedScan
-#endif
 #include "../../cs_disasm_internal.h"
-#undef CS_DECODE_SCAN_IMPL
-#undef CS_DECODE_PACKED_WORD
 /* When both entries read the same tables, retain the dispatch inside the
  * batch loop and keep the single-record entry in its own text section. */
 #ifdef X86_INLINE_PACKED_READERS
@@ -298,15 +290,32 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
 }
 #endif
 
-/* Instantiate the existing public cursor and callback policy beside the
- * packed tables. Only a table miss crosses into the scalar decoder. */
+/* A successful scan with no retained detail has no callback and needs only
+ * the public fields and cursor. The full iterator owns every other outcome. */
 #ifdef X86_PACKED_PUBLIC_ITERATOR
 CAPSTONE_EXPORT
 __attribute__((section(".cs_x86_public_packed_text")))
 bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 				 uint64_t *address, cs_insn *insn)
 {
-	return cs_disasm_iter_core(ud, code, size, address, insn);
+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+	if (*size && handle && use_x86_scan(handle) && !insn->detail &&
+	    handle->disasm == X86_getInstruction &&
+	    handle->insn_id == X86_get_insn_id && *code) {
+		handle->errnum = CS_ERR_OK;
+		insn->address = *address;
+		const uint32_t word = readPackedScanRecord(handle->mode, *code, *size);
+		if (word) {
+			/* Every admitted table record carries a public ID and length. */
+			const uint16_t length = (uint8_t)word;
+			insn->id = word >> 8;
+			insn->size = length;
+			fill_insn_without_text(insn, 0, *code, true);
+			cs_disasm_iter_advance(code, size, address, length);
+			return true;
+		}
+	}
+	return X86_disasmIterUnpacked(ud, code, size, address, insn);
 }
 #endif
 

@@ -3801,10 +3801,10 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 }
 
 #ifdef X86_PACKED_PUBLIC_ITERATOR
-bool X86_decodeUnpackedScan(cs_struct *handle, const uint8_t *code, size_t size,
-			    cs_insn *insn, uint16_t *length, bool batch)
+bool X86_disasmIterUnpacked(csh ud, const uint8_t **code, size_t *size,
+			    uint64_t *address, cs_insn *insn)
 {
-	return decodeIteratorScan(handle, code, size, insn, length, batch);
+	return cs_disasm_iter_core(ud, code, size, address, insn);
 }
 #else
 CAPSTONE_EXPORT

@@ -19,8 +19,8 @@
  * Otherwise cs.c instantiates the same iterator. Input validation, option
  * selection and callbacks keep their original order. */
 #ifdef X86_PACKED_PUBLIC_ITERATOR
-CAPSTONE_INTERNAL bool X86_decodeUnpackedScan(cs_struct *handle,
-	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length, bool batch);
+CAPSTONE_INTERNAL bool X86_disasmIterUnpacked(csh ud, const uint8_t **code,
+		size_t *size, uint64_t *address, cs_insn *insn);
 #elif defined(X86_SHARED_PACKED_SCAN)
 CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
 	const uint8_t *code, size_t size);
@@ -232,6 +232,14 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
 }
 #undef CS_DECODE_SCAN
 
+CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
+					     uint64_t *address, uint16_t length)
+{
+	*code += length;
+	*size -= length;
+	*address += length;
+}
+
 CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 					  const uint8_t **code, size_t *size,
 					  uint64_t *address, cs_insn *insn)
@@ -270,9 +278,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
 #endif
 	if (CS_DECODE_LIKELY(r)) {
-		*code += insn_size;
-		*size -= insn_size;
-		*address += insn_size;
+		cs_disasm_iter_advance(code, size, address, insn_size);
 	} else {
 		return cs_disasm_iter_skipdata(handle, code, size, address,
 					       insn);
