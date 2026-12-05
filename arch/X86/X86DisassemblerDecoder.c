@@ -3753,7 +3753,15 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 					  cs_insn *insn, uint16_t *insn_size,
 					  bool batch);
 
-#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+#ifdef X86_PUBLIC_MIXED_OUTPUT
+/* The scalar scan has already returned. Only Intel output needs to select
+ * a fixed record writer; all other printers keep their full-decoder edge. */
+#define CS_DECODE_OUTPUT_MISS(h, c, n, i, s, b)                                \
+	(((h)->arch == CS_ARCH_X86 &&                                          \
+	  ((h)->syntax == CS_OPT_SYNTAX_DEFAULT || (h)->syntax == CS_OPT_SYNTAX_INTEL)) ? \
+		 X86_decodePublicRecord((h), (c), (n), (i), (s), (b)) :          \
+		 cs_decode_full_insn((h), (c), (n), (i), (s), (b)))
+#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
 #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
 #elif defined(CS_X86_SHARED_ITERATOR)
 #define CS_PUBLIC_ITER_SELECT
