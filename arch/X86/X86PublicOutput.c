@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
 					    cs_insn *insn, uint16_t *length,
 					    bool batch)
 {
+#ifdef X86_PUBLIC_MIXED_OUTPUT
+	/* The public iterator owns cursor updates and hides disabled detail.
+	 * Each fixed reader fills one record or calls its full decoder. */
+	if (handle->arch != CS_ARCH_X86 || !code ||
+	    (handle->detail_opt && !insn->detail) ||
+	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
+	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
+#endif
 #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
 	 * Its fixed text path only needs the decoded record and its length. */

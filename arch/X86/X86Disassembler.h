@@ -53,6 +53,14 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
 #endif
 #endif
 
+/* The mixed static build links the 32- and 64-bit output readers. */
+#ifdef X86_PUBLIC_MIXED_OUTPUT
+#define CAPSTONE_X86_PUBLIC_OUTPUT
+#endif
+#ifdef X86_PUBLIC_FIXED_OUTPUT
+#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+#endif
+
 #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
     defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
