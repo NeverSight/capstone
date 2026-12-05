@@ -24,7 +24,12 @@
 
 /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
  * generated public ID and extent to the ordinary and batch scan entries. */
-static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
+#ifdef X86_INLINE_PACKED_READERS
+CS_DECODE_INLINE
+#else
+static inline
+#endif
+bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
 					unsigned *instruction_id,
 					unsigned *instruction_length)
 {

@@ -1038,7 +1038,19 @@ def emit_batch_primary(suffix):
     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
     for group in indexed or [[0] * 16]:
         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
-    return "\n".join(lines + ["};"])
+    lines.append("};")
+    # A 32-bit public scan may borrow a 64-bit descriptor only when both
+    # source tables agree on its public ID, length and every ModR/M group.
+    wide = opcode_plans("X86_TERMINAL_64", True)
+    narrow = opcode_plans("X86_TERMINAL_32", True)
+    shared = [a != 0 and a == b for a, b in zip(narrow, wide)]
+    masks = [sum(int(shared[start + bit]) << bit for bit in range(32))
+             for start in range(0, 256, 32)]
+    lines.extend(["#ifdef X86_INLINE_PACKED_READERS",
+                  "static const uint32_t x86Batch32SharedSecondary[8] = {",
+                  "\t" + ", ".join(f"0x{mask:08x}u" for mask in masks),
+                  "};", "#endif"])
+    return "\n".join(lines)
 
 
 def emit_terminal(suffix):

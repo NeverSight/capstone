@@ -12,6 +12,13 @@
 
 #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
 #include "../../cs_disasm_internal.h"
+/* When both entries read the same tables, retain the dispatch inside the
+ * batch loop and keep the single-record entry in its own text section. */
+#ifdef X86_INLINE_PACKED_READERS
+#define X86_BATCH_READER CS_DECODE_INLINE
+#else
+#define X86_BATCH_READER static
+#endif
 #define X86_DEFINE_VEX3_PUBLIC_PLANS
 #define X86_DEFINE_VEX2_PUBLIC_PLANS
 #include "X86GenVexPublicPlans.inc"
@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
 	return finishVexPlan(code, size, 3, payload, plan);
 }
 
-static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
 {
 	if (size < 4)
 		return 0;
@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
 	return finishVexPlan(code, size, 4, payload, plan);
 }
 
-static uint32_t readFirst32(const uint8_t *code, size_t size)
+X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
 {
 	const unsigned plan = x86Batch32Primary[code[0]];
 	if (plan)
@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
 	return word ? word + offset : 0;
 }
 
-static uint32_t readFirst64(const uint8_t *code, size_t size)
+X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
 {
 	const unsigned byte = code[0];
 	if ((byte & 0xf0) == 0x40) {
@@ -269,12 +276,28 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
 
 #ifdef X86_SHARED_PACKED_SCAN
 /* Return the same public opcode and extent that the native batch loop uses. */
+#ifdef X86_INLINE_PACKED_READERS
+__attribute__((section(".cs_x86_public_packed_text")))
+#endif
 uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
 {
 	if (mode == CS_MODE_64)
 		return readFirst64(code, size);
-	if (mode == CS_MODE_32)
-		return readFirst32(code, size);
+	if (mode == CS_MODE_32) {
+		const uint32_t primary = readFirst32(code, size);
+#ifdef X86_INLINE_PACKED_READERS
+		if (!primary && code[0] == 0x0f && size >= 2) {
+			const unsigned opcode = code[1];
+			if (x86Batch32SharedSecondary[opcode >> 5] &
+			    (UINT32_C(1) << (opcode & 31))) {
+				const uint32_t word = readPrimary(code + 1, size - 1,
+								  x86Batch64Secondary[opcode]);
+				return word ? word + 1 : 0;
+			}
+		}
+#endif
+		return primary;
+	}
 	return 0;
 }
 #endif
