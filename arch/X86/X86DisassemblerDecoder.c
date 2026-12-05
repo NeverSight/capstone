@@ -3755,7 +3755,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 
 #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
 #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
-#elif defined(CS_X86_SHARED_ITERATOR)
+#elif defined(CS_X86_SELECTED_ITERATOR)
 #define CS_PUBLIC_ITER_SELECT
 #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 #define CS_PUBLIC_FIXED_RECORD

@@ -1216,6 +1216,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                set(capstone_mixed_record_iterator ON)
+                target_compile_definitions(capstone_build_settings INTERFACE
+                    "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
                 # Use the existing packed reader only on the public no-text scan route.
                 set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
                     APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
@@ -1320,6 +1323,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
     endif()
     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+    if(capstone_mixed_record_iterator)
+        target_sources(capstone INTERFACE
+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+    endif()
     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"

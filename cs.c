@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
 	}
 }
 
-#ifdef CS_X86_SHARED_ITERATOR
+#ifdef CS_X86_SELECTED_ITERATOR
 static void select_iter_record(cs_struct *handle);
 #else
 #define select_iter_record(handle) ((void)0)
@@ -984,7 +984,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
 
 #include "cs_disasm_internal.h"
 
-#ifdef CS_X86_SHARED_ITERATOR
+#ifdef CS_X86_SELECTED_ITERATOR
 /* The public iterator uses the same output route until an option changes.
  * The record reader owns operand checks and the iterator owns cursor updates. */
 static void select_iter_record(cs_struct *handle)
@@ -994,6 +994,11 @@ static void select_iter_record(cs_struct *handle)
 		handle->iter_record = CS_ITER_SCAN;
 	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+		/* The full iterator owns skipdata callbacks and observes all their edits. */
+		if (handle->skipdata)
+			return;
+#endif
 		if (handle->mode == CS_MODE_32)
 			handle->iter_record = CS_ITER_INTEL32;
 		else if (handle->mode == CS_MODE_64)
@@ -1154,7 +1159,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	MCInst mci;
 #ifdef CAPSTONE_HAS_X86
 	if (handle->arch == CS_ARCH_X86) {
-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
 			if (handle->mode == CS_MODE_32)
 				return X86_decodeFixedRecord32(handle, code, size,
@@ -1467,6 +1472,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 
 	case CS_OPT_SKIPDATA:
 		handle->skipdata = (value == CS_OPT_ON);
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+		select_iter_record(handle);
+#endif
 		if (handle->skipdata) {
 			if (handle->skipdata_size == 0) {
 				// set the default skipdata size
@@ -1574,7 +1582,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 		return CS_ERR_ARCH;
 
 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-#ifdef CS_X86_SHARED_ITERATOR
+#ifdef CS_X86_SELECTED_ITERATOR
 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
 		select_iter_record(handle);
 #endif

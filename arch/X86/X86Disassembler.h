@@ -58,6 +58,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 	!defined(_WIN32_WCE)
 #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
+#elif defined(CAPSTONE_X86_MIXED_ITERATOR)
+#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
 #endif
 
 bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,

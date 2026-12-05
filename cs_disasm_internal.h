@@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 /* The public iterator can enter a fixed x86 reader once. Misses from that
  * reader call the same full decoder with the ordinary iterator request. */
-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
 typedef uint8_t cs_record_request;
 enum { CS_RECORD_PUBLIC_ITER = 2 };
 #else
@@ -230,7 +230,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 #endif
 
 #ifdef CS_PUBLIC_ITER_SELECT
-	switch (handle->iter_record) {
+	uint8_t route = handle->iter_record;
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	/* A cache allocated before detail was enabled still needs the full
+	 * writer, where a formatter can supply storage between operands. */
+	if (route >= CS_ITER_INTEL32 &&
+	    (!*code || (handle->detail_opt && !insn->detail)))
+		route = CS_ITER_FULL;
+#endif
+	switch (route) {
 	case CS_ITER_SCAN:
 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
 		break;
