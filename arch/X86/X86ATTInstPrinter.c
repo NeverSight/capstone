@@ -285,47 +285,48 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	}
 }
 
-// convert Intel access info to AT&T access info
-static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
-			  uint64_t *eflags)
+/* The decoded opcode determines the permissions. Format callbacks can
+ * replace the public detail or edit flags, so apply the saved values to the
+ * current record at the same points as each operand is constructed. */
+struct X86ATTAccess {
+	const uint8_t *intel;
+	uint64_t eflags;
+	uint8_t printed[CS_X86_MAXIMUM_OPERAND_SIZE];
+	bool ready;
+};
+
+static const struct X86ATTAccess *getOperandAccess(MCInst *MI)
 {
-	uint8_t count, i;
-	const uint8_t *arr = X86_get_op_access(h, id, eflags);
-
-	// initialize access
-	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
-	if (!arr) {
-		return;
+	struct X86ATTAccess *plan = MI->x86_att_access;
+	if (!plan->ready) {
+		plan->intel = X86_get_op_access(MI->csh, MCInst_getOpcode(MI),
+						&plan->eflags);
+		memset(plan->printed, 0, sizeof(plan->printed));
+		if (plan->intel) {
+			unsigned count = 0;
+			while (plan->intel[count])
+				++count;
+			if (count <= ARR_SIZE(plan->printed)) {
+				for (unsigned i = 0; i < count; ++i) {
+					uint8_t value = plan->intel[count - i - 1];
+					plan->printed[i] = value == CS_AC_IGNORE ? 0 : value;
+				}
+			}
+		}
+		plan->ready = true;
 	}
-
-	// find the non-zero last entry
-	for (count = 0; arr[count]; count++)
-		;
-
-	if (count == 0)
-		return;
-
-	// copy in reverse order this access array from Intel syntax -> AT&T syntax
-	count--;
-	for (i = 0; i <= count && ((count - i) < CS_X86_MAXIMUM_OPERAND_SIZE) &&
-		    i < CS_X86_MAXIMUM_OPERAND_SIZE;
-	     i++) {
-		if (arr[count - i] != CS_AC_IGNORE)
-			access[i] = arr[count - i];
-		else
-			access[i] = 0;
-	}
+	if (plan->intel)
+		MI->flat_insn->detail->x86.eflags = plan->eflags;
+	return plan;
 }
 
-static void fixup_evex_opmask_access(MCInst *MI)
+static void fixup_evex_opmask_access(MCInst *MI, const uint8_t *arr)
 {
 	cs_x86 *x86 = &MI->flat_insn->detail->x86;
-	const uint8_t *arr;
 	uint8_t count, i, access_index = 0;
 	if (!(MI->flags & X86_IP_HAS_EVEX_OPMASK))
 		return;
 
-	arr = X86_get_op_access(MI->csh, MCInst_getOpcode(MI), &x86->eflags);
 	if (!arr)
 		return;
 	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
@@ -360,9 +361,7 @@ static void beginImplicitMemoryOperand(MCInst *MI)
 	operand->mem.index = X86_REG_INVALID;
 	operand->mem.scale = 1;
 	operand->mem.disp = 0;
-	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
-	get_op_access(MI->csh, MCInst_getOpcode(MI), access, &x86->eflags);
-	operand->access = access[x86->op_count];
+	operand->access = getOperandAccess(MI)->printed[x86->op_count];
 }
 
 static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
@@ -603,13 +602,10 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 			if (MI->csh->doing_mem) {
 				operand->mem.base = id;
 			} else {
-				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
 				operand->type = X86_OP_REG;
 				operand->reg = id;
 				operand->size = MI->csh->regsize_map[id];
-				get_op_access(MI->csh, MCInst_getOpcode(MI),
-					      access, &x86->eflags);
-				operand->access = access[x86->op_count];
+				operand->access = getOperandAccess(MI)->printed[x86->op_count];
 				x86->op_count++;
 			}
 		}
@@ -789,7 +785,6 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 	if (detail_is_set(MI)) {
 		cs_x86 *x86 = &MI->flat_insn->detail->x86;
 		cs_x86_op *operand = &x86->operands[x86->op_count];
-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
 		operand->type = X86_OP_MEM;
 		operand->size = MI->x86opsize;
 		operand->mem.segment = X86_REG_INVALID;
@@ -798,8 +793,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 			operand->mem.index = X86_register_map(MCOperand_getReg(IndexReg));
 		operand->mem.scale = 1;
 		operand->mem.disp = 0;
-		get_op_access(MI->csh, MCInst_getOpcode(MI), access, &x86->eflags);
-		operand->access = access[x86->op_count];
+		operand->access = getOperandAccess(MI)->printed[x86->op_count];
 	}
 
 	// If this has a segment register, print it.
@@ -983,6 +977,9 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 	}
 
 	X86_printPrefixes(MI, OS);
+	struct X86ATTAccess access_plan;
+	access_plan.ready = false;
+	MI->x86_att_access = &access_plan;
 	if (MCInst_getOpcode(MI) == X86_UD1) {
 		SStream_concat0(OS, "ud1\t");
 		if (MCInst_getNumOperands(MI) == 2)
@@ -1031,7 +1028,6 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 	}
 
 	if (detail_is_set(MI)) {
-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
 
 		// some instructions need to supply immediate 1 in the first op
 		switch (MCInst_getOpcode(MI)) {
@@ -1167,17 +1163,17 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 		}
 
 #ifndef CAPSTONE_DIET
-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
-			      &MI->flat_insn->detail->x86.eflags);
+		const struct X86ATTAccess *access = getOperandAccess(MI);
 		for (i = 0; i < MI->flat_insn->detail->x86.op_count &&
-			    i < ARR_SIZE(access);
+			    i < ARR_SIZE(access->printed);
 		     i++) {
 			MI->flat_insn->detail->x86.operands[i].access =
-				access[i];
+				access->printed[i];
 		}
-		fixup_evex_opmask_access(MI);
+		fixup_evex_opmask_access(MI, access->intel);
 #endif
 	}
+	MI->x86_att_access = NULL;
 }
 
 #endif

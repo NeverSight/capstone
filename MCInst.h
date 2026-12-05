@@ -179,7 +179,10 @@ struct MCInst {
 			bool valid;
 		} tms320c64x_print;
 	};
-	cs_wasm_op wasm_data; // for WASM operand
+	union {
+		cs_wasm_op wasm_data; // for WASM operand
+		struct X86ATTAccess *x86_att_access;
+	};
 	MCRegisterInfo *MRI;
 	uint8_t xAcquireRelease; // X86 xacquire/xrelease
 	uint8_t x86Lock; // Set when the X86 LOCK prefix is present
