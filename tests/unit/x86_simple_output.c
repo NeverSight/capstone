@@ -1711,6 +1711,39 @@ static bool check_group1_memory_immediates(csh handles[2])
 	return true;
 }
 
+/* The unrelated custom mnemonic on the reference handle keeps the full printer
+ * active. Both sides enter through the public iterator as options change. */
+static bool check_public_att(csh handles[2])
+{
+	static const struct {
+		uint8_t size, code[8];
+	} cases[] = {
+		{ 2, { 0x88, 0xe0 } }, { 3, { 0x40, 0x88, 0xe0 } },
+		{ 3, { 0x4d, 0x01, 0xe1 } }, { 4, { 0x8b, 0x44, 0x8b, 0xf8 } },
+		{ 7, { 0x48, 0x8d, 0x05, 0x00, 0x00, 0x00, 0x80 } },
+		{ 4, { 0xc5, 0xf1, 0xef, 0xc2 } },
+	};
+	const cs_opt_value syntax[] = { CS_OPT_SYNTAX_ATT, CS_OPT_SYNTAX_INTEL,
+					CS_OPT_SYNTAX_ATT };
+	for (size_t s = 0; s < sizeof(syntax) / sizeof(syntax[0]); ++s) {
+		for (unsigned i = 0; i < 2; ++i) {
+			cs_err error = cs_option(handles[i], CS_OPT_SYNTAX, syntax[s]);
+			if (s == 0 && error == CS_ERR_X86_ATT)
+				return true;
+			if (error || cs_option(handles[i], CS_OPT_DETAIL,
+					       s == 0 ? CS_OPT_OFF : CS_OPT_ON))
+				return false;
+		}
+		if (!check_branches(handles))
+			return false;
+		for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+			for (size_t n = 1; n <= cases[i].size; ++n)
+				if (!compare_at(handles, cases[i].code, n, 0x5a, 0xfffffffe))
+					return false;
+	}
+	return true;
+}
+
 static bool check_mode(cs_mode mode)
 {
 	csh handles[2] = { 0 };
@@ -1721,6 +1754,10 @@ static bool check_mode(cs_mode mode)
 	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
 	if (cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
 		goto done;
+	if (private_iter == cs_disasm_iter) {
+		ok = check_public_att(handles);
+		goto done;
+	}
 	for (unsigned detail = 0; detail < 2; ++detail) {
 		for (unsigned side = 0; side < 2; ++side)
 			if (cs_option(handles[side], CS_OPT_DETAIL,
@@ -1822,5 +1859,8 @@ int main(void)
 	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
 		return 1;
 	private_iter = X86_disasmIter;
+	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
+		return 1;
+	private_iter = cs_disasm_iter;
 	return check_mode(CS_MODE_32) && check_mode(CS_MODE_64) ? 0 : 1;
 }
