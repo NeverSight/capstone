@@ -18,7 +18,10 @@
  * the compiler can combine scan and output state without an extra boundary.
  * Otherwise cs.c instantiates the same iterator. Input validation, option
  * selection and callbacks keep their original order. */
-#ifdef X86_SHARED_PACKED_SCAN
+#ifdef X86_PACKED_PUBLIC_ITERATOR
+CAPSTONE_INTERNAL bool X86_decodeUnpackedScan(cs_struct *handle,
+	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length, bool batch);
+#elif defined(X86_SHARED_PACKED_SCAN)
 CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
 	const uint8_t *code, size_t size);
 #endif
@@ -181,6 +184,20 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
 {
 #ifdef CAPSTONE_HAS_X86
 	if (CS_DECODE_LIKELY(scan)) {
+#ifdef CS_DECODE_PACKED_WORD
+		/* The public iterator owns cursor changes, retained detail and skipdata.
+		 * A packed miss falls through to the ordinary scan, including extensions. */
+		if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+		    handle->disasm == X86_getInstruction) {
+			const uint32_t word = CS_DECODE_PACKED_WORD(handle->mode, code, size);
+			if (word) {
+				const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
+				*insn_size = result.length;
+				finish_x86_scan(handle, insn, &result, code, false, true);
+				return true;
+			}
+		}
+#endif
 #ifdef CS_DECODE_SCAN_IMPL
 		return CS_DECODE_SCAN_IMPL(handle, code, size, insn, insn_size,
 					   batch);
@@ -199,7 +216,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
 		return true;
 #endif
-#ifdef CS_DECODE_OUTPUT_MISS
+#ifdef X86_PUBLIC_MIXED_OUTPUT
+	if (handle->arch == CS_ARCH_X86 &&
+	    (handle->syntax == CS_OPT_SYNTAX_DEFAULT || handle->syntax == CS_OPT_SYNTAX_INTEL))
+		return X86_decodePublicRecord(handle, code, size, insn, insn_size, batch);
+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+#elif defined(CS_DECODE_OUTPUT_MISS)
 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
 #elif defined(CS_PUBLIC_FIXED_RECORD)
 	return cs_decode_full_insn(handle, code, size, insn, insn_size,

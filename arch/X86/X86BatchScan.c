@@ -11,7 +11,15 @@
 #include "../../cs_priv.h"
 
 #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
+#ifdef X86_PACKED_PUBLIC_ITERATOR
+static inline uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code,
+					    size_t size);
+#define CS_DECODE_PACKED_WORD readPackedScanRecord
+#define CS_DECODE_SCAN_IMPL X86_decodeUnpackedScan
+#endif
 #include "../../cs_disasm_internal.h"
+#undef CS_DECODE_SCAN_IMPL
+#undef CS_DECODE_PACKED_WORD
 /* When both entries read the same tables, retain the dispatch inside the
  * batch loop and keep the single-record entry in its own text section. */
 #ifdef X86_INLINE_PACKED_READERS
@@ -276,16 +284,29 @@ X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
 
 #ifdef X86_SHARED_PACKED_SCAN
 /* Return the same public opcode and extent that the native batch loop uses. */
-#ifdef X86_INLINE_PACKED_READERS
-__attribute__((section(".cs_x86_public_packed_text")))
-#endif
+#ifdef X86_PACKED_PUBLIC_ITERATOR
+CS_DECODE_INLINE uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+#else
 uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+#endif
 {
 	if (mode == CS_MODE_64)
 		return readFirst64(code, size);
 	if (mode == CS_MODE_32)
 		return readFirst32(code, size);
 	return 0;
+}
+#endif
+
+/* Instantiate the existing public cursor and callback policy beside the
+ * packed tables. Only a table miss crosses into the scalar decoder. */
+#ifdef X86_PACKED_PUBLIC_ITERATOR
+CAPSTONE_EXPORT
+__attribute__((section(".cs_x86_public_packed_text")))
+bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+				 uint64_t *address, cs_insn *insn)
+{
+	return cs_disasm_iter_core(ud, code, size, address, insn);
 }
 #endif
 
