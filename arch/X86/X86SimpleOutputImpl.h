@@ -137,7 +137,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 #ifdef X86_ATT_SCALAR_IMPL
 	{
-		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE && opcode != 0xe8;
+		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE;
+		const bool fixed = form == X86_SIMPLE_FIXED && !escaped &&
+			((opcode & 0xf0) == 0x50 || (!wide && (opcode & 0xf0) == 0x40) ||
+			 (!has_rex && (opcode == 0x90 || opcode == 0xc3 ||
+				       opcode == 0xc9 || opcode == 0xcc)));
 		const bool pair = modrm >= 0xc0 &&
 			(form == X86_SIMPLE_RM_REG || form == X86_SIMPLE_REG_RM) &&
 			((opcode < 0x40 && (opcode & 7) < 4) ||
@@ -146,7 +150,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			((opcode < 0x40 && (opcode & 7) < 4) ||
 			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
 			 (opcode & 0xfe) == 0x84);
-		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair || memory) ||
+		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || fixed || pair || memory) ||
 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
 				!wide && handle->mode != CS_MODE_32,
 				handle->syntax != CS_OPT_SYNTAX_ATT,
@@ -248,9 +252,22 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			first = row->ops[0].reg;
 			insn->bytes[1] = opcode;
 		}
+#ifdef X86_ATT_SCALAR_IMPL
+		if (row->operand_count) {
+			insn->op_str[0] = '%';
+			memcpy(insn->op_str + 1, row->operands, sizeof(row->operands));
+		}
+		if (row->operand_count || opcode == 0xc3)
+			insn->mnemonic[strlen(row->mnemonic)] = wide ? 'q' : 'l';
+#else
 		memcpy(insn->op_str, row->operands, sizeof(row->operands));
+#endif
 		*insn_size = insn->size = (uint16_t)(1 + has_rex);
 	} else if (relative) {
+#ifdef X86_ATT_SCALAR_IMPL
+		if (opcode == 0xe8)
+			insn->mnemonic[4] = wide ? 'q' : 'l';
+#endif
 		const uint8_t *bytes = code + row->imm_offset;
 		int64_t delta;
 		if (row->imm_size == 1) {
@@ -332,7 +349,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			x->operands[0].imm = (int64_t)target;
 		}
 #ifdef X86_ATT_SCALAR_IMPL
-		else {
+		else if (form != X86_SIMPLE_FIXED) {
 			cs_x86_op *ops = insn->detail->x86.operands;
 			const cs_x86_op dest = ops[0];
 			ops[0] = ops[1];
