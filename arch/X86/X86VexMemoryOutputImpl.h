@@ -5,6 +5,7 @@
  * options. Both dialects consume the same generated operand-access rows. */
 #ifdef X86_ATT_VECTOR_MEMORY
 #include "X86ATTAddress.h"
+#include "X86GenAttVexMemory.inc"
 bool X86_writeAttVexMemory(const uint8_t *code, size_t size, unsigned prefix,
 			   bool wide, cs_insn *insn, uint16_t *insn_size)
 {
@@ -21,7 +22,7 @@ bool X86_writeAttVexMemory(const uint8_t *code, size_t size, unsigned prefix,
 			return false;
 	}
 	const unsigned plan = vex32_memory_plans[flags & 7][opcode];
-	if (!plan)
+	if (vex_att_memory_suffix[plan] == UINT8_MAX)
 		return false;
 	const struct Vex32MemoryRow *row = &vex32_memory_rows[plan];
 	const unsigned src = (~flags >> 3) & 15;
@@ -95,6 +96,10 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
 #endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+#ifdef X86_ATT_VECTOR_MEMORY
+	if (vex_att_memory_suffix[plan])
+		insn->mnemonic[strlen(row->mnemonic)] = (char)vex_att_memory_suffix[plan];
+#endif
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
 #ifdef X86_ATT_VECTOR_MEMORY
