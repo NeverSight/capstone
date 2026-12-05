@@ -91,7 +91,7 @@ void XCore_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 		const insn_map *row = &insns[h->insn_cache[opcode]];
 		insn->id = row->mapid;
 
-		if (record_has_detail(h, insn)) {
+		if (RECORD_HAS_DETAIL(h, insn)) {
 #ifndef CAPSTONE_DIET
 			memcpy(insn->detail->regs_read, row->regs_use,
 			       sizeof(row->regs_use));

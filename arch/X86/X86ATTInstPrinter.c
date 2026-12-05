@@ -1104,7 +1104,8 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 		printInstruction(MI, OS);
 	}
 
-	if (MI->has_imm) {
+	/* A later operand's formatter may detach the detail that held the immediate. */
+	if (MI->has_imm && MI->flat_insn->detail) {
 		// if op_count > 1, then this operand's size is taken from the destination op
 		if (MI->flat_insn->detail->x86.op_count > 1) {
 			if (MI->flat_insn->id != X86_INS_LCALL &&

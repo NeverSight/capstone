@@ -10324,7 +10324,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 	if (i != -1) {
 		insn->id = insns[i].mapid;
 
-		if (record_has_detail(h, insn)) {
+		if (RECORD_HAS_DETAIL(h, insn)) {
 #ifndef CAPSTONE_DIET
 			cs_mode mode = x86_get_bit_mode(h->mode);
 			memcpy(insn->detail->regs_read, insns[i].regs_use,

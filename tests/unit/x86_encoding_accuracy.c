@@ -1098,13 +1098,18 @@ static struct {
 	cs_detail *replacement;
 	cs_vsnprintf_t format;
 	csh handle;
-	bool called, valid;
+	bool called, valid, detach_after_imm, detached;
 } reused_cache;
 
 static int inspect_reused_cache(char *text, size_t size, const char *format,
 				va_list args)
 {
-	if (reused_cache.insn && !reused_cache.called) {
+	if (reused_cache.detach_after_imm && reused_cache.insn &&
+	    reused_cache.insn->detail && reused_cache.insn->detail->x86.op_count &&
+	    reused_cache.insn->detail->x86.operands[0].type == X86_OP_IMM) {
+		reused_cache.insn->detail = NULL;
+		reused_cache.detached = true;
+	} else if (reused_cache.insn && !reused_cache.called) {
 		reused_cache.called = true;
 		reused_cache.valid = reused_cache.insn->detail == NULL &&
 				     reused_cache.insn->id == X86_INS_ADD &&
@@ -1128,11 +1133,21 @@ static bool check_reused_cache_callback(void)
 	hooks.vsnprintf = inspect_reused_cache;
 	reused_cache.format = original.vsnprintf;
 	bool ok = cs_option(0, CS_OPT_MEM, (uintptr_t)&hooks) == CS_ERR_OK;
-	for (unsigned before = 0; before < 2; ++before) {
+	for (unsigned variant = 0; variant < 4; ++variant) {
+		const bool before = (variant & 1) != 0;
+		const bool att = variant >= 2;
 		csh h;
 		if (cs_open(CS_ARCH_X86, CS_MODE_32, &h) != CS_ERR_OK) {
 			ok = false;
 			break;
+		}
+		if (att) {
+			cs_err err = cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+			if (err != CS_ERR_OK) {
+				ok &= err == CS_ERR_X86_ATT;
+				cs_close(&h);
+				continue;
+			}
 		}
 		cs_insn *insn = cs_malloc(h);
 		if (!insn) {
@@ -1145,12 +1160,15 @@ static bool check_reused_cache_callback(void)
 		reused_cache.handle = h;
 		reused_cache.replacement = &replacement;
 		reused_cache.called = reused_cache.valid = false;
+		reused_cache.detach_after_imm = att;
+		reused_cache.detached = false;
 		ok &= cs_option(h, CS_OPT_DETAIL, before ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
 		const uint8_t *cursor = add;
 		size_t length = sizeof(add);
 		uint64_t address = 0x1000;
 		ok &= cs_disasm_iter(h, &cursor, &length, &address, insn) &&
 		      reused_cache.called && reused_cache.valid && !insn->detail &&
+		      reused_cache.detached == att &&
 		      replacement.x86.op_count == 1 &&
 		      replacement.x86.operands[0].type == X86_OP_IMM &&
 		      replacement.x86.operands[0].imm == 1 &&
