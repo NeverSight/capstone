@@ -83,6 +83,7 @@ static bool test_iter(cs_arch arch, cs_mode mode, const uint8_t *insn_code,
 /* Enabling detail after allocation leaves a text-only cache owned by the
  * caller. It can still receive each decoded instruction and advance normally. */
 static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
+						cs_opt_value syntax,
 						const uint8_t *input,
 						size_t size)
 {
@@ -91,6 +92,11 @@ static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
 		return true;
 	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
 		return false;
+	if (arch == CS_ARCH_X86 &&
+	    cs_option(handle, CS_OPT_SYNTAX, syntax) != CS_ERR_OK) {
+		cs_close(&handle);
+		return syntax == CS_OPT_SYNTAX_ATT;
+	}
 	cs_insn *plain = cs_malloc(handle);
 	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
 	cs_insn *full = cs_malloc(handle);
@@ -383,18 +389,34 @@ int main(void)
 	cs_close(&handle);
 
 	success &= test_iter(CS_ARCH_X86, CS_MODE_64, code, sizeof(code));
+	static const uint8_t mov_add_ret[] = { 0x8b, 0x43, 0x10,
+					       0x01, 0xd0, 0xc3 };
 	static const uint8_t riscv_add[] = { 0x33, 0x85, 0xc5, 0x00 };
-	success &= test_cache_allocated_without_detail(CS_ARCH_RISCV, CS_MODE_RISCV64,
-						       riscv_add, sizeof(riscv_add));
 	static const uint8_t evm_add[] = { 0x01 };
 	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
 	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
-	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
-						       evm_add, sizeof(evm_add));
-	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
-						       xcore_get, sizeof(xcore_get));
+	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_32,
+						       CS_OPT_SYNTAX_INTEL,
+						       mov_add_ret,
+						       sizeof(mov_add_ret));
+	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_32,
+						       CS_OPT_SYNTAX_ATT,
+						       mov_add_ret,
+						       sizeof(mov_add_ret));
 	success &= test_cache_allocated_without_detail(
-		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, tms_add, sizeof(tms_add));
+		CS_ARCH_RISCV, CS_MODE_RISCV64, CS_OPT_SYNTAX_DEFAULT,
+		riscv_add, sizeof(riscv_add));
+	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
+						       CS_OPT_SYNTAX_DEFAULT,
+						       evm_add,
+						       sizeof(evm_add));
+	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
+						       CS_OPT_SYNTAX_DEFAULT,
+						       xcore_get,
+						       sizeof(xcore_get));
+	success &= test_cache_allocated_without_detail(
+		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, CS_OPT_SYNTAX_DEFAULT,
+		tms_add, sizeof(tms_add));
 	success &= test_iter(CS_ARCH_AARCH64, CS_MODE_ARM, aarch64_code,
 			     sizeof(aarch64_code));
 	const uint8_t truncated[] = { 0x0f, 0xc4, 0xc5 };
