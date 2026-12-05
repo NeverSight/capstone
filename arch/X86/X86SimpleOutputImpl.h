@@ -143,7 +143,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			(form == X86_SIMPLE_RM_REG || form == X86_SIMPLE_REG_RM) &&
 			((opcode < 0x40 && (opcode & 7) < 4) ||
 			 (opcode & 0xfc) == 0x88 || (opcode & 0xfe) == 0x84);
-		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair) ||
+		const bool memory = base_memory && !escaped &&
+			((opcode < 0x40 && (opcode & 7) < 4) ||
+			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
+			 (opcode & 0xfe) == 0x84);
+		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair || memory) ||
 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
 				!wide && handle->mode != CS_MODE_32,
 				handle->syntax != CS_OPT_SYNTAX_ATT,
@@ -209,7 +213,10 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
 	if (base_memory) {
-#ifdef X86_MEMORY32_OUTPUT
+#ifdef X86_ATT_SCALAR_IMPL
+		return X86_writeATTMemoryOutput(code, size, insn, insn_size, row,
+					       x86_simple_registers);
+#elif defined(X86_MEMORY32_OUTPUT)
 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
 			const unsigned group = (modrm >> 3) & 7;
 			if (group < 2)

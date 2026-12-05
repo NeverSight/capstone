@@ -4,7 +4,18 @@
 /* Instantiated for the ordinary address writer and the private mode-specific writers. */
 
 /* No-base SIB and encodings exposing EIZ/RIZ retain the general printer. */
-#ifdef X86_MEMORY_IMMEDIATE
+#ifdef X86_ATT_MEMORY
+#include "X86UnsignedImmediate.h"
+
+static char *writeATTMemoryRegister(char *out, const struct X86SimpleRegister *reg)
+{
+	*out++ = '%';
+	memcpy(out, reg->name, reg->length);
+	return out + reg->length;
+}
+
+static bool X86_ATT_MEMORY(
+#elif defined(X86_MEMORY_IMMEDIATE)
 #include "X86UnsignedImmediate.h"
 static bool X86_MEMORY_IMMEDIATE(
 #elif defined(X86_SEGMENT_LEA32)
@@ -124,6 +135,45 @@ bool X86_writeMemoryOutput(
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
+#ifdef X86_ATT_MEMORY
+	insn->mnemonic[strlen(row->mnemonic)] =
+		(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
+	if (!load) {
+		out = writeATTMemoryRegister(out, reg);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	if (displacement) {
+		int64_t value = displacement;
+		if (value < 0) {
+			*out++ = '-';
+			value = -value;
+		}
+		out = writeUnsignedImmediate(out, (uint64_t)value);
+	}
+	*out++ = '(';
+	if (disp32_only) {
+		memcpy(out, "%rip", 4);
+		out += 4;
+	} else {
+		out = writeATTMemoryRegister(out, base);
+	}
+	if (index) {
+		memcpy(out, ", ", 2);
+		out = writeATTMemoryRegister(out + 2, index);
+		if (scale_bits) {
+			memcpy(out, ", ", 2);
+			out += 2;
+			*out++ = (char)('0' + (1 << scale_bits));
+		}
+	}
+	*out++ = ')';
+	if (load) {
+		memcpy(out, ", ", 2);
+		out = writeATTMemoryRegister(out + 2, reg);
+	}
+	*out = '\0';
+#else
 	if (load) {
 		memcpy(out, reg->name, sizeof(reg->name));
 		out += reg->length;
@@ -223,6 +273,7 @@ bool X86_writeMemoryOutput(
 		memcpy(out + 2, reg->name, sizeof(reg->name));
 	}
 #endif
+#endif /* X86_ATT_MEMORY */
 	if (insn->detail) {
 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
 				      load ? reg->reg : 0, load ? 0 : reg->reg);
@@ -270,6 +321,11 @@ bool X86_writeMemoryOutput(
 			x->sib_scale = (int8_t)mem->mem.scale;
 			x->sib_index = mem->mem.index;
 		}
+#ifdef X86_ATT_MEMORY
+		cs_x86_op dest = x->operands[0];
+		x->operands[0] = x->operands[1];
+		x->operands[1] = dest;
+#endif
 	}
 	return true;
 }

@@ -15,6 +15,9 @@
 
 #include "X86SimpleOutputImpl.h"
 #ifdef CAPSTONE_X86_MIXED_ITERATOR
+#define X86_ATT_MEMORY X86_writeATTMemoryOutput
+#include "X86MemoryOutputImpl.h"
+#undef X86_ATT_MEMORY
 #define X86_ATT_SCALAR_IMPL
 #include "X86SimpleOutputImpl.h"
 #undef X86_ATT_SCALAR_IMPL
