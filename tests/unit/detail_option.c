@@ -87,30 +87,48 @@ static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
 						const uint8_t *input,
 						size_t size)
 {
-	csh handle = 0;
+	csh handle = 0, reference = 0;
 	if (!cs_support(arch))
 		return true;
 	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
 		return false;
-	if (arch == CS_ARCH_X86 &&
-	    cs_option(handle, CS_OPT_SYNTAX, syntax) != CS_ERR_OK) {
+	/* Thumb IT state advances on each decode. Give each cursor its own
+	 * handle so it consumes the input exactly once. */
+	if (cs_open(arch, mode, &reference) != CS_ERR_OK) {
 		cs_close(&handle);
-		return syntax == CS_OPT_SYNTAX_ATT;
+		return false;
+	}
+	if (arch == CS_ARCH_X86) {
+		cs_err left = cs_option(handle, CS_OPT_SYNTAX, syntax);
+		cs_err right = cs_option(reference, CS_OPT_SYNTAX, syntax);
+		if (left != CS_ERR_OK || right != CS_ERR_OK) {
+			cs_close(&reference);
+			cs_close(&handle);
+			return left == right && syntax == CS_OPT_SYNTAX_ATT &&
+			       (left == CS_ERR_DIET || left == CS_ERR_X86_ATT);
+		}
 	}
 	cs_insn *plain = cs_malloc(handle);
-	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
-	cs_insn *full = cs_malloc(handle);
-	bool ok = check(plain && !plain->detail && full && full->detail,
-			"allocate both iterator views");
+	bool ok = check(cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) ==
+				CS_ERR_OK &&
+				cs_option(reference, CS_OPT_DETAIL, CS_OPT_ON) ==
+					CS_ERR_OK,
+			"enable detail on both handles");
+	cs_insn *full = cs_malloc(reference);
+	const cs_detail *storage = full ? full->detail : NULL;
+	ok &= check(plain && !plain->detail && storage,
+		    "allocate both iterator views");
 	const uint8_t *a = input, *b = input;
 	size_t na = size, nb = na;
 	uint64_t ia = 0x1000, ib = ia;
 	while (ok && nb) {
-		ok = check(cs_disasm_iter(handle, &b, &nb, &ib, full) &&
+		ok = check(cs_disasm_iter(reference, &b, &nb, &ib, full) &&
 				   cs_disasm_iter(handle, &a, &na, &ia,
 						  plain) &&
 				   a == b && na == nb && ia == ib &&
-				   !plain->detail &&
+				   cs_errno(handle) == cs_errno(reference) &&
+				   !plain->detail && full->detail == storage &&
+				   plain->illegal == full->illegal &&
 				   plain->address == full->address &&
 				   plain->id == full->id &&
 				   plain->size == full->size &&
@@ -130,6 +148,7 @@ static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
 		cs_free(full, 1);
 	if (plain)
 		cs_free(plain, 1);
+	cs_close(&reference);
 	cs_close(&handle);
 	return ok;
 }
@@ -403,6 +422,25 @@ int main(void)
 						       CS_OPT_SYNTAX_ATT,
 						       mov_add_ret,
 						       sizeof(mov_add_ret));
+	/* ite eq; moveq r0, r1; movne r0, r2; mov r0, r3 */
+	static const uint8_t thumb_it[] = { 0x0c, 0xbf, 0x08, 0x46,
+					    0x10, 0x46, 0x18, 0x46 };
+	success &= test_cache_allocated_without_detail(
+		CS_ARCH_ARM, CS_MODE_THUMB, CS_OPT_SYNTAX_DEFAULT, thumb_it,
+		sizeof(thumb_it));
+	if (!cs_support(CS_SUPPORT_X86_REDUCE)) {
+		/* PE32 libjpeg-turbo SSE2 and AVX2 absolute-memory operands. */
+		static const uint8_t packed[] = {
+			0x66, 0x0f, 0xf5, 0x0d, 0x20, 0x94, 0x00, 0x6b,
+			0xc5, 0xf5, 0xf5, 0x0d, 0xa0, 0x99, 0x01, 0x6b,
+		};
+		success &= test_cache_allocated_without_detail(
+			CS_ARCH_X86, CS_MODE_32, CS_OPT_SYNTAX_INTEL, packed,
+			sizeof(packed));
+		success &= test_cache_allocated_without_detail(
+			CS_ARCH_X86, CS_MODE_32, CS_OPT_SYNTAX_ATT, packed,
+			sizeof(packed));
+	}
 	success &= test_cache_allocated_without_detail(
 		CS_ARCH_RISCV, CS_MODE_RISCV64, CS_OPT_SYNTAX_DEFAULT,
 		riscv_add, sizeof(riscv_add));
