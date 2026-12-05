@@ -165,6 +165,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			return false;
 		if (!immediate && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
 				   !(branch || fixed || pair || memory))) {
+			if (plan == X86_PLAN_VECTOR && code[0] == 0x66)
+				return X86_writeAttLegacyRegisters(code, size, insn,
+								 insn_size, wide);
 			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62)
 				return X86_writeAttEvexMemory(code, size, insn, insn_size,
 							     x86_simple_registers[3]);

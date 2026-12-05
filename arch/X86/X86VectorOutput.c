@@ -76,9 +76,9 @@ static bool writeEvexOutput(const uint8_t *code, size_t size, cs_insn *insn,
 
 #include "X86VexIndexedMemory.h"
 
-static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+static inline bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
 				      cs_insn *insn, uint16_t *insn_size,
-				      bool wide)
+				      bool wide, bool att)
 {
 	if (size < 4)
 		return false;
@@ -96,17 +96,21 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
 	const uint8_t rex = has_rex ? code[1] : 0;
 	const unsigned reg = ((modrm >> 3) & 7) | ((rex & 4) << 1);
 	const unsigned rm = (modrm & 7) | ((rex & 1) << 3);
-	const unsigned first = plan & 128 ? rm : reg;
-	const unsigned second = plan & 128 ? reg : rm;
+	const bool rm_first = ((plan & 128) != 0) != att;
+	const unsigned first = rm_first ? rm : reg;
+	const unsigned second = rm_first ? reg : rm;
 	*insn_size = insn->size = (uint16_t)length;
 	insn->id = row->id;
 	memcpy(insn->bytes, code, length);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
-	char *out = writeVectorRegister(insn->op_str, 0, first);
-	memcpy(out, ", ", 2);
-	writeVectorRegister(out + 2, 0, second);
+	char *out = insn->op_str;
+	if (att)
+		*out++ = '%';
+	out = writeVectorRegister(out, 0, first);
+	memcpy(out, ", %", att ? 3 : 2);
+	writeVectorRegister(out + (att ? 3 : 2), 0, second);
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
@@ -127,11 +131,19 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
 			op->reg =
 				(x86_reg)(X86_REG_XMM0 + (i ? second : first));
 			op->size = 16;
-			op->access = (cs_ac_type)row->access[i];
+			op->access = (cs_ac_type)row->access[i ^ att];
 		}
 	}
 	return true;
 }
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+bool X86_writeAttLegacyRegisters(const uint8_t *code, size_t size,
+				 cs_insn *insn, uint16_t *insn_size, bool wide)
+{
+	return writeLegacyRegisterOutput(code, size, insn, insn_size, wide, true);
+}
+#endif
 
 /* The caller has identified a two-byte VEX prefix and RIP-relative ModR/M. */
 static bool writeVexRipLoad(const uint8_t *code, size_t size, cs_insn *insn,
@@ -400,7 +412,7 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		return writePaddingOutput(code, size, insn, insn_size, wide);
 	if (code[0] == 0x66)
 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
-						 wide);
+						 wide, false);
 	if (code[0] == 0x62)
 		return writeEvexOutput(code, size, insn, insn_size, regs);
 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
