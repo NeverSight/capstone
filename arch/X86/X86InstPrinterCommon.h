@@ -18,12 +18,15 @@ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
 #ifdef __x86_64__
 CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
 					     ...);
+CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value);
 #else
 CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
 					     uint64_t value);
+#define X86_ATT_appendU8 SStream_concat
 #endif
 #else
 #define X86_ATT_appendRegister SStream_concat
+#define X86_ATT_appendU8 SStream_concat
 #define X86_ATT_appendAddress SStream_concat
 #endif
 
