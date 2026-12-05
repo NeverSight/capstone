@@ -154,9 +154,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			((opcode < 0x40 && (opcode & 7) < 4) ||
 			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
 			 (opcode & 0xfe) == 0x84);
-		const bool group_imm = plan == X86_PLAN_GROUP1_IMMEDIATE && !escaped;
+		const bool immediate = !escaped &&
+			(plan == X86_PLAN_GROUP1_IMMEDIATE ||
+			 plan == X86_PLAN_MOV_REG_IMM32 ||
+			 (!has_rex && plan == X86_PLAN_PUSH_IMMEDIATE));
 		const bool evex = wide && plan == X86_PLAN_VECTOR && code[0] == 0x62;
-		if ((!group_imm && !evex && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
+		if ((!immediate && !evex && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
 				    !(branch || fixed || pair || memory))) ||
 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
 				!wide && handle->mode != CS_MODE_32,
@@ -220,7 +223,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		}
 #undef X86_SCALAR_IMMEDIATE_ROW
 #ifdef X86_ATT_SCALAR_IMPL
-		X86_writeAttGroupImmediate(code, insn, insn_size, rex,
+		X86_writeAttImmediateOutput(code, insn, insn_size, rex,
 					   &x86_simple_outputs[row], reg);
 #else
 		X86_writeImmediateOutput(code, insn, insn_size, rex,

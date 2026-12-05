@@ -14,7 +14,7 @@
 
 static void writePushImmediate(cs_insn *insn, const uint8_t *code,
 			       const struct X86SimpleOutput *row, bool wide,
-			       uint16_t *insn_size)
+			       uint16_t *insn_size, bool att)
 {
 	const bool imm8 = code[0] == 0x6a;
 	const unsigned length = imm8 ? 2 : 5;
@@ -34,6 +34,10 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
+	if (att) {
+		insn->mnemonic[4] = wide ? 'q' : 'l';
+		*out++ = '$';
+	}
 	if (value < 0)
 		*out++ = '-';
 	writeUnsignedImmediate(out,
@@ -119,14 +123,33 @@ static void writeRegisterImmediate(cs_insn *insn,
 	}
 }
 
-#ifdef CAPSTONE_X86_MIXED_ITERATOR
-void X86_writeAttGroupImmediate(const uint8_t *code, cs_insn *insn,
-		uint16_t *length, uint8_t rex, const struct X86SimpleOutput *row,
-		const struct X86SimpleRegister *reg)
+/* Both public dialects consume the same immediate extent and operand row. */
+static inline void writeImmediateOutput(const uint8_t *code, cs_insn *insn,
+				       uint16_t *insn_size, uint8_t rex,
+				       const struct X86SimpleOutput *row,
+				       const struct X86SimpleRegister *reg,
+				       bool att)
 {
-	const unsigned lead = rex != 0;
-	writeRegisterImmediate(insn, row, reg, code, rex, code[lead + 1],
-			       code[lead], length, true);
+	const uint8_t opcode = code[rex != 0];
+	if (opcode == 0x68 || opcode == 0x6a)
+		writePushImmediate(insn, code, row, row->address_size == 8,
+				   insn_size, att);
+	else if ((opcode & 0xf8) == 0xb8)
+		writeUnsignedRegisterImmediateRecord(insn, row, reg, code, rex,
+						     0, 1 + (rex != 0), 4,
+						     insn_size, att);
+	else
+		writeRegisterImmediate(insn, row, reg, code, rex,
+				       code[1 + (rex != 0)], opcode, insn_size, att);
+}
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+void X86_writeAttImmediateOutput(const uint8_t *code, cs_insn *insn,
+				 uint16_t *insn_size, uint8_t rex,
+				 const struct X86SimpleOutput *row,
+				 const struct X86SimpleRegister *reg)
+{
+	writeImmediateOutput(code, insn, insn_size, rex, row, reg, true);
 }
 #endif
 
@@ -135,16 +158,7 @@ void X86_writeImmediateOutput(const uint8_t *code, cs_insn *insn,
 			      const struct X86SimpleOutput *row,
 			      const struct X86SimpleRegister *reg)
 {
-	const uint8_t opcode = code[rex != 0];
-	if (opcode == 0x68 || opcode == 0x6a)
-		writePushImmediate(insn, code, row, row->address_size == 8,
-				   insn_size);
-	else if ((opcode & 0xf8) == 0xb8)
-		writeUnsignedRegisterImmediate(insn, row, reg, code, rex, 0,
-					       1 + (rex != 0), 4, insn_size);
-	else
-		writeRegisterImmediate(insn, row, reg, code, rex,
-				       code[1 + (rex != 0)], opcode, insn_size, false);
+	writeImmediateOutput(code, insn, insn_size, rex, row, reg, false);
 }
 #endif
 #endif
