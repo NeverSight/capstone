@@ -81,20 +81,22 @@ static TestFile **parse_test_files(char **tf_paths, uint32_t path_count,
 	return files;
 }
 
+static bool test_arch_by_name(const char *name, cs_arch *arch)
+{
+	bool found;
+	*arch = (cs_arch)enum_map_bin_search(test_arch_map,
+					    ARR_SIZE(test_arch_map), name,
+					    &found);
+	return found;
+}
+
 /// Parses the @input and saves the results in the other arguments.
 static bool parse_input_options(const TestInput *input, cs_arch *arch,
 				cs_mode *mode, cs_opt *opt_arr,
 				size_t opt_arr_size, size_t *opt_set)
 {
 	assert(input && arch && mode && opt_arr);
-	bool arch_found = false;
-	const char *opt_str = input->arch;
-
-	int val = enum_map_bin_search(test_arch_map, ARR_SIZE(test_arch_map),
-				      opt_str, &arch_found);
-	if (arch_found) {
-		*arch = val;
-	} else {
+	if (!test_arch_by_name(input->arch, arch)) {
 		fprintf(stderr,
 			"[!] '%s' is not mapped to a capstone architecture.\n",
 			input->arch);
@@ -106,8 +108,8 @@ static bool parse_input_options(const TestInput *input, cs_arch *arch,
 	char **options = input->options;
 	for (size_t i = 0; i < input->options_count; ++i) {
 		bool opt_found = false;
-		opt_str = options[i];
-		val = enum_map_bin_search(test_mode_map,
+		const char *opt_str = options[i];
+		int val = enum_map_bin_search(test_mode_map,
 					  ARR_SIZE(test_mode_map), opt_str,
 					  &opt_found);
 
@@ -245,7 +247,8 @@ static void cstest_unit_test(void **state)
 	cs_free(insns, insns_count);
 }
 
-static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
+static void eval_test_cases(TestFile **test_files, TestRunStats *stats,
+			    bool enabled_archs_only)
 {
 	assert(test_files && stats);
 	// CMocka's API doesn't allow to init a CMUnitTest with a partially initialized state
@@ -268,11 +271,17 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
 		     ++k, ++tci) {
 			cs_snprintf(utest_id, sizeof(utest_id),
 				    "%s - TC #%" PRIx32 ": ", filename, k);
-			if (test_cases[k]->skip) {
+			cs_arch arch;
+			const bool disabled =
+				enabled_archs_only && !test_cases[k]->skip &&
+				test_arch_by_name(test_cases[k]->input->arch, &arch) &&
+				!cs_support(arch);
+			if (test_cases[k]->skip || disabled) {
 				char *tc_name = test_input_stringify(
 					test_cases[k]->input, utest_id);
 				fprintf(stderr, "SKIP: %s\nReason: %s\n",
-					tc_name, test_cases[k]->skip_reason);
+					tc_name, disabled ? "Architecture disabled in this build" :
+							    test_cases[k]->skip_reason);
 				cs_mem_free(tc_name);
 				stats->skipped++;
 				continue;
@@ -313,18 +322,26 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
 
 /// Runs runs all valid tests in the given @test_files
 /// and returns the result as well as statistics in @stats.
-TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
-			       TestRunStats *stats)
+TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
+					 uint32_t path_count, TestRunStats *stats,
+					 bool enabled_archs_only)
 {
 	TestFile **files = parse_test_files(test_file_paths, path_count, stats);
 	if (!files) {
 		return get_test_run_result(stats);
 	}
-	eval_test_cases(files, stats);
+	eval_test_cases(files, stats, enabled_archs_only);
 	for (size_t i = 0; i < stats->valid_test_files; ++i) {
 		test_file_free(files[i]);
 	}
 	cs_mem_free(files);
 
 	return get_test_run_result(stats);
+}
+
+TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+			       TestRunStats *stats)
+{
+	return cstest_run_tests_for_archs(test_file_paths, path_count, stats,
+					  false);
 }

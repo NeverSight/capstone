@@ -27,5 +27,6 @@ endif()
 
 add_test(NAME integration_py_cstest
   COMMAND python3 ${CSTEST_TEST_DIR}/integration_tests.py $<TARGET_FILE:cstest>
+          --enabled-archs ${capstone_enabled_architectures}
   WORKING_DIRECTORY ${CSTEST_TEST_DIR}
 )

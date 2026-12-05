@@ -46,4 +46,8 @@ typedef struct {
 TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
 			       TestRunStats *stats);
 
+TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
+					 uint32_t path_count, TestRunStats *stats,
+					 bool enabled_archs_only);
+
 #endif // TESTRUN_H

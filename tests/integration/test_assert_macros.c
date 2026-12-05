@@ -34,7 +34,8 @@ static bool test_version_macros()
 int main()
 {
 	bool result = true;
-	result &= test_cs_reg_null_case();
+	if (cs_support(CS_ARCH_AARCH64))
+		result &= test_cs_reg_null_case();
 	result &= test_version_macros();
 
 	return result ? 0 : -1;

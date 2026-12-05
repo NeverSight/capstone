@@ -27,7 +27,7 @@
 
 static void help(const char *self)
 {
-	fprintf(stderr, "%s <test-file-dir>/<test-file.yml> ...\n", self);
+	fprintf(stderr, "%s [--enabled-archs-only] <test-file-dir>/<test-file.yml> ...\n", self);
 }
 
 static bool ends_in_suffix(const char *path, const char *file_suffix)
@@ -264,7 +264,8 @@ int main(int argc, const char **argv)
 	*test_files = NULL;
 	size_t file_count = 0;
 
-	for (size_t i = 1; i < argc; ++i) {
+	const bool enabled_archs_only = strcmp(argv[1], "--enabled-archs-only") == 0;
+	for (size_t i = enabled_archs_only ? 2 : 1; i < argc; ++i) {
 		if (!collect_yaml_tests(argv[i], &test_files, &file_count)) {
 			cleanup_test_files(test_files, file_count);
 			fprintf(stderr,
@@ -280,7 +281,8 @@ int main(int argc, const char **argv)
 
 	printf("Test files found: %zu\n", file_count);
 	TestRunStats stats = { 0 };
-	TestRunResult res = cstest_run_tests(test_files, file_count, &stats);
+	TestRunResult res = cstest_run_tests_for_archs(test_files, file_count,
+						      &stats, enabled_archs_only);
 
 	print_test_run_stats(&stats);
 	cleanup_test_files(test_files, file_count);
@@ -288,6 +290,9 @@ int main(int argc, const char **argv)
 		fprintf(stderr, "[!] An error occurred.\n");
 		exit(EXIT_FAILURE);
 	} else if (res == TEST_RUN_SUCCESS) {
+		if (enabled_archs_only && stats.tc_total &&
+		    stats.tc_total == stats.skipped)
+			return 77;
 		printf("[o] All tests succeeded.\n");
 		exit(EXIT_SUCCESS);
 	} else if (res == TEST_RUN_FAILURE) {

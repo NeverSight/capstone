@@ -5,7 +5,7 @@
 
 # Typing for Python3.8
 from __future__ import annotations
-import sys
+import argparse
 import subprocess as sp
 import tempfile
 from pathlib import Path
@@ -43,9 +43,11 @@ def check(
         exit(1)
 
 
-def run_tests(cmd: str):
+def run_tests(cmd: str, enabled_archs: list[str] | None = None):
     path = Path(__file__).parent.resolve()
     cmd = cmd.split(" ")
+    has_arm = enabled_archs is None or "ARM" in enabled_archs
+    has_aarch64 = enabled_archs is None or "AARCH64" in enabled_archs
     check(
         cmd + [f"{path.joinpath('empty_test_file.yaml')}"],
         expected_stderr="Failed to parse test file ",
@@ -69,8 +71,9 @@ def run_tests(cmd: str):
 
     check(
         cmd + [f"{path.joinpath('min_valid_test_file.yaml')}"],
-        expected_stdout="All tests succeeded.",
-        expected_stderr="",
+        expected_stdout="All tests succeeded." if has_arm else "",
+        expected_stderr="" if has_arm else "CS_ERR_ARCH",
+        expected_returncode=0 if has_arm else 1,
         fail_msg="Failed the minimal valid parsing test",
     )
 
@@ -83,7 +86,7 @@ def run_tests(cmd: str):
 
     check(
         cmd + [f"{path.joinpath('invalid_cs_input.yaml')}"],
-        expected_stderr="0 != 0x1",
+        expected_stderr="0 != 0x1" if has_aarch64 else "CS_ERR_ARCH",
         expected_stdout="",
         fail_msg="Test: Wrong number of instruction disassembled failed",
     )
@@ -116,9 +119,9 @@ def run_tests(cmd: str):
                 check(
                     cmd + inputs,
                     expected_stdout="Test files found: 2",
-                    expected_stderr="",
+                    expected_stderr="" if has_arm else "CS_ERR_ARCH",
                     fail_msg="Test: Recursive YAML discovery with spaces failed.",
-                    expected_returncode=0,
+                    expected_returncode=0 if has_arm else 1,
                 )
             check(
                 cmd + [str(nested / "empty")],
@@ -154,18 +157,10 @@ def run_tests(cmd: str):
         )
 
 
-def print_usage_exit():
-    print(f'{sys.argv[0]} "cstest_command"')
-    print('"cstest_command" examples:')
-    print('\t"python3 ../../bindings/python/cstest.py"')
-    print("\tcstest")
-    exit(1)
-
-
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print_usage_exit()
-
-    run_tests(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", help="cstest executable or Python test runner command")
+    parser.add_argument("--enabled-archs", nargs="*", help="configured Capstone backends")
+    args = parser.parse_args()
+    run_tests(args.command, args.enabled_archs)
     print("All tests passed")
-    exit(0)

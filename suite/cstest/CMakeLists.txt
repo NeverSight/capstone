@@ -216,40 +216,47 @@ target_include_directories(libcstest PRIVATE
 set(CSTEST_TEST_DIR ${CSTEST_DIR}/test/)
 add_subdirectory(${CSTEST_TEST_DIR})
 
+# A partial build exercises the enabled backends across the same fixtures.
+if(NOT capstone_enabled_architectures STREQUAL SUPPORTED_ARCHITECTURES)
+    set(cstest_arch_filter --enabled-archs-only)
+endif()
+
 # Test targets
 add_test(NAME MCTests
-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/MC
+    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME DetailTests
-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/details
+    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME IssueTests
-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/issues
+    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME FeaturesTests
-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/features
+    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
+set_tests_properties(MCTests DetailTests IssueTests FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
 if (VALGRIND_BIN)
 add_test(NAME valgrind_MCTests
-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/MC
+    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME valgrind_DetailTests
-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/details
+    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME valgrind_IssueTests
-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/issues
+    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
 add_test(NAME valgrind_FeaturesTests
-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/features
+    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
 )
+set_tests_properties(valgrind_MCTests valgrind_DetailTests valgrind_IssueTests valgrind_FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 
