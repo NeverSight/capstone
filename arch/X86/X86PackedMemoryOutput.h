@@ -4,16 +4,18 @@
 #ifndef CS_X86_PACKED_MEMORY_OUTPUT_H
 #define CS_X86_PACKED_MEMORY_OUTPUT_H
 
+#include "X86ATTAddress.h"
+
 struct X86SseRegisterOutput {
 	struct X86SimpleOutput output;
 	bool reverse;
 	bool base_memory;
 };
-static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
 			      uint16_t *insn_size,
 			      const struct X86SseRegisterOutput *entry,
 			      uint8_t rex, unsigned offset, size_t size,
-			      bool vex)
+			      bool vex, bool att)
 {
 	const uint8_t mr = code[offset - 1], opcode = code[offset - 2];
 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
@@ -39,40 +41,54 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	const unsigned ll = vex && (code[1] & 4);
 	char *out = insn->op_str;
-	if (!entry->reverse) {
-		out = writeVectorRegister(out, ll, number);
-		memcpy(out, ", ", 2);
-		out += 2;
-	}
+	if (att) {
+		if (entry->reverse) {
+			*out++ = '%';
+			out = writeVectorRegister(out, ll, number);
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+		out = writeATTAddress(out, rip ? NULL : base, NULL, 0, disp);
+		if (!entry->reverse) {
+			memcpy(out, ", %", 3);
+			writeVectorRegister(out + 3, ll, number);
+		}
+	} else {
+		if (!entry->reverse) {
+			out = writeVectorRegister(out, ll, number);
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
 #ifdef X86_LEGACY_PACKED_MEMORY
-	const unsigned width = row->ops[entry->reverse ? 0 : 1].size;
-	if (width < 16) {
-		memcpy(out, "dword ptr [", 11);
-		if (width == 8)
-			*out = 'q';
-		out += 11;
-	} else {
-		memcpy(out, "xmmword ptr [", 13);
-		out += 13;
-	}
+		const unsigned width = row->ops[entry->reverse ? 0 : 1].size;
+		if (width < 16) {
+			memcpy(out, "dword ptr [", 11);
+			if (width == 8)
+				*out = 'q';
+			out += 11;
+		} else {
+			memcpy(out, "xmmword ptr [", 13);
+			out += 13;
+		}
 #else
-	memcpy(out, "xmmword ptr [", 13);
-	if (ll)
-		*out = 'y';
-	out += 13;
+		memcpy(out, "xmmword ptr [", 13);
+		if (ll)
+			*out = 'y';
+		out += 13;
 #endif
-	if (rip) {
-		memcpy(out, "rip", 3);
-		out += 3;
-	} else {
-		memcpy(out, base->name, base->length);
-		out += base->length;
-	}
-	out = X86_writeDisplacement(out, disp);
-	*out++ = ']';
-	if (entry->reverse) {
-		memcpy(out, ", ", 2);
-		writeVectorRegister(out + 2, ll, number);
+		if (rip) {
+			memcpy(out, "rip", 3);
+			out += 3;
+		} else {
+			memcpy(out, base->name, base->length);
+			out += base->length;
+		}
+		out = X86_writeDisplacement(out, disp);
+		*out++ = ']';
+		if (entry->reverse) {
+			memcpy(out, ", ", 2);
+			writeVectorRegister(out + 2, ll, number);
+		}
 	}
 	if (insn->detail) {
 		const uint16_t reg =
@@ -106,8 +122,23 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
 		op->mem.scale = 1;
 		op->mem.disp = disp;
+		if (att) {
+			cs_x86_op tmp = x->operands[0];
+			x->operands[0] = x->operands[1];
+			x->operands[1] = tmp;
+		}
 	}
 	return true;
+}
+
+static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+			      uint16_t *insn_size,
+			      const struct X86SseRegisterOutput *entry,
+			      uint8_t rex, unsigned offset, size_t size,
+			      bool vex)
+{
+	return writePackedMemoryRecord(code, insn, insn_size, entry, rex,
+				       offset, size, vex, false);
 }
 
 #endif

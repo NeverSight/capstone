@@ -137,6 +137,80 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
 				     x86_simple_registers[3], true);
 }
 
+static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t size,
+				  cs_insn *insn, uint16_t *insn_size, bool has_rex,
+				  unsigned length, bool att)
+{
+	const uint8_t opcode = code[length - 2];
+	const unsigned index = opcode - X86_SSE_REGISTER_FIRST;
+	if (index >= sizeof(x86_sse_register_outputs) /
+			     sizeof(x86_sse_register_outputs[0]))
+		return false;
+	const struct X86SseRegisterOutput *entry =
+		&x86_sse_register_outputs[index];
+	const struct X86SimpleOutput *row = &entry->output;
+	if (!row->id)
+		return false;
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	if (att) {
+		if (X86_OUTPUT_UNSUPPORTED_FOR(handle, handle->mode != CS_MODE_64,
+					       handle->syntax != CS_OPT_SYNTAX_ATT,
+					       X86_ATT_printInst))
+			return false;
+	} else
+#endif
+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	const uint8_t rex = has_rex ? code[0] : 0, mr = code[length - 1];
+	if (mr < 0xc0)
+		return entry->base_memory &&
+		       writePackedMemoryRecord(code, insn, insn_size, entry, rex,
+					 length, size, false, att);
+	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
+	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
+	const unsigned first = entry->reverse ? rm : reg,
+		       second = entry->reverse ? reg : rm;
+	*insn_size = insn->size = (uint16_t)length;
+	insn->id = row->id;
+	memcpy(insn->bytes, code, length);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (att)
+		*out++ = '%';
+	out = writeVectorRegister(out, 0, att ? second : first);
+	memcpy(out, ", %", att ? 3 : 2);
+	writeVectorRegister(out + (att ? 3 : 2), 0, att ? first : second);
+	if (insn->detail) {
+		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+				      (uint16_t)(X86_REG_XMM0 + first),
+				      (uint16_t)(X86_REG_XMM0 + second));
+		insn->detail->x86.opcode[1] = opcode;
+		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
+		if (att) {
+			cs_x86 *x = &insn->detail->x86;
+			cs_x86_op tmp = x->operands[0];
+			x->operands[0] = x->operands[1];
+			x->operands[1] = tmp;
+		}
+	}
+	return true;
+}
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+bool X86_tryAttSseOutput(cs_struct *handle, const uint8_t *code, size_t size,
+			 cs_insn *insn, uint16_t *insn_size)
+{
+	const bool rex = (code[0] & 0xf0) == 0x40;
+	const unsigned length = 3 + rex;
+	if (size < length || code[rex] != 0x0f)
+		return false;
+	return writeLegacySse(handle, code, size, insn, insn_size, rex, length, true);
+}
+#endif
+
 /* The scalar plans have already declined this instruction. A single opcode
  * lookup supplies the mnemonic, operand order and all implicit effects. */
 static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
@@ -178,43 +252,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 					      &x86_simple_outputs[row],
 					      x86_simple_registers);
 	}
-	const uint8_t opcode = code[length - 2];
-	const unsigned index = opcode - X86_SSE_REGISTER_FIRST;
-	if (index >= sizeof(x86_sse_register_outputs) /
-			     sizeof(x86_sse_register_outputs[0]))
-		return false;
-	const struct X86SseRegisterOutput *entry =
-		&x86_sse_register_outputs[index];
-	const struct X86SimpleOutput *row = &entry->output;
-	if (!row->id || X86_OUTPUT_UNSUPPORTED(handle, false))
-		return false;
-
-	const uint8_t rex = has_rex ? code[0] : 0, mr = code[length - 1];
-	if (mr < 0xc0)
-		return entry->base_memory &&
-		       writePackedMemory(code, insn, insn_size, entry, rex,
-					 length, size, false);
-	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
-	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
-	const unsigned first = entry->reverse ? rm : reg,
-		       second = entry->reverse ? reg : rm;
-	*insn_size = insn->size = (uint16_t)length;
-	insn->id = row->id;
-	memcpy(insn->bytes, code, length);
-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-	memset(insn->op_str, 0, sizeof(insn->op_str));
-	char *next = writeVectorRegister(insn->op_str, 0, first);
-	memcpy(next, ", ", 2);
-	writeVectorRegister(next + 2, 0, second);
-	if (insn->detail) {
-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
-				      (uint16_t)(X86_REG_XMM0 + first),
-				      (uint16_t)(X86_REG_XMM0 + second));
-		insn->detail->x86.opcode[1] = opcode;
-		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
-	}
-	return true;
+	return writeLegacySse(handle, code, size, insn, insn_size, has_rex, length, false);
 }
 
 #include "X86RoundedRegisterPlan.h"

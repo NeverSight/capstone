@@ -79,6 +79,10 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
 #endif
 	if (!plan) {
+#ifdef X86_ATT_SCALAR_IMPL
+		if (wide && (escaped || (has_rex && opcode == 0x0f)))
+			return X86_tryAttSseOutput(handle, code, size, insn, insn_size);
+#endif
 #ifdef X86_OUTPUT_MISS
 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
 #else
