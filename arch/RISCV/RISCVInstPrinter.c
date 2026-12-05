@@ -424,13 +424,13 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
 	SStream_concat0(O, ".t");
 }
 
-#ifdef CAPSTONE_RISCV_ONLY
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
 #include "RISCVGenExpandedAlias.inc"
 #endif
 
 static inline bool printOriginalAlias(MCInst *MI, bool expanded, SStream *O)
 {
-#ifdef CAPSTONE_RISCV_ONLY
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
 	/* An expanded instruction can still have its own higher-priority alias. */
 	if (expanded && !expandedOpcodeHasOwnAlias(MCInst_getOpcode(MI)))
 		return false;
