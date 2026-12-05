@@ -585,9 +585,9 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
 	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
 
 	if (val > HEX_THRESHOLD)
-		SStream_concat(O, "$0x%x", val);
+		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
 	else
-		SStream_concat(O, "$%" PRIu8, val);
+		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
 
 	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86
