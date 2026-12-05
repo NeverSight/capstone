@@ -158,17 +158,18 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			(plan == X86_PLAN_GROUP1_IMMEDIATE ||
 			 plan == X86_PLAN_MOV_REG_IMM32 ||
 			 (!has_rex && plan == X86_PLAN_PUSH_IMMEDIATE));
-		const bool evex = wide && plan == X86_PLAN_VECTOR && code[0] == 0x62;
-		if ((!immediate && !evex && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
-				    !(branch || fixed || pair || memory))) ||
-		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
+		if (X86_OUTPUT_UNSUPPORTED_FOR(handle,
 				!wide && handle->mode != CS_MODE_32,
 				handle->syntax != CS_OPT_SYNTAX_ATT,
 				X86_ATT_printInst))
 			return false;
-		if (evex)
-			return X86_writeAttEvexMemory(code, size, insn, insn_size,
-						     x86_simple_registers[3]);
+		if (!immediate && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
+				   !(branch || fixed || pair || memory))) {
+			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62)
+				return X86_writeAttEvexMemory(code, size, insn, insn_size,
+							     x86_simple_registers[3]);
+			return false;
+		}
 	}
 #else
 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
