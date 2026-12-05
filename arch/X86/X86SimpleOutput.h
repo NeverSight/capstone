@@ -120,6 +120,11 @@ CAPSTONE_INTERNAL bool X86_writeEvexRipMemory(cs_struct *handle,
  * Other compilers retain the established static reader. */
 #if defined(__clang__)
 #define CAPSTONE_X86_EVEX_MEMORY_OUTPUT
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+CAPSTONE_INTERNAL bool
+X86_writeAttEvexMemory(const uint8_t *code, size_t size, cs_insn *insn,
+		       uint16_t *insn_size, const struct X86SimpleRegister *regs);
+#endif
 CAPSTONE_INTERNAL bool
 X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 			  uint16_t *insn_size,
