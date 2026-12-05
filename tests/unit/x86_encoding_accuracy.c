@@ -1091,6 +1091,78 @@ static int inspect_operand_access(char *text, size_t size, const char *format,
 	return access_callback.formatter(text, size, format, args);
 }
 
+/* A formatter can inspect an instruction allocated before detail was enabled.
+ * Keep that same public record live and restore its original pointer on exit. */
+static struct {
+	cs_insn *insn;
+	cs_detail *replacement;
+	cs_vsnprintf_t format;
+	csh handle;
+	bool called, valid;
+} reused_cache;
+
+static int inspect_reused_cache(char *text, size_t size, const char *format,
+				va_list args)
+{
+	if (reused_cache.insn && !reused_cache.called) {
+		reused_cache.called = true;
+		reused_cache.valid = reused_cache.insn->detail == NULL &&
+				     reused_cache.insn->id == X86_INS_ADD &&
+				     reused_cache.insn->address == 0x1000 &&
+				     reused_cache.insn->size == 3 &&
+				     cs_option(reused_cache.handle, CS_OPT_DETAIL,
+					       CS_OPT_ON) == CS_ERR_OK;
+		reused_cache.insn->detail = reused_cache.replacement;
+	}
+	return reused_cache.format(text, size, format, args);
+}
+
+static bool check_reused_cache_callback(void)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	const uint8_t add[] = { 0x83, 0xc0, 1 };
+	cs_opt_mem original = { cs_mem_malloc, cs_mem_calloc, cs_mem_realloc,
+				cs_mem_free, cs_vsnprintf };
+	cs_opt_mem hooks = original;
+	hooks.vsnprintf = inspect_reused_cache;
+	reused_cache.format = original.vsnprintf;
+	bool ok = cs_option(0, CS_OPT_MEM, (uintptr_t)&hooks) == CS_ERR_OK;
+	for (unsigned before = 0; before < 2; ++before) {
+		csh h;
+		if (cs_open(CS_ARCH_X86, CS_MODE_32, &h) != CS_ERR_OK) {
+			ok = false;
+			break;
+		}
+		cs_insn *insn = cs_malloc(h);
+		if (!insn) {
+			ok = false;
+			cs_close(&h);
+			break;
+		}
+		cs_detail replacement = { 0 };
+		reused_cache.insn = insn;
+		reused_cache.handle = h;
+		reused_cache.replacement = &replacement;
+		reused_cache.called = reused_cache.valid = false;
+		ok &= cs_option(h, CS_OPT_DETAIL, before ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
+		const uint8_t *cursor = add;
+		size_t length = sizeof(add);
+		uint64_t address = 0x1000;
+		ok &= cs_disasm_iter(h, &cursor, &length, &address, insn) &&
+		      reused_cache.called && reused_cache.valid && !insn->detail &&
+		      replacement.x86.op_count == 1 &&
+		      replacement.x86.operands[0].type == X86_OP_IMM &&
+		      replacement.x86.operands[0].imm == 1 &&
+		      cursor == add + sizeof(add) && !length && address == 0x1003;
+		reused_cache.insn = NULL;
+		cs_free(insn, 1);
+		cs_close(&h);
+	}
+	ok &= cs_option(0, CS_OPT_MEM, (uintptr_t)&original) == CS_ERR_OK;
+	return ok;
+}
+
 static cs_vsnprintf_t broadcast_formatter;
 static bool restore_broadcast_formatter;
 
@@ -1788,7 +1860,8 @@ int main(void)
 		  check_inherited_moffs_size() &&
 		  check_inherited_three_operand_size() && check_id_cache() &&
 		  check_instruction_names() && check_intel_operand_access() &&
-		  check_operand_access_callback() && check_formatter_broadcast();
+		  check_operand_access_callback() && check_reused_cache_callback() &&
+		  check_formatter_broadcast();
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m)
 		for (size_t s = 0; s < sizeof(syntaxes) / sizeof(syntaxes[0]);
 		     ++s)

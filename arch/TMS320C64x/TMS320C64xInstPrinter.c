@@ -12,6 +12,7 @@
 #include "../../SStream.h"
 #include "../../MCRegisterInfo.h"
 #include "../../MathExtras.h"
+#include "../../Mapping.h"
 #include "TMS320C64xMapping.h"
 
 #include "capstone/tms320c64x.h"
@@ -22,8 +23,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O);
 static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O);
 static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O);
 
-void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
-			     MCInst *mci)
+static void printModifiers(csh ud, cs_detail *detail, SStream *insn_asm)
 {
 	SStream ss;
 	const char *op_str_ptr, *p2;
@@ -32,11 +32,11 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
 	int i;
 	cs_tms320c64x *tms320c64x;
 
-	if (mci->csh->detail_opt) {
-		tms320c64x = &mci->flat_insn->detail->tms320c64x;
+	if (detail) {
+		tms320c64x = &detail->tms320c64x;
 
-		for (i = 0; i < insn->detail->groups_count; i++) {
-			switch (insn->detail->groups[i]) {
+		for (i = 0; i < detail->groups_count; i++) {
+			switch (detail->groups[i]) {
 			case TMS320C64X_GRP_FUNIT_D:
 				unit = TMS320C64X_FUNIT_D;
 				break;
@@ -126,6 +126,31 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
 	}
 }
 
+/* Reuse the instruction map for functional-unit groups with either cache. */
+static void printUnbackedModifiers(csh ud, SStream *insn_asm, MCInst *mci)
+{
+	cs_detail detail = { 0 };
+	cs_insn record = { 0 };
+	record.detail = &detail;
+	TMS320C64x_get_insn_id(mci->csh, &record, MCInst_getOpcode(mci));
+	cs_tms320c64x *d = &detail.tms320c64x;
+	d->condition.reg = mci->tms320c64x_print.reg;
+	d->condition.zero = mci->tms320c64x_print.zero;
+	d->funit.side = mci->tms320c64x_print.side;
+	d->funit.crosspath = mci->tms320c64x_print.crosspath;
+	d->parallel = mci->tms320c64x_print.parallel;
+	printModifiers(ud, &detail, insn_asm);
+}
+
+void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
+			     MCInst *mci)
+{
+	if (detail_is_set(mci))
+		printModifiers(ud, insn->detail, insn_asm);
+	else if ((mci->csh->detail_opt & CS_OPT_ON) && mci->tms320c64x_print.valid)
+		printUnbackedModifiers(ud, insn_asm, mci);
+}
+
 #define PRINT_ALIAS_INSTR
 #include "TMS320C64xGenAsmWriter.inc"
 
@@ -156,7 +181,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 			SStream_concat0(O, getRegisterName(reg));
 		}
 
-		if (MI->csh->detail_opt) {
+		if (detail_is_set(MI)) {
 			MI->flat_insn->detail->tms320c64x
 				.operands[MI->flat_insn->detail->tms320c64x
 						  .op_count]
@@ -182,7 +207,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 				SStream_concat(O, "-%" PRIu64, -Imm);
 		}
 
-		if (MI->csh->detail_opt) {
+		if (detail_is_set(MI)) {
 			MI->flat_insn->detail->tms320c64x
 				.operands[MI->flat_insn->detail->tms320c64x
 						  .op_count]
@@ -269,7 +294,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		break;
 	}
 
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
 
 		tms320c64x->operands[tms320c64x->op_count].type =
@@ -392,7 +417,7 @@ static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O)
 	offset = (Val >> 7) & 0x7fff;
 	SStream_concat(O, "*+%s[0x%x]", getRegisterName(basereg), offset);
 
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
 
 		tms320c64x->operands[tms320c64x->op_count].type =
@@ -419,7 +444,7 @@ static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O)
 	SStream_concat(O, "%s:%s", getRegisterName(reg + 1),
 		       getRegisterName(reg));
 
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
 
 		tms320c64x->operands[tms320c64x->op_count].type =

@@ -10324,7 +10324,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 	if (i != -1) {
 		insn->id = insns[i].mapid;
 
-		if (h->detail_opt) {
+		if (record_has_detail(h, insn)) {
 #ifndef CAPSTONE_DIET
 			cs_mode mode = x86_get_bit_mode(h->mode);
 			memcpy(insn->detail->regs_read, insns[i].regs_use,
@@ -11684,7 +11684,7 @@ static bool valid_notrack(cs_struct *h, unsigned int opcode)
 // add *CX register to regs_read[] & regs_write[]
 static void add_cx(MCInst *MI)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		x86_reg cx;
 
 		if (x86_has_feature(MI->csh->mode, CS_MODE_16))
@@ -11717,7 +11717,7 @@ static inline
 	void copy_normalized_prefixes(MCInst *MI)
 {
 	// copy normalized prefix[] back to x86.prefix[]
-	if (MI->csh->detail_opt)
+	if (detail_is_set(MI))
 		memcpy(MI->flat_insn->detail->x86.prefix, MI->x86_prefix,
 		       ARR_SIZE(MI->x86_prefix));
 }
@@ -11839,7 +11839,7 @@ bool X86_lockrep(MCInst *MI, SStream *O)
 
 void op_addReg(MCInst *MI, int reg)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86
 			.operands[MI->flat_insn->detail->x86.op_count]
 			.type = X86_OP_REG;
@@ -11858,7 +11858,7 @@ void op_addReg(MCInst *MI, int reg)
 
 void op_addImm(MCInst *MI, int v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86
 			.operands[MI->flat_insn->detail->x86.op_count]
 			.type = X86_OP_IMM;
@@ -11890,28 +11890,28 @@ void op_addImm(MCInst *MI, int v)
 
 void op_addXopCC(MCInst *MI, int v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86.xop_cc = v;
 	}
 }
 
 void op_addSseCC(MCInst *MI, int v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86.sse_cc = v;
 	}
 }
 
 void op_addAvxCC(MCInst *MI, int v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86.avx_cc = v;
 	}
 }
 
 void op_addAvxRoundingMode(MCInst *MI, int v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86.avx_rm = v;
 	}
 }
@@ -11919,7 +11919,7 @@ void op_addAvxRoundingMode(MCInst *MI, int v)
 // below functions supply details to X86GenAsmWriter*.inc
 void op_addAvxZeroOpmask(MCInst *MI)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		// link with the previous operand
 		MI->flat_insn->detail->x86
 			.operands[MI->flat_insn->detail->x86.op_count - 1]
@@ -11929,14 +11929,14 @@ void op_addAvxZeroOpmask(MCInst *MI)
 
 void op_addAvxSae(MCInst *MI)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		MI->flat_insn->detail->x86.avx_sae = true;
 	}
 }
 
 void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
 {
-	if (MI->csh->detail_opt) {
+	if (detail_is_set(MI)) {
 		// link with the previous operand
 		MI->flat_insn->detail->x86
 			.operands[MI->flat_insn->detail->x86.op_count - 1]
