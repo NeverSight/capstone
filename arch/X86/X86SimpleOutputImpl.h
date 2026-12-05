@@ -1,7 +1,7 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-#ifndef CS_X86_SIMPLE_OUTPUT_IMPL_H
+#if !defined(CS_X86_SIMPLE_OUTPUT_IMPL_H) || defined(X86_ATT_SCALAR_IMPL)
 #define CS_X86_SIMPLE_OUTPUT_IMPL_H
 
 /* The register rows distinguish AH..BH from SPL..DIL when a REX prefix is
@@ -36,7 +36,10 @@ static void writeRelativeHex(char *out, uint64_t value)
 #ifdef X86_MEMORY32_OUTPUT
 #include "X86GenIndirectMemory.inc"
 #endif
-#ifdef X86_FIXED_OUTPUT
+#ifdef X86_ATT_SCALAR_IMPL
+CAPSTONE_INTERNAL bool X86_tryAttScalarOutput(cs_struct *handle, const uint8_t *code,
+		size_t size, cs_insn *insn, uint16_t *insn_size)
+#elif defined(X86_FIXED_OUTPUT)
 static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
 			     size_t size, cs_insn *insn, uint16_t *insn_size)
 #else
@@ -132,8 +135,26 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		}
 #endif
 	}
+#ifdef X86_ATT_SCALAR_IMPL
+	const bool att = true;
+	{
+		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE && opcode != 0xe8;
+		const bool pair = modrm >= 0xc0 &&
+			(form == X86_SIMPLE_RM_REG || form == X86_SIMPLE_REG_RM) &&
+			((opcode < 0x40 && (opcode & 7) < 4) ||
+			 (opcode & 0xfc) == 0x88 || (opcode & 0xfe) == 0x84);
+		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair) ||
+		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
+				!wide && handle->mode != CS_MODE_32,
+				handle->syntax != CS_OPT_SYNTAX_ATT,
+				X86_ATT_printInst))
+			return false;
+	}
+#else
+	const bool att = false;
 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
 		return false;
+#endif
 
 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
 		if (plan == X86_PLAN_VECTOR) {
@@ -271,11 +292,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
 		const struct X86SimpleRegister *b =
 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
-		memcpy(insn->op_str, a->name, sizeof(a->name));
-		char *separator = insn->op_str + a->length;
-		separator[0] = ',';
-		separator[1] = ' ';
-		memcpy(separator + 2, b->name, sizeof(b->name));
+		if (att) {
+			insn->mnemonic[strlen(row->mnemonic)] =
+				(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
+			insn->op_str[0] = '%';
+			memcpy(insn->op_str + 1, b->name, sizeof(b->name));
+			char *separator = insn->op_str + 1 + b->length;
+			memcpy(separator, ", %", 3);
+			memcpy(separator + 3, a->name, sizeof(a->name));
+		} else {
+			memcpy(insn->op_str, a->name, sizeof(a->name));
+			char *separator = insn->op_str + a->length;
+			separator[0] = ',';
+			separator[1] = ' ';
+			memcpy(separator + 2, b->name, sizeof(b->name));
+		}
 		first = a->reg;
 		second = b->reg;
 		insn->bytes[1] = code[1];
@@ -294,6 +325,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			}
 			x->operands[0].type = X86_OP_IMM;
 			x->operands[0].imm = (int64_t)target;
+		} else if (att) {
+			cs_x86_op *ops = insn->detail->x86.operands;
+			const cs_x86_op dest = ops[0];
+			ops[0] = ops[1];
+			ops[1] = dest;
 		}
 	}
 	return true;

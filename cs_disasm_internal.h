@@ -242,6 +242,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	case CS_ITER_SCAN:
 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
 		break;
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	case CS_ITER_ATT:
+		r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
+		if (!r)
+			r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+		break;
+#endif
 	case CS_ITER_INTEL32:
 		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
 		break;

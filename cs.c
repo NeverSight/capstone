@@ -1004,6 +1004,13 @@ static void select_iter_record(cs_struct *handle)
 		else if (handle->mode == CS_MODE_64)
 			handle->iter_record = CS_ITER_INTEL64;
 	}
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+		 !handle->skipdata && handle->syntax == CS_OPT_SYNTAX_ATT &&
+		 (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
+		handle->iter_record = CS_ITER_ATT;
+	}
+#endif
 }
 #endif
 

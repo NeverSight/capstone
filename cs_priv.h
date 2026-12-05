@@ -113,7 +113,12 @@ typedef struct insn_map {
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 	!defined(_WIN32_WCE)
 #define CS_X86_SELECTED_ITERATOR
-enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+enum {
+	CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64,
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+	CS_ITER_ATT,
+#endif
+};
 #endif
 
 struct cs_struct {

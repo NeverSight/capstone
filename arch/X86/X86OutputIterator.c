@@ -14,6 +14,11 @@
 #include "X86GenSimpleOutput.inc"
 
 #include "X86SimpleOutputImpl.h"
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+#define X86_ATT_SCALAR_IMPL
+#include "X86SimpleOutputImpl.h"
+#undef X86_ATT_SCALAR_IMPL
+#endif
 
 #ifdef CAPSTONE_X86_BATCH_OUTPUT
 CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code,
