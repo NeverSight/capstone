@@ -283,45 +283,88 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	return true;
 }
 
-/* The VEX register plan supplies the public fields for vvvv register operands.
- * Memory forms and unsupported vector widths fall back before any output. */
-static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
-				   cs_insn *insn, uint16_t *insn_size,
-				   unsigned prefix)
+#define X86_VEX_REGISTER_PLAN writeVexRegisterOutput
+#define X86_WRITE_VEX_REGISTERS writeVectorRegisters
+#include "X86VexRegisterPlanImpl.h"
+#undef X86_WRITE_VEX_REGISTERS
+#undef X86_VEX_REGISTER_PLAN
+
+#ifdef CAPSTONE_X86_MIXED_ITERATOR
+#include "X86OutputOptions.h"
+#include "X86UnsignedImmediate.h"
+
+static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
+		uint16_t *insn_size, const struct VectorOutputRow *row,
+		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
+		const unsigned *regs, unsigned reg_count)
 {
-	const unsigned flags = code[prefix - 1];
-	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
-	if ((flags & 3) != 1 || !map || map > 3)
-		return false;
-	const unsigned ll = (flags >> 2) & 1;
-	const unsigned w = prefix == 3 && (flags & 0x80);
-	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
-	const unsigned modrm = code[prefix + 1];
-	const unsigned opcode = code[prefix];
-	if (map == 1 && opcode >= 0x71 && opcode <= 0x73) {
-		unsigned index = vex_shift_plans[opcode - 0x71]
-						[(modrm >> 3) & 7][w * 2 + ll];
-		if (!index || size < prefix + 3)
-			return false;
-		const unsigned regs[] = { (~flags >> 3) & 15,
-					  (modrm & 7) | ((rxb & 1) << 3) };
-		return writeVectorRegisters(code, insn, insn_size,
-					    &vex_shift_rows[index], prefix, ll,
-					    0x40 | (w << 3) | rxb, ll, regs, 2);
+	startVectorRegisters(code, insn, insn_size, row, prefix);
+	char *out = insn->op_str;
+	if (row->immediate) {
+		*out++ = '$';
+		out = writeUnsignedImmediate(out, code[prefix + 2]);
+		memcpy(out, ", ", 2);
+		out += 2;
 	}
-	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
-	const unsigned index = vex_register_widths[plan][w * 2 + ll];
-	if (!index)
-		return false;
-	const struct VectorOutputRow *row = &vex_register_rows[index];
-	if (size < prefix + 2 + row->immediate)
-		return false;
-	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
-				  (~flags >> 3) & 15,
-				  (modrm & 7) | ((rxb & 1) << 3) };
-	return writeVectorRegisters(code, insn, insn_size, row, prefix, ll,
-				    0x40 | (w << 3) | rxb, ll, regs, 3);
+	for (unsigned n = reg_count; n; --n) {
+		*out++ = '%';
+		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
+		if (n > 1) {
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+	}
+	if (insn->detail) {
+		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
+		for (unsigned i = 0; i < reg_count; ++i) {
+			const unsigned width = i ? ll : first_ll;
+			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
+			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
+						 reg, width, row->access[i]);
+		}
+		if (row->immediate) {
+			cs_x86_op *imm = &x->operands[0];
+			imm->type = X86_OP_IMM;
+			imm->imm = code[prefix + 2];
+			imm->access = (cs_ac_type)row->access[reg_count];
+			imm->size = 1;
+			x->encoding.imm_offset = (uint8_t)(prefix + 2);
+			x->encoding.imm_size = 1;
+		}
+	}
+	return true;
 }
+
+#define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
+#define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
+#include "X86VexRegisterPlanImpl.h"
+#undef X86_WRITE_VEX_REGISTERS
+#undef X86_VEX_REGISTER_PLAN
+
+bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
+			 cs_insn *insn, uint16_t *insn_size)
+{
+	const bool wide = handle->mode == CS_MODE_64;
+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+	if (size < prefix + 2 || code[prefix + 1] < 0xc0)
+		return false;
+	/* In 32-bit mode these rows use only low vector registers, with W clear. */
+	if (!wide && (prefix == 2 ? (code[1] & 0xc0) != 0xc0 :
+			(code[1] & 0xe0) != 0xe0 || (code[2] & 0xc0) != 0x40))
+		return false;
+	if (X86_OUTPUT_UNSUPPORTED_FOR(handle, !wide && handle->mode != CS_MODE_32,
+				       handle->syntax != CS_OPT_SYNTAX_ATT,
+				       X86_ATT_printInst))
+		return false;
+	if (!writeAttVexRegisterOutput(code, size, insn, insn_size, prefix))
+		return false;
+	if (!wide && insn->detail) {
+		insn->detail->x86.rex = 0;
+		insn->detail->x86.addr_size = 4;
+	}
+	return true;
+}
+#endif
 
 bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
 			   uint16_t *insn_size,

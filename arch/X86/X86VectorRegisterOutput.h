@@ -33,12 +33,9 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
 }
 #endif
 
-static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
-				 uint16_t *insn_size,
-				 const struct VectorOutputRow *row,
-				 unsigned prefix, unsigned ll, unsigned rex,
-				 unsigned first_ll, const unsigned *regs,
-				 unsigned reg_count)
+static inline void startVectorRegisters(const uint8_t *code, cs_insn *insn,
+		uint16_t *insn_size, const struct VectorOutputRow *row,
+		unsigned prefix)
 {
 	const unsigned len = prefix + 2 + row->immediate;
 	*insn_size = insn->size = (uint16_t)len;
@@ -47,6 +44,34 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
+}
+
+static inline cs_x86 *startVectorRegisterDetail(const uint8_t *code, cs_insn *insn,
+		const struct VectorOutputRow *row, unsigned prefix, unsigned rex,
+		unsigned reg_count)
+{
+	cs_detail *d = insn->detail;
+	memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+	memcpy(d->groups, row->groups, sizeof(row->groups));
+	d->groups_count = row->group_count;
+	cs_x86 *x = &d->x86;
+	memcpy(x->opcode, code, prefix);
+	x->addr_size = 8;
+	x->rex = (uint8_t)rex;
+	x->modrm = code[prefix + 1];
+	x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+	x->op_count = (uint8_t)(reg_count + row->immediate);
+	return x;
+}
+
+static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+				 uint16_t *insn_size,
+				 const struct VectorOutputRow *row,
+				 unsigned prefix, unsigned ll, unsigned rex,
+				 unsigned first_ll, const unsigned *regs,
+				 unsigned reg_count)
+{
+	startVectorRegisters(code, insn, insn_size, row, prefix);
 #ifdef X86_VECTOR_REGISTER_TOKENS
 	/* Every admitted row has two registers and may have a third. */
 	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
@@ -83,17 +108,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	}
 #endif
 	if (insn->detail) {
-		cs_detail *d = insn->detail;
-		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-		memcpy(d->groups, row->groups, sizeof(row->groups));
-		d->groups_count = row->group_count;
-		cs_x86 *x = &d->x86;
-		memcpy(x->opcode, code, prefix);
-		x->addr_size = 8;
-		x->rex = (uint8_t)rex;
-		x->modrm = code[prefix + 1];
-		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
-		x->op_count = (uint8_t)(reg_count + row->immediate);
+		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
 #ifdef X86_VECTOR_REGISTER_TOKENS
 		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
 		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);

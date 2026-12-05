@@ -244,7 +244,10 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 		break;
 #ifdef CAPSTONE_X86_MIXED_ITERATOR
 	case CS_ITER_ATT:
-		r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
+		if ((**code & 0xfe) == 0xc4)
+			r = X86_tryAttVexOutput(handle, *code, *size, insn, &insn_size);
+		else
+			r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
 		if (!r)
 			r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
 		break;
