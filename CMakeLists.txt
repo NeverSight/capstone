@@ -1207,6 +1207,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
     endif()
+    # ARM details expose default values for every slot, including unused ones.
+    set_property(SOURCE arch/ARM/ARMMapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_COPY_OPERAND_DEFAULTS>")
     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
