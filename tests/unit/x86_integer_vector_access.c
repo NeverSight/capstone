@@ -3,6 +3,7 @@
 
 #include <capstone/capstone.h>
 #include <stdio.h>
+#include <string.h>
 
 struct move {
 	uint8_t bytes[6], length, width;
@@ -103,6 +104,40 @@ static bool check_moves(csh handle, bool wide, bool att)
 	return true;
 }
 
+static bool check_att_ymm_memory(csh handle)
+{
+	const uint8_t bytes[] = { 0xc5, 0xc5, 0xe5, 0x80, 0x84, 0x59, 0x11, 0 };
+	const uint8_t *current = bytes;
+	size_t size = sizeof(bytes);
+	uint64_t address = 0x1000;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+
+	bool ok = cs_disasm_iter(handle, &current, &size, &address, insn) &&
+		  size == 0 && insn->id == X86_INS_VPMULHW &&
+		  strcmp(insn->mnemonic, "vpmulhw") == 0 &&
+		  strcmp(insn->op_str, "0x115984(%eax), %ymm7, %ymm0") == 0;
+	if (ok) {
+		const cs_x86 *x86 = &insn->detail->x86;
+		const cs_x86_op *mem = &x86->operands[0];
+		ok = x86->op_count == 3 && mem->type == X86_OP_MEM &&
+		     mem->size == 32 && mem->access == CS_AC_READ &&
+		     mem->mem.base == X86_REG_EAX && mem->mem.scale == 1 &&
+		     mem->mem.disp == 0x115984 &&
+		     x86->operands[1].type == X86_OP_REG &&
+		     x86->operands[1].reg == X86_REG_YMM7 &&
+		     x86->operands[1].size == 32 &&
+		     x86->operands[1].access == CS_AC_READ &&
+		     x86->operands[2].type == X86_OP_REG &&
+		     x86->operands[2].reg == X86_REG_YMM0 &&
+		     x86->operands[2].size == 32 &&
+		     x86->operands[2].access == CS_AC_WRITE;
+	}
+	cs_free(insn, 1);
+	return ok;
+}
+
 static bool check_scan(csh handle, bool wide)
 {
 	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK ||
@@ -169,6 +204,8 @@ int main(void)
 				continue;
 			ok = err == CS_ERR_OK &&
 			     check_moves(handle, i != 0, att != 0);
+			if (ok && att && i == 0)
+				ok = check_att_ymm_memory(handle);
 		}
 		ok = ok && check_scan(handle, modes[i] == CS_MODE_64);
 		if (modes[i] != CS_MODE_16)

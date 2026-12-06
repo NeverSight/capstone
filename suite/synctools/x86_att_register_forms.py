@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Project common PE32 register forms from the canonical AT&T writer."""
+"""Project common PE32 operand forms from the canonical AT&T writer."""
 
 import argparse
 import json
+import random
 import re
 from pathlib import Path
 
@@ -52,24 +53,147 @@ def writer_rows(writer):
     return names, words, rules
 
 
-def operand_order(code, rules):
+def writer_actions(code, rules):
     actions = []
     for off, mask, options in rules:
         actions.extend(options[(code >> off) & mask])
         if actions[-1] == "return;":
             break
     require(actions[-1] == "return;", "AT&T writer did not terminate")
-    steps = actions[:-1]
+    return actions[:-1]
+
+
+def operand_steps(steps):
+    for step in steps[1::2]:
+        require(step == 'SStream_concat0(O, ", ");', f"Unexpected operand separator {step}")
+    require(len(steps) % 2, "Missing AT&T operands")
+    return steps[::2]
+
+
+def operand_order(steps):
     operands = []
-    for index, step in enumerate(steps):
-        if index % 2:
-            require(step == 'SStream_concat0(O, ", ");', f"Unexpected operand separator {step}")
-        else:
-            parsed = OPERAND.fullmatch(step)
-            require(parsed is not None, f"Unexpected action {step}")
-            operands.append(int(parsed[1]))
-    require(len(steps) % 2 and tuple(operands) in PATHS, "Unexpected AT&T operand order")
+    for step in operand_steps(steps):
+        parsed = OPERAND.fullmatch(step)
+        require(parsed is not None, f"Unexpected action {step}")
+        operands.append(int(parsed[1]))
+    require(tuple(operands) in PATHS, "Unexpected AT&T operand order")
     return tuple(operands)
+
+
+MEMORY = {
+    "MOV32mr", "MOV32rm", "MOVDQAmr", "MOVDQArm", "MOVDQUmr", "MOVDQUrm",
+    "PADDDrm", "PADDWrm", "PMADDWDrm", "PMULHWrm", "PMULLWrm", "PORrm",
+    "VMOVDQAYmr", "VMOVDQAYrm", "VMOVDQUYmr", "VMOVDQUYrm", "VMOVDQUmr",
+    "VMOVDQUrm", "VPADDDYrm", "VPADDWYrm", "VPMADDWDYrm", "VPMULHWYrm",
+}
+MEMORY_OPERAND = re.compile(r"printi(32|128|256)mem\(MI, ([0-2]), O\);")
+
+
+def memory_layout(steps):
+    operands = operand_steps(steps)
+    memory = [i for i, step in enumerate(operands) if MEMORY_OPERAND.fullmatch(step)]
+    require(len(memory) == 1, "Expected one AT&T memory operand")
+    i = memory[0]
+    count = len(operands)
+    match = MEMORY_OPERAND.fullmatch(operands[i])
+    width, address = map(int, match.groups())
+    registers = tuple(int(OPERAND.fullmatch(op)[1]) for j, op in enumerate(operands) if j != i)
+    require((i, count, address, registers) in {
+        (0, 2, 1, (0,)), (0, 2, 2, (0,)), (0, 3, 2, (1, 0)), (1, 2, 0, (5,)),
+    }, "Unrecognized AT&T memory operand order")
+    return address | count << 2 | {32: 0, 128: 2, 256: 3}[width] << 4 | i << 6, count
+
+
+def output_rows(register_opcodes, register_forms, memory_forms, access_count, opcode_count):
+    require(len(register_forms) < 255, "AT&T formatter uses byte selectors")
+    rows = []
+    deltas = [0]
+    selected = {}
+    for form, (text, operands, access) in enumerate(register_forms, 1):
+        keys = register_opcodes[form - 1]
+        require(1 <= len(keys) <= 2, "Unexpected register opcode count for an output form")
+        deltas.append(keys[-1] - keys[0])
+        require(deltas[-1] < 256, "AT&T opcode delta exceeds one byte")
+        for opcode in keys:
+            require(opcode not in selected, "Duplicate AT&T register opcode")
+            selected[opcode] = form
+        recipe = len(operands) << 6
+        for position, operand in enumerate(operands):
+            recipe |= operand << (2 * position)
+        rows.append((keys[0], text, recipe, access))
+    memory_first = len(rows) + 1
+    for opcode, text, layout, access in sorted(memory_forms, key=lambda row: (row[0] * 33 >> 4) & 63):
+        require(opcode not in selected, "Duplicate AT&T memory opcode")
+        selected[opcode] = len(rows) + 1
+        rows.append((opcode, text, layout, access))
+    require(len(rows) < 256, "AT&T output row count exceeds one byte")
+
+    cuts = 2048, 8192, 12288
+    def band(opcode):
+        return sum(opcode >= cut for cut in cuts)
+
+    groups = [[] for _ in range(len(cuts) + 1)]
+    for opcode in selected:
+        groups[band(opcode)].append(opcode)
+    rng = random.Random(0)
+    factors = []
+    index = {}
+    for group, keys in enumerate(groups):
+        for _ in range(2_000_000):
+            factor = rng.getrandbits(32) | 1
+            slots = [((opcode * factor) & 0xffffffff) >> 25 for opcode in keys]
+            if len(set(slots)) == len(keys):
+                break
+        else:
+            raise ValueError("No collision-free hash for the selected AT&T opcodes")
+        factors.append(factor)
+        for slot, opcode in zip(slots, keys):
+            index[group * 128 + slot] = selected[opcode]
+
+    for opcode in range(opcode_count):
+        group = band(opcode)
+        slot = group * 128 + (((opcode * factors[group]) & 0xffffffff) >> 25)
+        form = index.get(slot, 0)
+        match = 0
+        if form:
+            first_opcode = rows[form - 1][0]
+            other_opcode = first_opcode + deltas[form] if form < memory_first else first_opcode
+            if opcode in (first_opcode, other_opcode):
+                match = form
+        require(match == selected.get(opcode, 0), f"Lost AT&T format coverage for opcode {opcode}")
+
+    output = ["/* Derived from the canonical AT&T writer and operand access records. */",
+              f"#define X86_ATT_REGISTER_FIRST {access_count}",
+              f"#define X86_ATT_MEMORY_FIRST {memory_first}",
+              "static const uint8_t att_output_index[512] X86_ATT_INDEX_DATA = {"]
+    output += [f"\t[{slot}] = {entry}," for slot, entry in sorted(index.items())]
+    output += ["};", "", "static inline unsigned att_output_slot(uint32_t opcode)", "{",
+               f"\tif (opcode < {cuts[1]}) {{", f"\t\tif (opcode < {cuts[0]})",
+               f"\t\t\treturn (opcode * UINT32_C(0x{factors[0]:08x})) >> 25;",
+               f"\t\treturn 128 + ((opcode * UINT32_C(0x{factors[1]:08x})) >> 25);", "\t}",
+               f"\tif (opcode < {cuts[2]})",
+               f"\t\treturn 256 + ((opcode * UINT32_C(0x{factors[2]:08x})) >> 25);",
+               f"\treturn 384 + ((opcode * UINT32_C(0x{factors[3]:08x})) >> 25);", "}", "",
+               "static const uint8_t att_output_opcode_delta[] X86_ATT_INDEX_DATA = {"]
+    for start in range(0, len(deltas), 16):
+        output.append("\t" + ", ".join(map(str, deltas[start:start + 16])) + ",")
+
+    parts = []
+    for text in sorted({row[1] for row in rows}, key=lambda text: (-len(text), text)):
+        if not any(text in part for part in parts):
+            parts.append(text)
+    pool = "".join(parts)
+    output += ["};", "", "static const struct X86ATTOutputForm att_output_forms[] X86_ATT_OUTPUT_DATA = {",
+               "\t{ 0 },"]
+    for opcode, text, layout, access in rows:
+        start = pool.index(text)
+        require(start < 1 << 11, "AT&T mnemonic pool exceeds its offset field")
+        mnemonic = start << 5 | len(text)
+        output.append(f"\t{{ {opcode}, {mnemonic}, 0x{layout:02x}, {access} }},")
+    output += ["};", "", f"static const char att_register_mnemonics[{len(pool) + 16}] X86_ATT_STRING_DATA ="]
+    output += ["\t" + json.dumps(text) for text in parts]
+    output[-1] += ";"
+    return "\n".join(output + [""])
 
 
 def generate(x86):
@@ -96,27 +220,45 @@ def generate(x86):
     feature_start = int(re.search(r"#define X86_FEATURE_OPCODE_BASE (0x[0-9a-f]+)U", features)[1], 16)
 
     forms = []
+    register_opcodes = []
+    memory_forms = []
     selected = set()
     for index, (name, code) in enumerate(zip(names, words)):
-        if not VECTOR.fullmatch(name) and name not in SCALAR:
+        memory = name in MEMORY
+        if not memory and not VECTOR.fullmatch(name) and name not in SCALAR:
             continue
         require(name not in implicit | special and index < feature_start, f"{name} uses a special printer")
-        operands = operand_order(code, rules)
+        steps = writer_actions(code, rules)
+        if memory:
+            layout, count = memory_layout(steps)
+        else:
+            operands = operand_order(steps)
+            count = len(operands)
         access = indexes[index]
-        require(access and accesses[access][1].index(0) == len(operands), f"{name} has a different access count")
+        flags, permissions = accesses[access]
+        require(access and permissions.index(0) == count, f"{name} has a different access count")
         offset = (code & off_mask) - 1
         length = (code >> size_shift) & size_mask
         text = strings[offset:offset + length]
         require(4 <= length <= 16 and re.fullmatch(rb"[a-z0-9]+\t", text)
                 and strings[offset + length] == 0, f"{name} has an unexpected mnemonic")
-        require(len(operands) > 1 or length <= 8, f"{name} exceeds the single-register copy bound")
-
+        require(count > 1 or length <= 8, f"{name} exceeds the single-register copy bound")
+        selected.add(name)
+        if memory:
+            require(int(flags, 16) == 0 and all(0 < a < 4 for a in permissions[:count]),
+                    f"{name} uses custom operand access")
+            packed = sum(value << (2 * i) for i, value in enumerate(reversed(permissions[:count])))
+            memory_forms.append((index, text.decode(), layout, packed))
+            continue
         form = text.decode(), operands, access
         if form not in forms:
             forms.append(form)
-        indexes[index] = len(accesses) + forms.index(form)
-        selected.add(name)
-    require(SCALAR <= selected and len(selected) > len(SCALAR), "Missing register forms")
+            register_opcodes.append([])
+        form_index = forms.index(form)
+        register_opcodes[form_index].append(index)
+        indexes[index] = len(accesses) + form_index
+    require(SCALAR <= selected and len(forms) > len(SCALAR), "Missing register forms")
+    require(MEMORY <= selected, "Missing AT&T address forms")
     require(len(accesses) + len(forms) <= 256, "Register form index exceeds one byte")
 
     rows = ["/* Derived from the full AT&T writer and canonical operand access rows. */"]
@@ -146,7 +288,9 @@ def generate(x86):
     tables += ["\t" + json.dumps(name) for name in names]
     tables[-1] += ";"
     return {"X86GenATTAccessRows.inc": "\n".join(rows + [""]),
-            "X86GenATTVectorRows.inc": "\n".join(tables + [""])}
+            "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
+            "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
+                                                      len(accesses), len(indexes))}
 
 
 def main():
