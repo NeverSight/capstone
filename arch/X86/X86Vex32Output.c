@@ -237,9 +237,10 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 {
 	if (handle->printer == X86_Intel_printInst)
 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
-	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
-	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
-	    code[3] >= 0xc0 && X86_decodeATT32Record)
+	const unsigned opcode = code[0];
+	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
+	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
+		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
 		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
 }

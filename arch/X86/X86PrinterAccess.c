@@ -5,6 +5,7 @@
 #include "../../utils.h"
 #include "../../Mapping.h"
 #include "X86BaseInfo.h"
+#include "X86Disassembler.h"
 #include "X86InstPrinter.h"
 #include "X86InstPrinterCommon.h"
 
@@ -14,10 +15,9 @@
 #define GET_INSTRINFO_ENUM
 #include "X86GenInstrInfo.inc"
 
-struct X86OpcodeAccess {
+struct __attribute__((packed)) X86OpcodeAccess {
 	uint64_t flags;
 	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
-	uint16_t mnemonic;
 };
 
 struct X86ATTOutputForm {
@@ -29,7 +29,9 @@ struct X86ATTOutputForm {
 
 #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
 #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_ACCESS_ENTRY(flags, ...) { flags, { __VA_ARGS__ } },
 #include "X86GenOpcodeAccess.inc"
+#undef X86_ACCESS_ENTRY
 
 #define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_before_riscv")))
 #define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
@@ -370,11 +372,95 @@ static inline void set_att_register_detail(cs_x86 *x86,
 	x86->op_count = count;
 }
 
+#define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
+static const struct {
+	uint16_t id;
+	char mnemonic[6];
+} att_short_record[] X86_ATT_SHORT_DATA = {
+	{ X86_INS_PUSH, "pushl" },
+	{ X86_INS_POP, "popl" },
+	{ X86_INS_NOP, "nop" },
+	{ X86_INS_INT3, "int3" },
+};
+
+static const struct {
+	uint64_t flags;
+	uint16_t reads[2], writes[3];
+	uint8_t read_count, write_count, group;
+} att_short_details[] X86_ATT_SHORT_DATA = {
+	{ .reads = { X86_REG_ESP }, .writes = { X86_REG_ESP },
+	  .read_count = 1, .write_count = 1, .group = X86_GRP_NOT64BITMODE },
+	{ .flags = X86_EFLAGS_MODIFY_IF | X86_EFLAGS_MODIFY_NT |
+		   X86_EFLAGS_RESET_TF | X86_EFLAGS_RESET_RF,
+	  .reads = { X86_REG_EFLAGS, X86_REG_ESP },
+	  .writes = { X86_REG_EFLAGS, X86_REG_EIP, X86_REG_ESP },
+	  .read_count = 2, .write_count = 3, .group = X86_GRP_INT },
+};
+
+static X86_ATT_RECORD_CODE inline void
+write_att32_short_record(cs_struct *handle, uint8_t opcode, cs_insn *insn,
+			 uint16_t *length, unsigned kind)
+{
+	const bool stack = kind < 2;
+	const struct X86ATTRegister *reg = &att_registers[16 + (opcode & 7)];
+	insn->id = att_short_record[kind].id;
+	*length = insn->size = 1;
+	insn->bytes[0] = opcode;
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, att_short_record[kind].mnemonic, sizeof(att_short_record[kind].mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	if (stack)
+		memcpy(insn->op_str, reg->text, sizeof(reg->text));
+	if (!insn->detail)
+		return;
+	cs_detail *detail = insn->detail;
+	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+	if (!(handle->detail_opt & CS_OPT_ON))
+		return;
+
+	cs_x86 *x86 = &detail->x86;
+	x86->addr_size = 4;
+	x86->opcode[0] = opcode;
+	if (kind == 2)
+		return;
+	const unsigned row = !stack;
+	memcpy(detail->regs_read, att_short_details[row].reads, sizeof(att_short_details[row].reads));
+	memcpy(detail->regs_write, att_short_details[row].writes, sizeof(att_short_details[row].writes));
+	detail->regs_read_count = att_short_details[row].read_count;
+	detail->regs_write_count = att_short_details[row].write_count;
+	detail->groups[0] = att_short_details[row].group;
+	detail->groups_count = 1;
+	x86->eflags = att_short_details[row].flags;
+	if (stack) {
+		x86->op_count = 1;
+		x86->operands[0].type = X86_OP_REG;
+		x86->operands[0].reg = reg->reg;
+		x86->operands[0].size = reg->size;
+		x86->operands[0].access = kind == 0 ? CS_AC_READ : CS_AC_WRITE;
+	}
+}
+#undef X86_ATT_SHORT_DATA
+
 CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
 X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		       cs_insn *insn, uint16_t *length, cs_record_request request)
 {
-	if (!code || size < sizeof(uint32_t))
+	if (!code || !size)
+		goto fallback;
+	const unsigned lead = code[0];
+	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
+	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
+	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+	const bool stack = lead >= 0x50 && lead <= 0x5f;
+	if (stack || lead == 0x90 || lead == 0xcc) {
+		if (handle->disasm != X86_getInstruction)
+			goto fallback;
+		write_att32_short_record(handle, lead, insn, length, stack ? (lead >> 3) & 1 :
+					 lead == 0xcc ? 3 : 2);
+		return true;
+	}
+	if (size < sizeof(uint32_t))
 		goto fallback;
 	uint32_t header;
 	memcpy(&header, code, sizeof(header));
@@ -405,10 +491,6 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned count = recipe >> 6;
 	const unsigned vvvv = (~flags >> 3) & 7;
 	if (!plan || (vex && count == 2 && vvvv))
-		goto fallback;
-	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
-	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
-	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
 		goto fallback;
 
 	const unsigned modrm = header >> 24;

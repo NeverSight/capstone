@@ -12,7 +12,7 @@ from x86_mnemonic_sizes import ROW, SIZED_APPEND, TABLE, require, string_bytes
 from x86_printer_dispatch import fragments
 
 ROOT = Path(__file__).resolve().parents[2]
-ACCESS = re.compile(r"\{ UINT64_C\((0x[0-9a-f]+)\), \{ ([0-9, ]+) \}, 0 \},")
+ACCESS = re.compile(r"X86_ACCESS_ENTRY\(UINT64_C\((0x[0-9a-f]+)\), ([0-9, ]+)\)")
 VECTOR = re.compile(
     r"V?(?:MOVDQ[AU]|P(?:ADD[BWDQ]|SUB[BWDQ]|MULHW|MULLW|MADDWD|XOR|OR|ANDN?|"
     r"UNPCK[HL](?:BW|WD|DQ|QDQ)|CMP(?:EQ|GT)[BWDQ]|ACK(?:SS|US)(?:WB|DW)))Y?rr"
