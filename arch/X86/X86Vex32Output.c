@@ -228,6 +228,10 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 		    cs_insn *insn, uint16_t *length, bool batch);
 
 CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
+		    cs_insn *insn, uint16_t *length, bool batch);
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
 X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		      cs_insn *insn, uint16_t *length, bool batch);
 
@@ -238,6 +242,9 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 	if (handle->printer == X86_Intel_printInst)
 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
 	const unsigned opcode = code[0];
+	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xfd) == 0x89 &&
+	    X86_decodeATT32Move)
+		return X86_decodeATT32Move(handle, code, size, insn, length, batch);
 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))

@@ -620,3 +620,130 @@ fallback: {
 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
 }
 }
+
+static __attribute__((section(".cs_x86_att_move_text"), minsize)) inline char *
+write_att32_base(char *out, unsigned base, int32_t displacement)
+{
+	const bool absolute = base >= 8;
+	if (displacement || absolute)
+		out = write_att32_displacement(out, displacement, absolute);
+	if (!absolute) {
+		*out++ = '(';
+		out = write_register(out, 16 + base);
+		*out++ = ')';
+	}
+	return out;
+}
+
+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_move_text"), minsize)) CS_PRESERVE_MOST bool
+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (!code || size < 2 || request || handle->no_text || handle->mode != CS_MODE_32 ||
+	    handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
+	    handle->disasm != X86_getInstruction || handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
+	    cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+	const unsigned byte = code[0], modrm = code[1];
+	const bool load = (byte & 2) != 0;
+	const unsigned mod = modrm >> 6;
+	const unsigned number = (modrm >> 3) & 7;
+	const unsigned rm = modrm & 7;
+	const bool memory = mod != 3;
+	unsigned base = rm;
+	unsigned sib = 0;
+	unsigned disp_offset = 2;
+	unsigned disp_size = 0;
+	int32_t disp = 0;
+	if (memory) {
+		if (rm == 4) {
+			if (size < 3)
+				goto fallback;
+			sib = code[2];
+			if ((sib & 0x38) != 0x20)
+				goto fallback;
+			disp_offset = 3;
+			base = sib & 7;
+			if (mod == 0 && base == 5)
+				goto fallback;
+		}
+		if (mod == 0 && rm == 5) {
+			base = 8;
+			disp_size = 4;
+		} else {
+			disp_size = mod == 2 ? 4 : mod;
+		}
+		if (size < disp_offset + disp_size)
+			goto fallback;
+		if (disp_size == 1)
+			disp = (int8_t)code[disp_offset];
+		else if (disp_size == 4)
+			memcpy(&disp, code + disp_offset, sizeof(disp));
+	}
+
+	insn->id = X86_INS_MOV;
+	*length = insn->size = disp_offset + disp_size;
+	memcpy(insn->bytes, code, *length);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, "movl", 4);
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (load)
+		out = memory ? write_att32_base(out, base, disp) :
+			       write_register(out, rm + 16);
+	else
+		out = write_register(out, number + 16);
+	memcpy(out, ", ", 2);
+	out += 2;
+	if (load)
+		write_register(out, number + 16);
+	else if (memory)
+		write_att32_base(out, base, disp);
+	else
+		write_register(out, rm + 16);
+
+	if (insn->detail) {
+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (handle->detail_opt & CS_OPT_ON) {
+			cs_x86 *x86 = &insn->detail->x86;
+			x86->opcode[0] = byte;
+			x86->addr_size = 4;
+			x86->modrm = modrm;
+			x86->encoding.modrm_offset = 1;
+			x86->op_count = 2;
+			cs_x86_op *r = &x86->operands[load];
+			r->type = X86_OP_REG;
+			r->reg = att_registers[16 + number].reg;
+			r->size = 4;
+			r->access = load ? CS_AC_WRITE : CS_AC_READ;
+			cs_x86_op *other = &x86->operands[!load];
+			other->size = 4;
+			other->access = load ? CS_AC_READ : CS_AC_WRITE;
+			if (memory) {
+				x86->disp = disp;
+				if (disp_size) {
+					x86->encoding.disp_offset = disp_offset;
+					x86->encoding.disp_size = disp_size;
+				}
+				if (sib) {
+					x86->sib = sib;
+					x86->sib_base = att_registers[16 + base].reg;
+					x86->sib_scale = 1u << (sib >> 6);
+				}
+				other->type = X86_OP_MEM;
+				other->mem.base = base < 8 ? att_registers[16 + base].reg : X86_REG_INVALID;
+				other->mem.scale = 1;
+				other->mem.disp = disp;
+			} else {
+				other->type = X86_OP_REG;
+				other->reg = att_registers[16 + rm].reg;
+			}
+		}
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
+								   length, request);
+}
+}

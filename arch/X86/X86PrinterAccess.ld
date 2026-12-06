@@ -1,6 +1,16 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
+/* Keep PE32 scalar output separate from the decoder and access tables. */
+SECTIONS
+{
+  .cs_x86_att_move_text :
+  {
+    *(.cs_x86_att_move_text)
+  }
+}
+INSERT AFTER .fini;
+
 /* Keep the helper out of the existing backend code and data segments. */
 SECTIONS
 {
