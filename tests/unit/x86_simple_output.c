@@ -1838,13 +1838,66 @@ done:
 	return ok;
 }
 
+/* Compare the stored and untouched bytes across private AT&T record and
+ * canonical routes, including a detail transition on the same handles. */
+static bool check_att32_records(void)
+{
+	static const struct {
+		uint8_t size;
+		uint8_t bytes[8];
+	} cases[] = {
+		{ 2, { 0x89, 0xe5 } }, /* MOVL register pair */
+		{ 3, { 0x89, 0x45, 0xfc } }, /* MOVL to base and disp8 */
+		{ 4, { 0x8b, 0x44, 0x24, 0xf0 } }, /* MOVL with no SIB index */
+		{ 4, { 0x8b, 0x44, 0x85, 0x00 } }, /* MOVL with a SIB index */
+		{ 6, { 0x8b, 0x0d, 0, 0, 0, 0x80 } }, /* Absolute disp32 */
+		{ 4, { 0x66, 0x8b, 0x45, 0xff } }, /* Operand-size override */
+		{ 5, { 0x66, 0x0f, 0x72, 0xf2, 0x0a } }, /* PSLLD immediate */
+		{ 5, { 0x66, 0x0f, 0x73, 0xc9, 0x80 } }, /* Reserved shift extension */
+		{ 5, { 0xc5, 0xd5, 0x72, 0xe4, 0xff } }, /* VPSRAD YMM with imm8 */
+		{ 5, { 0xc5, 0xfd, 0x73, 0xdf, 0x80 } }, /* VPSRLDQ YMM with imm8 */
+	};
+	csh handles[2] = { 0 };
+	bool ok = false;
+	if (cs_open(CS_ARCH_X86, CS_MODE_32, &handles[0]) ||
+	    cs_open(CS_ARCH_X86, CS_MODE_32, &handles[1]))
+		goto done;
+	const cs_err a = cs_option(handles[0], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+	const cs_err b = cs_option(handles[1], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+	if (a == CS_ERR_X86_ATT && b == CS_ERR_X86_ATT) {
+		ok = true;
+		goto done;
+	}
+	const cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+	if (a || b || cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
+		goto done;
+	static const cs_opt_value detail[] = { CS_OPT_ON, CS_OPT_OFF, CS_OPT_ON };
+	for (unsigned phase = 0; phase < ARR_SIZE(detail); ++phase) {
+		const cs_opt_value number = phase == 2 ? CS_OPT_ON : CS_OPT_OFF;
+		for (unsigned side = 0; side < 2; ++side)
+			if (cs_option(handles[side], CS_OPT_DETAIL, detail[phase]) ||
+			    cs_option(handles[side], CS_OPT_UNSIGNED, number))
+				goto done;
+		for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
+			for (size_t length = 0; length <= cases[i].size; ++length)
+				if (!compare(handles, cases[i].bytes, length, 0x63 + i))
+					goto done;
+	}
+	ok = true;
+done:
+	for (unsigned side = 0; side < 2; ++side)
+		if (handles[side])
+			cs_close(&handles[side]);
+	return ok;
+}
+
 int main(void)
 {
 	private_iter = X86_disasmIter32;
 	if (!check_mode(CS_MODE_32))
 		return 1;
 	private_iter = X86_disasmIterText;
-	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
+	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64) || !check_att32_records())
 		return 1;
 	private_iter = X86_disasmIter;
 	return check_mode(CS_MODE_32) && check_mode(CS_MODE_64) ? 0 : 1;
