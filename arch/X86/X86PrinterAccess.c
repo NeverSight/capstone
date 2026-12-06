@@ -529,8 +529,17 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 	*length = insn->size = sizeof(header) + disp_size;
 	memcpy(insn->bytes, &header, sizeof(header));
 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, mnemonic, (form->mnemonic & 31) - 1);
+	const unsigned name_size = (form->mnemonic & 31) - 1;
+	/* The generated pool permits a 16-byte read from every name. Clear
+	 * the tab and following bytes in the last word before storing it. */
+	const unsigned tail_offset = name_size > 8 ? 8 : 0;
+	uint64_t head, tail;
+	memcpy(&head, mnemonic, sizeof(head));
+	memcpy(&tail, mnemonic + tail_offset, sizeof(tail));
+	tail &= UINT64_MAX >> (((16 - name_size) & 7) * 8);
+	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
+	memcpy(insn->mnemonic, &head, sizeof(head));
+	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 
 	cs_x86 *x86 = NULL;
