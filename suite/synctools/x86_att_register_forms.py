@@ -196,6 +196,50 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
     return "\n".join(output + [""])
 
 
+def compact_register_plans(source):
+    index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
+    opcodes = {int(opcode, 16): int(row) for opcode, row in
+               re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
+    rows = [dict((int(kind), int(word, 16)) for kind, word in
+                 re.findall(r"\[(\d+)\] = UINT32_C\((0x[0-9a-f]+)\)", body))
+            for body in re.findall(r"\{\s*([^{}]*)\}", bodies, re.S)]
+    require(len(rows) == len(opcodes) + 1 and not rows[0], "Unexpected AT&T SIMD register table")
+    require(set(opcodes.values()) == set(range(1, len(rows))), "Invalid AT&T register select")
+    avx2 = 1 << 28
+    for row in rows:
+        narrow, wide = row.get(0, 0), row.get(1, 0)
+        require(not narrow & avx2 and wide & ~avx2 == narrow,
+                "A VEX register encoding differs in more than its AVX2 group")
+    f3 = {opcode: rows[i][3] for opcode, i in opcodes.items() if 3 in rows[i]}
+    require(set(f3) == {0x6f}, "Expected only the F3 MOVDQU register plan")
+
+    def slot(opcode):
+        return (opcode ^ opcode >> 2 ^ opcode >> 6) & 63
+
+    slots = {slot(opcode): (opcode, row) for opcode, row in opcodes.items()}
+    require(len(slots) == len(opcodes), "SIMD register opcode hash collision")
+    for opcode in range(256):
+        key, row = slots.get(slot(opcode), (0, 0))
+        retained = rows[row] if key == opcode else rows[0]
+        old = rows[opcodes.get(opcode, 0)]
+        shared = retained.get(1, 0)
+        expanded = shared & ~avx2, shared, retained.get(2, 0), f3.get(opcode, 0)
+        require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
+                f"Compact register plans changed opcode 0x{opcode:02x}")
+
+    result = ["/* Derived from the canonical legacy and VEX register records. */",
+              "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
+    for i, (opcode, row) in sorted(slots.items()):
+        result.append(f"\t[{i}] = 0x{(opcode << 8) | row:04x},")
+    result += ["};", "", "struct X86ATTRegisterPlans { uint32_t vex, sse; };",
+               "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
+               "\t{ 0 },"]
+    for row in rows[1:]:
+        result.append(f"\t{{ UINT32_C(0x{row.get(1, 0):08x}), UINT32_C(0x{row.get(2, 0):08x}) }},")
+    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{f3[0x6f]:08x})", ""]
+    return "\n".join(result)
+
+
 def generate(x86):
     writer = (x86 / "X86GenAsmWriter.inc").read_text()
     names, words, rules = writer_rows(writer)
@@ -290,7 +334,9 @@ def generate(x86):
     return {"X86GenATTAccessRows.inc": "\n".join(rows + [""]),
             "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
             "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
-                                                      len(accesses), len(indexes))}
+                                                      len(accesses), len(indexes)),
+            "X86GenATT32CompactRegister.inc": compact_register_plans(
+                (x86 / "X86GenATT32VexRegister.inc").read_text())}
 
 
 def main():
