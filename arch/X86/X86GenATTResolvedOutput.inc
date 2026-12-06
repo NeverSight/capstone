@@ -1,7 +1,7 @@
 /* Derived from the canonical AT&T writer and operand access records. */
 #define X86_ATT_REGISTER_FIRST 163
 #define X86_ATT_MEMORY_FIRST 87
-static const uint8_t att_output_index[512] X86_ATT_INDEX_DATA = {
+static const uint8_t att_output_index[448] X86_ATT_INDEX_DATA = {
 	[8] = 17,
 	[10] = 98,
 	[17] = 9,
@@ -120,33 +120,33 @@ static const uint8_t att_output_index[512] X86_ATT_INDEX_DATA = {
 	[376] = 68,
 	[378] = 66,
 	[381] = 70,
-	[387] = 76,
-	[392] = 76,
-	[397] = 86,
-	[401] = 85,
-	[404] = 78,
-	[406] = 80,
-	[411] = 80,
-	[413] = 74,
-	[418] = 82,
-	[420] = 84,
-	[425] = 84,
+	[384] = 79,
+	[385] = 85,
+	[386] = 84,
+	[394] = 74,
+	[395] = 78,
+	[396] = 76,
+	[397] = 83,
+	[404] = 73,
+	[405] = 77,
+	[408] = 82,
+	[411] = 84,
+	[413] = 81,
+	[414] = 85,
+	[416] = 83,
+	[419] = 80,
+	[420] = 76,
+	[427] = 82,
 	[428] = 75,
-	[436] = 77,
-	[441] = 77,
-	[443] = 79,
-	[450] = 81,
-	[455] = 81,
-	[457] = 83,
-	[465] = 74,
-	[480] = 78,
-	[490] = 85,
-	[494] = 82,
-	[495] = 79,
-	[497] = 73,
-	[502] = 73,
-	[504] = 75,
-	[509] = 83,
+	[429] = 79,
+	[430] = 86,
+	[437] = 81,
+	[439] = 74,
+	[440] = 78,
+	[443] = 80,
+	[444] = 73,
+	[445] = 77,
+	[447] = 75,
 };
 
 static inline unsigned att_output_slot(uint32_t opcode)
@@ -158,7 +158,7 @@ static inline unsigned att_output_slot(uint32_t opcode)
 	}
 	if (opcode < 12288)
 		return 256 + ((opcode * UINT32_C(0x8a849529)) >> 25);
-	return 384 + ((opcode * UINT32_C(0x26e5e2db)) >> 25);
+	return 384 + ((opcode * UINT32_C(0xc4d3fec3)) >> 26);
 }
 
 static const uint8_t att_output_opcode_delta[] X86_ATT_INDEX_DATA = {

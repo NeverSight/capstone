@@ -150,6 +150,122 @@ invalid:
 }
 
 
+#ifdef X86_VERIFY_ATT_REGISTER_RECORDS
+/* The generated memory rows share the main printer's formatting descriptors.
+ * The registers above used the uncombined mnemonic pool. */
+struct X86ATTOutputForm {
+	uint16_t opcode, mnemonic;
+	uint8_t layout, access;
+};
+#define X86_ATT_OUTPUT_DATA
+#define X86_ATT_INDEX_DATA
+#define X86_ATT_STRING_DATA
+#define att_register_mnemonics att_memory_mnemonics
+#include "arch/X86/X86GenATTResolvedOutput.inc"
+#undef att_register_mnemonics
+#define X86_ATT_MEMORY_PLANS
+#include "arch/X86/X86GenATT32SimdMemory.inc"
+
+/* Each mask names the raw forms tested here. A missing entry is an error
+ * even though the general decoder could still render that encoding. */
+static const uint8_t att_memory_domain[256] = {
+	[0x6f] = 0x3b, [0x7f] = 0x3b, [0xd5] = 0x01, [0xe5] = 0x11,
+	[0xeb] = 0x01, [0xf5] = 0x11, [0xfd] = 0x11, [0xfe] = 0x11,
+};
+
+static bool verify_memory_form(cs_struct *h, unsigned format, unsigned opcode,
+			       uint32_t plan)
+{
+	const unsigned form = plan & 255;
+	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
+	const unsigned count = recipe >> 6;
+	if (form < X86_ATT_MEMORY_FIRST || form >= ARR_SIZE(att_output_forms) ||
+	    count < 2 || count > 3)
+		return false;
+	const struct X86ATTOutputForm *row = &att_output_forms[form];
+	if (((row->layout >> 2) & 3) != count ||
+	    att_output_index[att_output_slot(row->opcode)] != form)
+		return false;
+	const char *mnemonic = att_memory_mnemonics + (row->mnemonic >> 5);
+	const unsigned name_size = (row->mnemonic & 31) - 1;
+	if (name_size > 15 || (row->mnemonic >> 5) + name_size >= ARR_SIZE(att_memory_mnemonics))
+		return false;
+	const bool vex = format >= 2;
+	const bool wide = format >= 4;
+	const unsigned first = vex ? 0xc5 : format == 0 ? 0x66 : 0xf3;
+	const unsigned pp = 1 + (format & 1);
+	const unsigned group = !vex ? X86_GRP_SSE2 :
+		(plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
+	const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
+	const unsigned vector = wide ? X86_REG_YMM0 : X86_REG_XMM0;
+	const unsigned width = wide ? 32 : 16;
+	for (unsigned reg = 0; reg < 8; ++reg) {
+		for (unsigned vvvv = 0; vvvv < (count == 3 ? 8u : 1u); ++vvvv) {
+			const unsigned payload = vex ? 0xc0 | ((~vvvv & 7) << 3) |
+						       (wide ? 4 : 0) | pp : 0x0f;
+			const uint8_t bytes[] = { first, payload, opcode, 0x43 | (reg << 3), 0xed };
+			cs_detail detail = { 0 };
+			cs_insn insn = { .detail = &detail };
+			uint16_t length = 0;
+			if (!cs_decode_full_insn(h, bytes, sizeof(bytes), &insn, &length, false))
+				return false;
+			const cs_x86 *x86 = &detail.x86;
+			if (length != sizeof(bytes) || insn.size != length ||
+			    insn.id != ((plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095) ||
+			    memcmp(insn.mnemonic, mnemonic, name_size) || insn.mnemonic[name_size] ||
+			    detail.regs_read_count || detail.regs_write_count ||
+			    detail.groups_count != 1 + no_vlx || detail.groups[0] != group ||
+			    (no_vlx && detail.groups[1] != X86_GRP_NOVLX) ||
+			    x86->op_count != count || x86->eflags || x86->addr_size != 4 ||
+			    x86->encoding.modrm_offset != 3 || x86->encoding.disp_offset != 4 ||
+			    x86->encoding.disp_size != 1 || x86->disp != -19)
+				return false;
+			unsigned memories = 0;
+			for (unsigned i = 0; i < count; ++i) {
+				const cs_x86_op *operand = &x86->operands[i];
+				const unsigned source = (recipe >> (2 * i)) & 3;
+				if (operand->size != width || operand->access != ((row->access >> (2 * i)) & 3))
+					return false;
+				if (source == 2) {
+					++memories;
+					if (operand->type != X86_OP_MEM || operand->mem.base != X86_REG_EBX ||
+					    operand->mem.segment || operand->mem.index ||
+					    operand->mem.scale != 1 || operand->mem.disp != -19)
+						return false;
+				} else if (source > 1 || operand->type != X86_OP_REG ||
+					   operand->reg != vector + (source == 1 ? vvvv : reg)) {
+					return false;
+				}
+			}
+			if (memories != 1)
+				return false;
+		}
+	}
+	return true;
+}
+
+static bool verify_memory_records(cs_struct *h)
+{
+	for (unsigned opcode = 0; opcode < 256; ++opcode) {
+		const uint32_t word = att_memory_index[((opcode * 219) >> 6) & 7];
+		for (unsigned format = 0; format < 6; ++format) {
+			const unsigned index = (word & 255) == opcode ?
+				(word >> (8 + 3 * format)) & 7 : 0;
+			const bool expected = (att_memory_domain[opcode] >> format) & 1;
+			const unsigned offset = index + (word >> 26);
+			if ((index != 0) != expected ||
+			    (index && (offset >= ARR_SIZE(att_memory_plan) ||
+			     !verify_memory_form(h, format, opcode, att_memory_plan[offset])))) {
+				fprintf(stderr, "Stale PE32 SIMD memory plan for %02x/%u\n",
+					opcode, format);
+				return false;
+			}
+		}
+	}
+	return true;
+}
+#endif
+
 int main(void)
 {
 	csh ud;
@@ -211,6 +327,8 @@ int main(void)
 #else
 	if (unique != ARR_SIZE(att_simd_opcodes))
 		return 4;
+	if (!verify_memory_records(handle))
+		return 5;
 #endif
 	cs_close(&ud);
 	return 0;

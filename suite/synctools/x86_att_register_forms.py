@@ -138,10 +138,11 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
     rng = random.Random(0)
     factors = []
     index = {}
+    shifts = (25, 25, 25, 26)
     for group, keys in enumerate(groups):
         for _ in range(2_000_000):
             factor = rng.getrandbits(32) | 1
-            slots = [((opcode * factor) & 0xffffffff) >> 25 for opcode in keys]
+            slots = [((opcode * factor) & 0xffffffff) >> shifts[group] for opcode in keys]
             if len(set(slots)) == len(keys):
                 break
         else:
@@ -152,7 +153,7 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
 
     for opcode in range(opcode_count):
         group = band(opcode)
-        slot = group * 128 + (((opcode * factors[group]) & 0xffffffff) >> 25)
+        slot = group * 128 + (((opcode * factors[group]) & 0xffffffff) >> shifts[group])
         form = index.get(slot, 0)
         match = 0
         if form:
@@ -165,7 +166,7 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
     output = ["/* Derived from the canonical AT&T writer and operand access records. */",
               f"#define X86_ATT_REGISTER_FIRST {access_count}",
               f"#define X86_ATT_MEMORY_FIRST {memory_first}",
-              "static const uint8_t att_output_index[512] X86_ATT_INDEX_DATA = {"]
+              "static const uint8_t att_output_index[448] X86_ATT_INDEX_DATA = {"]
     output += [f"\t[{slot}] = {entry}," for slot, entry in sorted(index.items())]
     output += ["};", "", "static inline unsigned att_output_slot(uint32_t opcode)", "{",
                f"\tif (opcode < {cuts[1]}) {{", f"\t\tif (opcode < {cuts[0]})",
@@ -173,7 +174,7 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
                f"\t\treturn 128 + ((opcode * UINT32_C(0x{factors[1]:08x})) >> 25);", "\t}",
                f"\tif (opcode < {cuts[2]})",
                f"\t\treturn 256 + ((opcode * UINT32_C(0x{factors[2]:08x})) >> 25);",
-               f"\treturn 384 + ((opcode * UINT32_C(0x{factors[3]:08x})) >> 25);", "}", "",
+               f"\treturn 384 + ((opcode * UINT32_C(0x{factors[3]:08x})) >> 26);", "}", "",
                "static const uint8_t att_output_opcode_delta[] X86_ATT_INDEX_DATA = {"]
     for start in range(0, len(deltas), 16):
         output.append("\t" + ", ".join(map(str, deltas[start:start + 16])) + ",")
@@ -196,7 +197,7 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
     return "\n".join(output + [""])
 
 
-def compact_register_plans(source):
+def compact_register_plans(source, forms, accesses):
     index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
     opcodes = {int(opcode, 16): int(row) for opcode, row in
                re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
@@ -227,7 +228,22 @@ def compact_register_plans(source):
         require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
                 f"Compact register plans changed opcode 0x{opcode:02x}")
 
-    result = ["/* Derived from the canonical legacy and VEX register records. */",
+    def with_permissions(word):
+        if not word:
+            return 0
+        first_index = (word & 255) - len(accesses)
+        require(0 <= first_index < len(forms), "Unknown raw register form")
+        _, operands, access = forms[first_index]
+        flags, permissions = accesses[access]
+        count = (word >> 26) & 3
+        order = tuple(reversed(permissions[:count]))
+        require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
+                ((count == 2 and order in ((1, 2), (1, 3))) or
+                 (count == 3 and order == (1, 1, 2))),
+                "Raw register form uses nonstandard permissions")
+        return word | (1 << 30 if count == 2 and order[1] == 3 else 0)
+
+    result = ["/* Derived from the canonical legacy and VEX register records and permissions. */",
               "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
     for i, (opcode, row) in sorted(slots.items()):
         result.append(f"\t[{i}] = 0x{(opcode << 8) | row:04x},")
@@ -235,9 +251,26 @@ def compact_register_plans(source):
                "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
                "\t{ 0 },"]
     for row in rows[1:]:
-        result.append(f"\t{{ UINT32_C(0x{row.get(1, 0):08x}), UINT32_C(0x{row.get(2, 0):08x}) }},")
-    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{f3[0x6f]:08x})", ""]
+        result.append(f"\t{{ UINT32_C(0x{with_permissions(row.get(1, 0)):08x}), UINT32_C(0x{with_permissions(row.get(2, 0)):08x}) }},")
+    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{with_permissions(f3[0x6f]):08x})", ""]
     return "\n".join(result)
+
+
+def packed_opcode_access_rows(accesses):
+    flags_values = list(dict.fromkeys(flags for flags, _ in accesses))
+    require(int(flags_values[0], 16) == 0,
+            "The zero flag index must encode no flag effects")
+    require(len(flags_values) <= 256, "Opcode flag index exceeds one byte")
+    rows = ["/* Derived from the canonical opcode access rows. */",
+            "static const uint64_t x86_access_flags[] X86_ACCESS_ROW_DATA = {"]
+    rows.extend(f"\tUINT64_C({flags})," for flags in flags_values)
+    rows += ["};", "",
+             "static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {"]
+    for flags, values in accesses:
+        require(all(value in (0, 1, 2, 3, 128) for value in values), "Unexpected opcode permissions")
+        row = ", ".join(map(str, values))
+        rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
+    return "\n".join(rows + ["};", ""])
 
 
 def generate(x86):
@@ -281,6 +314,7 @@ def generate(x86):
         access = indexes[index]
         flags, permissions = accesses[access]
         require(access and permissions.index(0) == count, f"{name} has a different access count")
+        require(int(flags, 16) < (1 << 48), f"{name} requires extended EFLAGS bits")
         offset = (code & off_mask) - 1
         length = (code >> size_shift) & size_mask
         text = strings[offset:offset + length]
@@ -331,12 +365,13 @@ def generate(x86):
     tables += ["};", "", f"static const char att_register_mnemonics[{pool_size + 16}] X86_ACCESS_DATA ="]
     tables += ["\t" + json.dumps(name) for name in names]
     tables[-1] += ";"
-    return {"X86GenATTAccessRows.inc": "\n".join(rows + [""]),
+    return {"X86GenPackedOpcodeAccess.inc": packed_opcode_access_rows(accesses),
+            "X86GenATTAccessRows.inc": "\n".join(rows + [""]),
             "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
             "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
                                                       len(accesses), len(indexes)),
             "X86GenATT32CompactRegister.inc": compact_register_plans(
-                (x86 / "X86GenATT32VexRegister.inc").read_text())}
+                (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
 
 
 def main():
