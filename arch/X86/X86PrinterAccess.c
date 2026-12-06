@@ -131,73 +131,6 @@ static inline char *write_register(char *out, unsigned number)
 	return out + reg->length;
 }
 
-__attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
-static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
-				 const struct X86ATTOutputForm *form)
-{
-	if (mi->assembly[0] ||
-	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] ||
-	    mi->x86_prefix[1] || mi->has_imm || mi->csh->doing_mem ||
-	    stream->index || stream->is_closed || stream->markup_stream ||
-	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
-		goto fallback;
-	const unsigned recipe = form->layout;
-	const unsigned count = recipe >> 6;
-	/* Selected actions refer only to these already decoded operands. */
-	unsigned r0 = register_number(MCInst_getOperand(mi, recipe & 3));
-	unsigned r1 = count > 1 ?
-			    register_number(MCInst_getOperand(mi, (recipe >> 2) & 3)) : 0;
-	unsigned r2 = count == 3 ?
-			    register_number(MCInst_getOperand(mi, (recipe >> 4) & 3)) : 0;
-	if ((r0 | r1 | r2) >= 32)
-		goto fallback;
-	if (detail_is_set(mi)) {
-		cs_x86 *x86 = &mi->flat_insn->detail->x86;
-		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
-			goto fallback;
-		const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
-		x86->eflags = row->flags;
-		/* The generator verifies one access entry per printed operand. */
-		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
-		unsigned regs[] = { r0, r1, r2 };
-		for (unsigned i = 0; i < count; ++i) {
-			cs_x86_op *op = &x86->operands[i];
-			const unsigned n = regs[i];
-			const struct X86ATTRegister *reg = &att_registers[n];
-			op->type = X86_OP_REG;
-			op->reg = reg->reg;
-			op->size = reg->size;
-			const unsigned permission = row->access[count - 1 - i];
-			op->access = permission == CS_AC_IGNORE ? 0 : permission;
-		}
-		x86->op_count = count;
-	}
-
-	/* The mnemonic includes its tab. A short copy is covered by even the
-	 * single-register output. Only multi-register rows have longer names. */
-	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-	const unsigned length = form->mnemonic & 31;
-	if (length <= 8)
-		memcpy(stream->buffer, mnemonic, 8);
-	else
-		memcpy(stream->buffer, mnemonic, 16);
-	char *out = write_register(stream->buffer + length, r0);
-	if (count > 1) {
-		memcpy(out, ", ", 2);
-		out = write_register(out + 2, r1);
-	}
-	if (count == 3) {
-		memcpy(out, ", ", 2);
-		out = write_register(out + 2, r2);
-	}
-	*out = '\0';
-	stream->index = out - stream->buffer;
-	return;
-
-fallback:
-	X86_ATT_printInst(mi, stream, info);
-}
-
 static inline __attribute__((always_inline)) char *write_att32_displacement(char *out, int32_t disp, bool absolute)
 {
 	uint32_t magnitude = (uint32_t)disp;
@@ -216,14 +149,10 @@ static inline __attribute__((always_inline)) char *write_att32_displacement(char
 	return out;
 }
 
-static __attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
+static inline __attribute__((always_inline))
 bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputForm *form)
 {
-	if (mi->assembly[0] ||
-	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] || mi->x86_prefix[1] ||
-	    mi->has_imm || mi->csh->doing_mem || mi->csh->imm_unsigned ||
-	    stream->index || stream->is_closed || stream->markup_stream ||
-	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
+	if (mi->csh->imm_unsigned)
 		return false;
 
 	const unsigned address = form->layout & 3;
@@ -307,6 +236,78 @@ bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputFo
 }
 
 
+__attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
+static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+				 const struct X86ATTOutputForm *form, bool memory)
+{
+	if (mi->assembly[0] ||
+	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] ||
+	    mi->x86_prefix[1] || mi->has_imm || mi->csh->doing_mem ||
+	    stream->index || stream->is_closed || stream->markup_stream ||
+	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+	if (memory) {
+		if (print_att32_memory(mi, stream, form))
+			return;
+		goto fallback;
+	}
+	const unsigned recipe = form->layout;
+	const unsigned count = recipe >> 6;
+	/* Selected actions refer only to these already decoded operands. */
+	unsigned r0 = register_number(MCInst_getOperand(mi, recipe & 3));
+	unsigned r1 = count > 1 ?
+			    register_number(MCInst_getOperand(mi, (recipe >> 2) & 3)) : 0;
+	unsigned r2 = count == 3 ?
+			    register_number(MCInst_getOperand(mi, (recipe >> 4) & 3)) : 0;
+	if ((r0 | r1 | r2) >= 32)
+		goto fallback;
+	if (detail_is_set(mi)) {
+		cs_x86 *x86 = &mi->flat_insn->detail->x86;
+		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
+			goto fallback;
+		const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
+		x86->eflags = row->flags;
+		/* The generator verifies one access entry per printed operand. */
+		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
+		unsigned regs[] = { r0, r1, r2 };
+		for (unsigned i = 0; i < count; ++i) {
+			cs_x86_op *op = &x86->operands[i];
+			const unsigned n = regs[i];
+			const struct X86ATTRegister *reg = &att_registers[n];
+			op->type = X86_OP_REG;
+			op->reg = reg->reg;
+			op->size = reg->size;
+			const unsigned permission = row->access[count - 1 - i];
+			op->access = permission == CS_AC_IGNORE ? 0 : permission;
+		}
+		x86->op_count = count;
+	}
+
+	/* The mnemonic includes its tab. A short copy is covered by even the
+	 * single-register output. Only multi-register rows have longer names. */
+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+	const unsigned length = form->mnemonic & 31;
+	if (length <= 8)
+		memcpy(stream->buffer, mnemonic, 8);
+	else
+		memcpy(stream->buffer, mnemonic, 16);
+	char *out = write_register(stream->buffer + length, r0);
+	if (count > 1) {
+		memcpy(out, ", ", 2);
+		out = write_register(out + 2, r1);
+	}
+	if (count == 3) {
+		memcpy(out, ", ", 2);
+		out = write_register(out + 2, r2);
+	}
+	*out = '\0';
+	stream->index = out - stream->buffer;
+	return;
+
+fallback:
+	X86_ATT_printInst(mi, stream, info);
+}
+
 /* Keep lookup misses out of the register writer and its stack frame. */
 __attribute__((section(".cs_x86_att_forms_text")))
 static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
@@ -315,12 +316,8 @@ static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 	const unsigned index = att_output_index[att_output_slot(opcode)];
 	const struct X86ATTOutputForm *form = &att_output_forms[index];
 	if (index && form->opcode == opcode) {
-		if (index < X86_ATT_MEMORY_FIRST) {
-			print_att_vector_row(mi, stream, info, form);
-			return;
-		}
-		if (print_att32_memory(mi, stream, form))
-			return;
+		print_att_vector_row(mi, stream, info, form, index >= X86_ATT_MEMORY_FIRST);
+		return;
 	}
 	__attribute__((musttail)) return X86_ATT_printInst(mi, stream, info);
 }
