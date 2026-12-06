@@ -161,6 +161,12 @@ are maintained by `suite/auto-sync/inc_patches/X86/06_integer_vector_moves.patch
 `unit_x86_integer_vector_access`. Regenerate the legacy packed memory output with
 `x86_simple_output --legacy-packed-memory` after updating these rows.
 
+When x86 operand access or flag effects change, rebuild the full x86 static
+archive. Link `suite/synctools/x86_access_rows.c` directly against
+`libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
+`unit_x86_opcode_access_rows` checks every index, operand byte and flag
+against the canonical mapping.
+
 After changing `X86ImmSize.inc` or either `X86GenInstrInfo*.inc` enum, run
 `python3 suite/synctools/x86_immediate_sizes.py`, then run it with `--check`.
 The generated immediate-size lookup preserves the original metadata and uses
