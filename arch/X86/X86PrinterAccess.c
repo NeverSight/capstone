@@ -40,17 +40,49 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
 	return row->access;
 }
 
-static const uint8_t gpr_number[] X86_ACCESS_DATA = {
-	[X86_EAX] = 16, [X86_ECX] = 17, [X86_EDX] = 18, [X86_EBX] = 19,
-	[X86_ESP] = 20, [X86_EBP] = 21, [X86_ESI] = 22, [X86_EDI] = 23,
+#define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_forms_data")))
+static const uint8_t att_register_numbers[] X86_ATT_FORM_DATA = {
+	[X86_XMM0] = 1, [X86_XMM1] = 2, [X86_XMM2] = 3, [X86_XMM3] = 4,
+	[X86_XMM4] = 5, [X86_XMM5] = 6, [X86_XMM6] = 7, [X86_XMM7] = 8,
+	[X86_YMM0] = 9, [X86_YMM1] = 10, [X86_YMM2] = 11, [X86_YMM3] = 12,
+	[X86_YMM4] = 13, [X86_YMM5] = 14, [X86_YMM6] = 15, [X86_YMM7] = 16,
+	[X86_EAX] = 17, [X86_ECX] = 18, [X86_EDX] = 19, [X86_EBX] = 20,
+	[X86_ESP] = 21, [X86_EBP] = 22, [X86_ESI] = 23, [X86_EDI] = 24,
 };
-static const char gpr_name[][4] X86_ACCESS_DATA = {
-	"%eax", "%ecx", "%edx", "%ebx", "%esp", "%ebp", "%esi", "%edi",
+
+struct X86ATTRegister {
+	char text[8];
+	uint16_t reg;
+	uint8_t size;
+	uint8_t length;
 };
-static const x86_reg gpr_public[] X86_ACCESS_DATA = {
-	X86_REG_EAX, X86_REG_ECX, X86_REG_EDX, X86_REG_EBX,
-	X86_REG_ESP, X86_REG_EBP, X86_REG_ESI, X86_REG_EDI,
+static const struct X86ATTRegister att_registers[] X86_ATT_FORM_DATA = {
+	{ "%xmm0", X86_REG_XMM0, 16, 5 },
+	{ "%xmm1", X86_REG_XMM1, 16, 5 },
+	{ "%xmm2", X86_REG_XMM2, 16, 5 },
+	{ "%xmm3", X86_REG_XMM3, 16, 5 },
+	{ "%xmm4", X86_REG_XMM4, 16, 5 },
+	{ "%xmm5", X86_REG_XMM5, 16, 5 },
+	{ "%xmm6", X86_REG_XMM6, 16, 5 },
+	{ "%xmm7", X86_REG_XMM7, 16, 5 },
+	{ "%ymm0", X86_REG_YMM0, 32, 5 },
+	{ "%ymm1", X86_REG_YMM1, 32, 5 },
+	{ "%ymm2", X86_REG_YMM2, 32, 5 },
+	{ "%ymm3", X86_REG_YMM3, 32, 5 },
+	{ "%ymm4", X86_REG_YMM4, 32, 5 },
+	{ "%ymm5", X86_REG_YMM5, 32, 5 },
+	{ "%ymm6", X86_REG_YMM6, 32, 5 },
+	{ "%ymm7", X86_REG_YMM7, 32, 5 },
+	{ "%eax", X86_REG_EAX, 4, 4 },
+	{ "%ecx", X86_REG_ECX, 4, 4 },
+	{ "%edx", X86_REG_EDX, 4, 4 },
+	{ "%ebx", X86_REG_EBX, 4, 4 },
+	{ "%esp", X86_REG_ESP, 4, 4 },
+	{ "%ebp", X86_REG_EBP, 4, 4 },
+	{ "%esi", X86_REG_ESI, 4, 4 },
+	{ "%edi", X86_REG_EDI, 4, 4 },
 };
+#undef X86_ATT_FORM_DATA
 #undef X86_ACCESS_DATA
 
 CAPSTONE_INTERNAL cs_err __real_X86_option(cs_struct *handle,
@@ -61,26 +93,19 @@ static inline unsigned register_number(const MCOperand *op)
 {
 	if (!MCOperand_isReg(op))
 		return 32;
-	unsigned reg = MCOperand_getReg(op);
-	if (reg - X86_XMM0 < 8)
-		return reg - X86_XMM0;
-	if (reg - X86_YMM0 < 8)
-		return reg - X86_YMM0 + 8;
-	if (reg < ARR_SIZE(gpr_number) && gpr_number[reg])
-		return gpr_number[reg];
-	return 32;
+	const unsigned reg = MCOperand_getReg(op);
+	return reg < ARR_SIZE(att_register_numbers) && att_register_numbers[reg] ?
+		att_register_numbers[reg] - 1 : 32;
 }
 
 __attribute__((section(".cs_x86_att_forms_text")))
 static inline char *write_register(char *out, unsigned number)
 {
-	if (number >= 16) {
-		memcpy(out, gpr_name[number - 16], 4);
-		return out + 4;
-	}
-	memcpy(out, number < 8 ? "%xmm" : "%ymm", 4);
-	out[4] = '0' + (number & 7);
-	return out + 5;
+	const struct X86ATTRegister *reg = &att_registers[number];
+	/* The private stream has room for the widest token. The next
+	 * operand or the final terminator covers the unused bytes. */
+	memcpy(out, reg->text, sizeof(reg->text));
+	return out + reg->length;
 }
 
 __attribute__((section(".cs_x86_att_forms_text"), noinline))
@@ -115,14 +140,10 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
 		for (unsigned i = 0; i < count; ++i) {
 			cs_x86_op *op = &x86->operands[i];
 			const unsigned n = regs[i];
-			x86_reg reg;
-			if (n >= 16)
-				reg = gpr_public[n - 16];
-			else
-				reg = n < 8 ? X86_REG_XMM0 + n : X86_REG_YMM0 + n - 8;
+			const struct X86ATTRegister *reg = &att_registers[n];
 			op->type = X86_OP_REG;
-			op->reg = reg;
-			op->size = mi->csh->regsize_map[reg];
+			op->reg = reg->reg;
+			op->size = reg->size;
 			const unsigned permission = row->access[count - 1 - i];
 			op->access = permission == CS_AC_IGNORE ? 0 : permission;
 		}

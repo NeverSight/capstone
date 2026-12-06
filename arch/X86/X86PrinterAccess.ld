@@ -9,6 +9,7 @@ SECTIONS
     *(.cs_x86_operand_access_text)
     *libcapstone_x86_printer_access.a:(.text .text.*)
     *(.cs_x86_att_forms_text)
+    *(.cs_x86_att_forms_data)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
