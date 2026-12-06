@@ -1377,7 +1377,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
        AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
        AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
        AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8
+       AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
+            OR (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"
+                AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"))
        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
@@ -1388,12 +1391,22 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
-        set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+            set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
+            target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+        endif()
         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
-        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+            set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccessAArch64.ld")
+            target_compile_definitions(capstone_build_settings INTERFACE
+                "$<$<CONFIG:Release>:X86_AARCH64_ATT_MISS_WRAP>")
+            target_link_options(capstone_static INTERFACE
+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeI386Full>>")
+        else()
+            set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+        endif()
         target_link_libraries(capstone_static INTERFACE
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
         target_link_options(capstone_static INTERFACE

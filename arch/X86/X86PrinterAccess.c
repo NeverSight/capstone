@@ -972,3 +972,29 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
 							    insn, length, request);
 }
+
+#ifdef X86_AARCH64_ATT_MISS_WRAP
+/* The private i386 reader already has an output miss call. Keep its normal
+ * layout and extend that call only in the mixed AArch64 link. */
+CAPSTONE_INTERNAL CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_miss_text"), noinline, minsize))
+bool __wrap_X86_decodeI386Full(cs_struct *handle, const uint8_t *code,
+				  size_t size, cs_insn *insn, uint16_t *length,
+				  bool batch)
+{
+	if (CS_DECODE_UNLIKELY(handle->syntax == CS_OPT_SYNTAX_ATT)) {
+		const unsigned opcode = code[0];
+		if ((opcode & 0xf0) == 0x80) {
+			__attribute__((musttail)) return X86_decodeATT32Scalar(
+				handle, code, size, insn, length, batch);
+		}
+		if (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
+		    opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5) {
+			__attribute__((musttail)) return X86_decodeATT32Record(
+				handle, code, size, insn, length, batch);
+		}
+	}
+	__attribute__((musttail)) return cs_decode_full_insn(
+		handle, code, size, insn, length, batch);
+}
+#endif

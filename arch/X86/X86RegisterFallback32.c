@@ -33,6 +33,12 @@ void X86_writeRegisterImmediate32(cs_insn *insn, const struct X86SimpleOutput *r
 }
 #endif
 
+#ifdef X86_AARCH64_ATT_MISS_WRAP
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeI386Full(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length, cs_record_request request);
+#endif
+
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 			     size_t size, cs_insn *insn, uint16_t *insn_size,
@@ -78,7 +84,11 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 		}
 #endif
 	}
+#ifdef X86_AARCH64_ATT_MISS_WRAP
+	return X86_decodeI386Full(handle, code, size, insn, insn_size, batch);
+#else
 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+#endif
 }
 #endif
 #endif

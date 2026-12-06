@@ -1280,6 +1280,15 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	return true;
 }
 
+/* The archive's ordinary consumer resolves the private i386 fallback to
+ * the canonical decoder, at the same entry address. */
+#ifdef X86_AARCH64_ATT_MISS_WRAP
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeI386Full(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length, cs_record_request request)
+	__attribute__((alias("cs_decode_full_insn")));
+#endif
+
 #if defined(_MSC_VER)
 __declspec(noinline)
 #elif defined(__GNUC__)
