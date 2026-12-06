@@ -62,6 +62,9 @@ static void printCustomAliasOperand(MCInst *MI, uint64_t Address,
 				    unsigned OpIdx, unsigned PrintMethodIdx,
 				    SStream *OS);
 #endif
+#ifdef RISCV_MIXED_SHORT_REGISTER_APPEND
+CAPSTONE_INTERNAL void RISCV_appendRegister(SStream *O, const char *name);
+#endif
 static inline void printRegName(SStream *O, MCRegister Reg);
 static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
 // Include the auto-generated portion of the assembly writer.
@@ -130,6 +133,8 @@ static inline void printRegName(SStream *O, MCRegister Reg)
 		return;
 	}
 	SStream_concat0(O, name);
+#elif defined(RISCV_MIXED_SHORT_REGISTER_APPEND)
+	RISCV_appendRegister(markup_OS(O, Markup_Register), doGetRegisterName(Reg));
 #else
 	SStream_concat0(markup_OS(O, Markup_Register), doGetRegisterName(Reg));
 #endif

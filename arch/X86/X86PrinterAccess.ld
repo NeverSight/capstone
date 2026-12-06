@@ -10,6 +10,7 @@ SECTIONS
     *libcapstone_x86_printer_access.a:(.text .text.*)
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_forms_data)
+    *(.cs_riscv_register_append_text)
     *(.cs_x86_att_record_text)
     *(.cs_x86_att_record_data)
   }
