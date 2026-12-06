@@ -32,7 +32,7 @@ struct X86ATTOutputForm {
 #include "X86GenOpcodeAccess.inc"
 
 #define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_record_data")))
-#define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_forms_data")))
+#define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
 #define X86_ATT_STRING_DATA X86_ACCESS_DATA
 #include "X86GenATTResolvedOutput.inc"
 #undef X86_ATT_STRING_DATA
@@ -59,14 +59,14 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
 }
 
 #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_forms_data")))
-static const uint8_t att_register_numbers[] X86_ATT_FORM_DATA = {
-	[X86_XMM0] = 1, [X86_XMM1] = 2, [X86_XMM2] = 3, [X86_XMM3] = 4,
-	[X86_XMM4] = 5, [X86_XMM5] = 6, [X86_XMM6] = 7, [X86_XMM7] = 8,
-	[X86_YMM0] = 9, [X86_YMM1] = 10, [X86_YMM2] = 11, [X86_YMM3] = 12,
-	[X86_YMM4] = 13, [X86_YMM5] = 14, [X86_YMM6] = 15, [X86_YMM7] = 16,
-	[X86_EAX] = 17, [X86_ECX] = 18, [X86_EDX] = 19, [X86_EBX] = 20,
-	[X86_ESP] = 21, [X86_EBP] = 22, [X86_ESI] = 23, [X86_EDI] = 24,
+static const uint8_t att_gpr_numbers[] X86_ATT_FORM_DATA = {
+	[X86_EAX - X86_EAX] = 17, [X86_ECX - X86_EAX] = 18,
+	[X86_EDX - X86_EAX] = 19, [X86_EBX - X86_EAX] = 20,
+	[X86_ESP - X86_EAX] = 21, [X86_EBP - X86_EAX] = 22,
+	[X86_ESI - X86_EAX] = 23, [X86_EDI - X86_EAX] = 24,
 };
+typedef char X86ATTVectorsAreContiguous[(X86_XMM7 == X86_XMM0 + 7 &&
+	X86_YMM0 == X86_XMM0 + 32 && X86_YMM7 == X86_YMM0 + 7) ? 1 : -1];
 
 struct X86ATTRegister {
 	char text[5];
@@ -113,8 +113,12 @@ static inline unsigned register_number(const MCOperand *op)
 	if (!MCOperand_isReg(op))
 		return 32;
 	const unsigned reg = MCOperand_getReg(op);
-	return reg < ARR_SIZE(att_register_numbers) && att_register_numbers[reg] ?
-		att_register_numbers[reg] - 1 : 32;
+	const unsigned vector = reg - X86_XMM0;
+	if ((vector & ~39u) == 0)
+		return (vector & 7u) + ((vector >> 2) & 8u);
+	const unsigned gpr = reg - X86_EAX;
+	return gpr < ARR_SIZE(att_gpr_numbers) && att_gpr_numbers[gpr] ?
+		att_gpr_numbers[gpr] - 1 : 32;
 }
 
 __attribute__((section(".cs_x86_att_forms_text")))
@@ -194,7 +198,7 @@ fallback:
 	X86_ATT_printInst(mi, stream, info);
 }
 
-static char *write_att32_displacement(char *out, int32_t disp, bool absolute)
+static inline __attribute__((always_inline)) char *write_att32_displacement(char *out, int32_t disp, bool absolute)
 {
 	uint32_t magnitude = (uint32_t)disp;
 	if (!absolute && disp < 0) {
@@ -275,7 +279,10 @@ bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputFo
 	char *out = stream->buffer;
 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
 	const unsigned length = form->mnemonic & 31;
-	memcpy(out, mnemonic, length);
+	if (length <= 8)
+		memcpy(out, mnemonic, 8);
+	else
+		memcpy(out, mnemonic, 16);
 	out += length;
 	for (unsigned i = 0; i < count; ++i) {
 		if (i) {
@@ -305,7 +312,7 @@ __attribute__((section(".cs_x86_att_forms_text")))
 static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 {
 	const unsigned opcode = MCInst_getOpcode(mi);
-	const unsigned index = att_output_index[X86_ATT_OUTPUT_SLOT(opcode)];
+	const unsigned index = att_output_index[att_output_slot(opcode)];
 	const struct X86ATTOutputForm *form = &att_output_forms[index];
 	if (index && form->opcode == opcode) {
 		if (index < X86_ATT_MEMORY_FIRST) {

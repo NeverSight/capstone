@@ -18,6 +18,7 @@ SECTIONS
   {
     *(.cs_x86_operand_access_rodata)
     *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
+    *(.cs_x86_att_index_rodata)
     . = ALIGN(CONSTANT(COMMONPAGESIZE));
   }
 }
