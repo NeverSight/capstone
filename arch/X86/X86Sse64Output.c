@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
 #endif
 #endif
 
+#ifdef X86_AMD64_ATTEVEX_OUTPUT
+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+					   size_t *size, uint64_t *address, cs_insn *insn);
+#endif
 CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
 					  size_t *size, uint64_t *address,
 					  cs_insn *insn)
@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
 #ifdef CS_DECODE_TRY_OUTPUT
 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
 	if (handle && handle->arch == CS_ARCH_X86 &&
-	    handle->mode == CS_MODE_64 && !handle->no_text)
+	    handle->mode == CS_MODE_64 && !handle->no_text) {
+#ifdef X86_AMD64_ATTEVEX_OUTPUT
+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
+			return X86_disasmIterATT64(ud, code, size, address, insn);
+#endif
 		return cs_disasm_iter_core(ud, code, size, address, insn);
+	}
 #endif
 	return X86_disasmIter32(ud, code, size, address, insn);
 }

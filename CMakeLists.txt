@@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
+            target_sources(capstone_x86_native PRIVATE
+                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")

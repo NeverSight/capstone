@@ -57,5 +57,10 @@ SECTIONS
     *(.cs_x86_pe32_scan_text)
     *(.cs_x86_pe32_scan_rodata)
   }
+  .cs_x86_att_evex :
+  {
+    *(.cs_x86_att_evex_text)
+    *(.cs_x86_att_evex_rodata)
+  }
 }
 INSERT AFTER .bss;
