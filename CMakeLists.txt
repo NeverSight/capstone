@@ -1368,6 +1368,32 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
     target_include_directories(capstone_static PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     )
+    # Isolate the optimized reader in the measured mixed static build. GNU ld
+    # places the two new sections after the existing backend code and tables.
+    if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+       AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+       AND NOT CAPSTONE_X86_REDUCE AND NOT CAPSTONE_X86_ATT_DISABLE
+       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
+       AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
+       AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
+       AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL arch/X86/X86PrinterAccess.c)
+        target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
+        set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+
+        set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+        target_link_libraries(capstone_static INTERFACE
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
+        target_link_options(capstone_static INTERFACE
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
+        set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
+    endif()
 endif()
 
 if(CAPSTONE_BUILD_SHARED_LIBS)
