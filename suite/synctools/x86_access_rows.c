@@ -15,6 +15,7 @@
 struct X86OpcodeAccess {
 	uint64_t flags;
 	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+	uint16_t mnemonic;
 };
 
 #ifdef X86_VERIFY_ACCESS_ROWS
@@ -92,9 +93,15 @@ int main(void)
 		printf("\t{ UINT64_C(0x%" PRIx64 "), { ", rows[i].flags);
 		for (unsigned j = 0; j < sizeof(rows[i].access); ++j)
 			printf("%s%u", j ? ", " : "", rows[i].access[j]);
-		puts(" } },");
+		puts(" }, 0 },");
 	}
+	puts("#ifdef X86_ACCESS_ATT_REGISTER_FORMS");
+	puts("#include \"X86GenATTAccessRows.inc\"");
+	puts("#endif");
 	puts("};");
+	puts("#ifdef X86_ACCESS_ATT_REGISTER_FORMS");
+	puts("#include \"X86GenATTVectorRows.inc\"");
+	puts("#else");
 	printf("static const %s opcode_access_index[] X86_ACCESS_DATA = {\n",
 	       count - 1 <= UINT8_MAX ? "uint8_t" : "uint16_t");
 	for (unsigned i = 0; i < ARR_SIZE(opcode_rows); ++i) {
@@ -104,6 +111,7 @@ int main(void)
 		putchar(i % 16 == 15 || i + 1 == ARR_SIZE(opcode_rows) ? '\n' : ' ');
 	}
 	puts("};");
+	puts("#endif");
 #endif
 	return ferror(stdout) ? 1 : 0;
 }

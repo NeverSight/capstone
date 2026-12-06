@@ -167,6 +167,9 @@ archive. Link `suite/synctools/x86_access_rows.c` directly against
 `unit_x86_opcode_access_rows` checks every index, operand byte and flag
 against the canonical mapping.
 
+After regenerating the full AT&T writer or operand access rows, run
+python3 suite/synctools/x86_att_register_forms.py and then run it with --check.
+
 After changing `X86ImmSize.inc` or either `X86GenInstrInfo*.inc` enum, run
 `python3 suite/synctools/x86_immediate_sizes.py`, then run it with `--check`.
 The generated immediate-size lookup preserves the original metadata and uses

@@ -1393,6 +1393,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
         target_link_options(capstone_static INTERFACE
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS

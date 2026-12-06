@@ -7,10 +7,13 @@ SECTIONS
   .cs_x86_operand_access_text ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
     *(.cs_x86_operand_access_text)
+    *libcapstone_x86_printer_access.a:(.text .text.*)
+    *(.cs_x86_att_forms_text)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
     *(.cs_x86_operand_access_rodata)
+    *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
   }
 }
 INSERT AFTER .bss;
