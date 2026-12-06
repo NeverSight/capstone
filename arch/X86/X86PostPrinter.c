@@ -4,13 +4,29 @@
 #ifdef CAPSTONE_HAS_X86
 #include "X86Mapping.h"
 
-#ifdef X86_SEPARATE_POSTPRINTER
+#if defined(X86_SEPARATE_POSTPRINTER) || defined(X86_STATIC_POSTPRINTER)
 #include <string.h>
+
+#ifdef X86_STATIC_POSTPRINTER
+CAPSTONE_INTERNAL void __real_X86_postprinter(csh handle, cs_insn *insn,
+					     SStream *mnem, MCInst *mci);
+#define X86_POSTPRINTER_ENTRY __wrap_X86_postprinter
+#define X86_POSTPRINTER_FALLBACK __real_X86_postprinter
+#define X86_POSTPRINTER_CODE ".cs_x86_operand_access_text"
+#else
+#define X86_POSTPRINTER_ENTRY X86_postprinter
+#define X86_POSTPRINTER_FALLBACK X86_postprinter_full
+#define X86_POSTPRINTER_CODE ".cs_x86_postprinter_text"
+#endif
 
 #ifdef X86_VEX_PLAIN_DETAIL
 #include "../../utils.h"
 #include "X86FeatureExtension.h"
+#ifdef X86_STATIC_POSTPRINTER
+#pragma clang section rodata = ".cs_x86_operand_access_rodata"
+#else
 #pragma clang section rodata = ".cs_x86_postprinter_data"
+#endif
 #include "X86GenVexPlainDetail.inc"
 #pragma clang section rodata = ""
 
@@ -28,8 +44,11 @@ static inline bool plainVexDetail(const cs_insn *insn, const MCInst *mci)
 #endif
 
 /* Preserve custom broadcast spellings, which may appear on a scalar operand. */
-__attribute__((section(".cs_x86_postprinter_text")))
-void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+#ifdef X86_STATIC_POSTPRINTER
+CAPSTONE_INTERNAL
+#endif
+__attribute__((section(X86_POSTPRINTER_CODE)))
+void X86_POSTPRINTER_ENTRY(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
 {
 	if (insn && insn->id != X86_INS_VPCMP) {
 		if (!insn->detail)
@@ -42,7 +61,7 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
 		if (broadcast_only && !strchr(mnem->buffer, '{'))
 			return;
 	}
-	X86_postprinter_full(handle, insn, mnem, mci);
+	X86_POSTPRINTER_FALLBACK(handle, insn, mnem, mci);
 }
 #endif
 #endif

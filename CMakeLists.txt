@@ -1381,7 +1381,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
-        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL arch/X86/X86PrinterAccess.c)
+        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL
+            arch/X86/X86PrinterAccess.c arch/X86/X86PostPrinter.c)
+        target_compile_definitions(capstone_x86_printer_access PRIVATE
+            X86_STATIC_POSTPRINTER X86_VEX_PLAIN_DETAIL)
         target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
@@ -1390,6 +1393,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
         target_link_options(capstone_static INTERFACE
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
