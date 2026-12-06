@@ -11,16 +11,33 @@
 #define GET_REGINFO_ENUM
 #include "X86GenRegisterInfo.inc"
 
+#define GET_INSTRINFO_ENUM
+#include "X86GenInstrInfo.inc"
+
 struct X86OpcodeAccess {
 	uint64_t flags;
 	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
 	uint16_t mnemonic;
 };
 
+struct X86ATTOutputForm {
+	uint16_t opcode;
+	uint16_t mnemonic;
+	uint8_t layout;
+	uint8_t access;
+};
+
 #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
-#define X86_ACCESS_ATT_REGISTER_FORMS
+#define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data")))
 #include "X86GenOpcodeAccess.inc"
-#undef X86_ACCESS_ATT_REGISTER_FORMS
+
+#define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_forms_data")))
+#define X86_ATT_STRING_DATA X86_ACCESS_DATA
+#include "X86GenATTResolvedOutput.inc"
+#undef X86_ATT_STRING_DATA
+#undef X86_ATT_INDEX_DATA
+#undef X86_ATT_OUTPUT_DATA
 
 CAPSTONE_INTERNAL const uint8_t *__real_X86_get_op_access(cs_struct *h,
 							  unsigned int id,
@@ -52,11 +69,12 @@ static const uint8_t att_register_numbers[] X86_ATT_FORM_DATA = {
 };
 
 struct X86ATTRegister {
-	char text[8];
-	uint16_t reg;
+	char text[5];
+	uint8_t reg;
 	uint8_t size;
 	uint8_t length;
 };
+typedef char X86ATTRegisterIdFits[(X86_REG_YMM7 <= UINT8_MAX && X86_REG_EDI <= UINT8_MAX) ? 1 : -1];
 static const struct X86ATTRegister att_registers[] X86_ATT_FORM_DATA = {
 	{ "%xmm0", X86_REG_XMM0, 16, 5 },
 	{ "%xmm1", X86_REG_XMM1, 16, 5 },
@@ -109,9 +127,9 @@ static inline char *write_register(char *out, unsigned number)
 	return out + reg->length;
 }
 
-__attribute__((section(".cs_x86_att_forms_text"), noinline))
+__attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
 static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
-				 unsigned index)
+				 const struct X86ATTOutputForm *form)
 {
 	if (mi->assembly[0] ||
 	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] ||
@@ -119,8 +137,7 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
 	    stream->index || stream->is_closed || stream->markup_stream ||
 	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
 		goto fallback;
-	const struct X86OpcodeAccess *row = &x86_access_rows[index];
-	const unsigned recipe = att_register_operands[index - X86_ATT_REGISTER_FIRST];
+	const unsigned recipe = form->layout;
 	const unsigned count = recipe >> 6;
 	/* Selected actions refer only to these already decoded operands. */
 	unsigned r0 = register_number(MCInst_getOperand(mi, recipe & 3));
@@ -134,6 +151,7 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
 		cs_x86 *x86 = &mi->flat_insn->detail->x86;
 		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
 			goto fallback;
+		const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
 		x86->eflags = row->flags;
 		/* The generator verifies one access entry per printed operand. */
 		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
@@ -153,8 +171,8 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
 
 	/* The mnemonic includes its tab. A short copy is covered by even the
 	 * single-register output. Only multi-register rows have longer names. */
-	const char *mnemonic = att_register_mnemonics + (row->mnemonic >> 5);
-	const unsigned length = row->mnemonic & 31;
+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+	const unsigned length = form->mnemonic & 31;
 	if (length <= 8)
 		memcpy(stream->buffer, mnemonic, 8);
 	else
@@ -176,17 +194,126 @@ fallback:
 	X86_ATT_printInst(mi, stream, info);
 }
 
+static char *write_att32_displacement(char *out, int32_t disp, bool absolute)
+{
+	uint32_t magnitude = (uint32_t)disp;
+	if (!absolute && disp < 0) {
+		*out++ = '-';
+		magnitude = 0u - magnitude;
+	}
+	if (magnitude <= HEX_THRESHOLD) {
+		*out++ = '0' + magnitude;
+		return out;
+	}
+	*out++ = '0';
+	*out++ = 'x';
+	for (int shift = (31 - __builtin_clz(magnitude)) & ~3; shift >= 0; shift -= 4)
+		*out++ = "0123456789abcdef"[(magnitude >> shift) & 15];
+	return out;
+}
+
+static __attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
+bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputForm *form)
+{
+	if (mi->assembly[0] ||
+	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] || mi->x86_prefix[1] ||
+	    mi->has_imm || mi->csh->doing_mem || mi->csh->imm_unsigned ||
+	    stream->index || stream->is_closed || stream->markup_stream ||
+	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
+		return false;
+
+	const unsigned address = form->layout & 3;
+	const unsigned count = (form->layout >> 2) & 3;
+	const unsigned width = 4u << ((form->layout >> 4) & 3);
+	const bool store = (form->layout & 0x40) != 0;
+	const MCOperand *base_op = MCInst_getOperand(mi, address + X86_AddrBaseReg);
+	const unsigned index = MCOperand_getReg(MCInst_getOperand(mi, address + X86_AddrIndexReg));
+	const unsigned segment = MCOperand_getReg(MCInst_getOperand(mi, address + X86_AddrSegmentReg));
+	const MCOperand *disp_op = MCInst_getOperand(mi, address + X86_AddrDisp);
+	if (segment || (index && index != X86_EIZ) || !MCOperand_isImm(disp_op))
+		return false;
+	const bool absolute = !MCOperand_getReg(base_op);
+	const unsigned base = absolute ? 0 : register_number(base_op);
+	if (absolute ? index != 0 : base < 16 || base >= 24)
+		return false;
+	const int64_t displacement = MCOperand_getImm(disp_op);
+	if (displacement != (int32_t)displacement)
+		return false;
+
+	const unsigned dst = register_number(MCInst_getOperand(mi, store ? 5 : 0));
+	const unsigned src = count == 3 ? register_number(MCInst_getOperand(mi, 1)) : 0;
+	if ((dst | src) >= 24)
+		return false;
+
+	const unsigned memory = store ? 1 : 0;
+	if (detail_is_set(mi)) {
+		cs_x86 *x86 = &mi->flat_insn->detail->x86;
+		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
+			return false;
+		x86->eflags = 0;
+		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
+		for (unsigned i = 0; i < count; ++i) {
+			cs_x86_op *operand = &x86->operands[i];
+			operand->size = width;
+			operand->access = (form->access >> (2 * i)) & 3;
+			if (i == memory) {
+				operand->type = X86_OP_MEM;
+				operand->mem.base = absolute ? X86_REG_INVALID : att_registers[base].reg;
+				operand->mem.segment = X86_REG_INVALID;
+				operand->mem.index = X86_REG_INVALID;
+				operand->mem.scale = 1;
+				operand->mem.disp = displacement;
+			} else {
+				const unsigned reg = i == 1 && count == 3 ? src : dst;
+				operand->type = X86_OP_REG;
+				operand->reg = att_registers[reg].reg;
+			}
+		}
+		x86->op_count = count;
+	}
+
+	char *out = stream->buffer;
+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+	const unsigned length = form->mnemonic & 31;
+	memcpy(out, mnemonic, length);
+	out += length;
+	for (unsigned i = 0; i < count; ++i) {
+		if (i) {
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+		if (i != memory) {
+			out = write_register(out, i == 1 && count == 3 ? src : dst);
+			continue;
+		}
+		if (displacement || absolute)
+			out = write_att32_displacement(out, (int32_t)displacement, absolute);
+		if (!absolute) {
+			*out++ = '(';
+			out = write_register(out, base);
+			*out++ = ')';
+		}
+	}
+	*out = '\0';
+	stream->index = out - stream->buffer;
+	return true;
+}
+
+
 /* Keep lookup misses out of the register writer and its stack frame. */
 __attribute__((section(".cs_x86_att_forms_text")))
 static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 {
 	const unsigned opcode = MCInst_getOpcode(mi);
-	if (opcode < ARR_SIZE(opcode_access_index)) {
-		const unsigned index = opcode_access_index[opcode];
-		if (index >= X86_ATT_REGISTER_FIRST) {
-			print_att_vector_row(mi, stream, info, index);
+	const unsigned index = att_output_index[X86_ATT_OUTPUT_SLOT(opcode)];
+	const struct X86ATTOutputForm *form = &att_output_forms[index];
+	if (index && form->opcode == opcode) {
+		if (index < X86_ATT_MEMORY_FIRST) {
+			print_att_vector_row(mi, stream, info, form);
 			return;
 		}
+		if (print_att32_memory(mi, stream, form))
+			return;
 	}
 	__attribute__((musttail)) return X86_ATT_printInst(mi, stream, info);
 }
@@ -275,7 +402,8 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 
 	const unsigned modrm = header >> 24;
 	const unsigned vector_base = format == 1 ? 8 : 0;
-	const struct X86OpcodeAccess *row = &x86_access_rows[plan & 255];
+	const struct X86ATTOutputForm *form = &att_output_forms[(plan & 255) - X86_ATT_REGISTER_FIRST + 1];
+	const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
 	const unsigned rm = modrm & 7;
 	const unsigned registers[] = { (modrm >> 3) & 7, vvvv, rm };
 	const unsigned r0 = registers[recipe & 3] + vector_base;
@@ -306,8 +434,8 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 	*length = insn->size = sizeof(header);
 	memcpy(insn->bytes, &header, sizeof(header));
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	const char *mnemonic = att_register_mnemonics + (row->mnemonic >> 5);
-	memcpy(insn->mnemonic, mnemonic, (row->mnemonic & 31) - 1);
+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+	memcpy(insn->mnemonic, mnemonic, (form->mnemonic & 31) - 1);
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = write_register(insn->op_str, r0);
 	memcpy(out, ", ", 2);
