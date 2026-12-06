@@ -1,6 +1,7 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
+#include "../../cs_disasm_internal.h"
 #include "../../utils.h"
 #include "../../Mapping.h"
 #include "X86BaseInfo.h"
@@ -203,4 +204,121 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
 						      X86_ATT_printInst;
 	}
 	return error;
+}
+
+#define X86_ATT_RECORD_CODE __attribute__((section(".cs_x86_att_record_text"), minsize))
+
+/* Keep the small lookup beside the specialized code. This page is already
+ * mapped, so the record reader leaves the end of the ELF image unchanged. */
+#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_VEX_RECORD_PUBLIC_SHIFT 8
+#define X86_VEX_RECORD_RECIPE_SHIFT 20
+#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
+#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
+typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
+#include "X86GenATT32VexRegister.inc"
+#undef X86_ATT_READ_DATA
+
+static inline void set_att_register_detail(cs_x86 *x86,
+					   const struct X86OpcodeAccess *row,
+					   unsigned count, const unsigned regs[3])
+{
+	x86->eflags = row->flags;
+	for (unsigned i = 0; i < count; ++i) {
+		cs_x86_op *op = &x86->operands[i];
+		const unsigned n = regs[i];
+		const struct X86ATTRegister *reg = &att_registers[n];
+		op->type = X86_OP_REG;
+		op->reg = reg->reg;
+		op->size = reg->size;
+		const unsigned permission = row->access[count - 1 - i];
+		op->access = permission == CS_AC_IGNORE ? 0 : permission;
+	}
+	x86->op_count = count;
+}
+
+CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
+X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (!code || size < sizeof(uint32_t))
+		goto fallback;
+	uint32_t header;
+	memcpy(&header, code, sizeof(header));
+	if ((header >> 30) != 3)
+		goto fallback;
+
+	const unsigned prefix = header & 65535;
+	const unsigned flags = prefix >> 8;
+	const unsigned opcode = (header >> 16) & 255;
+	const bool vex = (prefix & 0xc3ff) == 0xc1c5;
+	unsigned format;
+	if (vex)
+		format = (flags >> 2) & 1;
+	else if (prefix == 0x0f66)
+		format = 2;
+	else if (prefix == 0x0ff3)
+		format = 3;
+	else
+		goto fallback;
+
+	const uint32_t plan = att_simd_opcodes[att_simd_index[opcode]][format];
+	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
+	const unsigned count = recipe >> 6;
+	const unsigned vvvv = (~flags >> 3) & 7;
+	if (!plan || (vex && count == 2 && vvvv))
+		goto fallback;
+	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
+	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
+	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+
+	const unsigned modrm = header >> 24;
+	const unsigned vector_base = format == 1 ? 8 : 0;
+	const struct X86OpcodeAccess *row = &x86_access_rows[plan & 255];
+	const unsigned rm = modrm & 7;
+	const unsigned registers[] = { (modrm >> 3) & 7, vvvv, rm };
+	const unsigned r0 = registers[recipe & 3] + vector_base;
+	const unsigned r1 = registers[(recipe >> 2) & 3] + vector_base;
+	const unsigned r2 = registers[(recipe >> 4) & 3] + vector_base;
+
+	if (insn->detail) {
+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (handle->detail_opt & CS_OPT_ON) {
+			cs_x86 *x86 = &insn->detail->x86;
+			x86->prefix[2] = format == 2 ? 0x66 : 0;
+			x86->opcode[0] = vex ? 0xc5 : 0x0f;
+			x86->opcode[1] = vex ? flags : opcode;
+			x86->addr_size = 4;
+			x86->modrm = modrm;
+			x86->encoding.modrm_offset = 3;
+			const unsigned printed_registers[] = { r0, r1, r2 };
+			set_att_register_detail(x86, row, count, printed_registers);
+			insn->detail->groups[0] = !vex ? X86_GRP_SSE2 :
+						   plan & X86_VEX_RECORD_AVX2 ? X86_GRP_AVX2 : X86_GRP_AVX;
+			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
+			if (no_vlx)
+				insn->detail->groups[1] = X86_GRP_NOVLX;
+			insn->detail->groups_count = 1 + no_vlx;
+		}
+	}
+	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
+	*length = insn->size = sizeof(header);
+	memcpy(insn->bytes, &header, sizeof(header));
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	const char *mnemonic = att_register_mnemonics + (row->mnemonic >> 5);
+	memcpy(insn->mnemonic, mnemonic, (row->mnemonic & 31) - 1);
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = write_register(insn->op_str, r0);
+	memcpy(out, ", ", 2);
+	out = write_register(out + 2, r1);
+	if (count == 3) {
+		memcpy(out, ", ", 2);
+		write_register(out + 2, r2);
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+}
 }

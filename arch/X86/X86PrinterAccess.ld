@@ -10,11 +10,14 @@ SECTIONS
     *libcapstone_x86_printer_access.a:(.text .text.*)
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_forms_data)
+    *(.cs_x86_att_record_text)
+    *(.cs_x86_att_record_data)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
     *(.cs_x86_operand_access_rodata)
     *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
+    . = ALIGN(CONSTANT(COMMONPAGESIZE));
   }
 }
 INSERT AFTER .bss;

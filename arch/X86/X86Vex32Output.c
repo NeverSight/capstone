@@ -222,7 +222,31 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
 #undef X86_FIXED_WIDE
 #undef X86_FIXED_OUTPUT
 #define CS_DECODE_TRY_OUTPUT tryOutput32
+#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+		    cs_insn *insn, uint16_t *length, bool batch);
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
+X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+		      cs_insn *insn, uint16_t *length, bool batch);
+
+static inline __attribute__((always_inline)) bool
+decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (handle->printer == X86_Intel_printInst)
+		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
+	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
+	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
+	    code[3] >= 0xc0 && X86_decodeATT32Record)
+		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+}
+#define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
+#else
 #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+#endif
 #include "../../cs_disasm_internal.h"
 #undef CS_DECODE_OUTPUT_MISS
 

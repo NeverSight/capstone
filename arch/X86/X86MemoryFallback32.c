@@ -202,9 +202,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		       cs_insn *insn, uint16_t *insn_size, bool batch)
 {
+#ifndef CAPSTONE_X86_ATT_PRIVATE_RECORDS
 	/* All register and memory miss handlers below produce Intel syntax. */
 	if (handle->printer != X86_Intel_printInst)
 		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+#endif
 	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
 }
 #endif
