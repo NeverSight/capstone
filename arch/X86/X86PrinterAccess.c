@@ -33,7 +33,7 @@ struct X86ATTOutputForm {
 
 #define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_record_data")))
 #define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
-#define X86_ATT_STRING_DATA X86_ACCESS_DATA
+#define X86_ATT_STRING_DATA __attribute__((section(".cs_x86_att_record_data")))
 #include "X86GenATTResolvedOutput.inc"
 #undef X86_ATT_STRING_DATA
 #undef X86_ATT_INDEX_DATA
@@ -75,7 +75,8 @@ struct X86ATTRegister {
 	uint8_t length;
 };
 typedef char X86ATTRegisterIdFits[(X86_REG_YMM7 <= UINT8_MAX && X86_REG_EDI <= UINT8_MAX) ? 1 : -1];
-static const struct X86ATTRegister att_registers[] X86_ATT_FORM_DATA = {
+static const struct X86ATTRegister att_registers[]
+	__attribute__((section(".cs_x86_att_index_rodata"), aligned(1))) = {
 	{ "%xmm0", X86_REG_XMM0, 16, 5 },
 	{ "%xmm1", X86_REG_XMM1, 16, 5 },
 	{ "%xmm2", X86_REG_XMM2, 16, 5 },
@@ -313,7 +314,7 @@ __attribute__((section(".cs_x86_att_forms_text")))
 static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 {
 	const unsigned opcode = MCInst_getOpcode(mi);
-	const unsigned index = att_output_index[att_output_slot(opcode)];
+	const unsigned index = att_output_index[X86_ATT_OUTPUT_SLOT(opcode)];
 	const struct X86ATTOutputForm *form = &att_output_forms[index];
 	if (index && form->opcode == opcode) {
 		print_att_vector_row(mi, stream, info, form, index >= X86_ATT_MEMORY_FIRST);
