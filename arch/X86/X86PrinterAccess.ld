@@ -50,6 +50,7 @@ SECTIONS
   {
     *(.cs_x86_att_alu_text)
     *(.cs_x86_att_alu_data)
+    *(.cs_x86_att_extra_text)
   }
 }
 INSERT AFTER .bss;

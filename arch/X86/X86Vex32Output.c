@@ -235,6 +235,157 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
 X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		      cs_insn *insn, uint16_t *length, bool batch);
 
+#ifdef __x86_64__
+/* The caller has taken the existing non-Intel output miss edge. */
+static CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_extra_text"), noinline, minsize))
+bool decodeATTExtra32(cs_struct *handle, const uint8_t *code, size_t size,
+		      cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (handle->syntax != CS_OPT_SYNTAX_ATT || batch || handle->no_text ||
+	    handle->mode != CS_MODE_32 || handle->imm_unsigned || handle->mnem_list ||
+	    handle->doing_mem || handle->disasm != X86_getInstruction ||
+	    handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
+	    cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+
+	const unsigned lead = code[0];
+	const bool push = lead == 0x68 || lead == 0x6a;
+	const bool ret = (lead & 0xfe) == 0xc2;
+	const struct X86SimpleOutput *row = NULL;
+	unsigned count, imm_size;
+	uint32_t magnitude;
+	int64_t immediate;
+	bool negative = false;
+	if (push || ret) {
+		imm_size = push ? (lead == 0x6a ? 1 : 4) : (lead == 0xc2 ? 2 : 0);
+		count = 1 + imm_size;
+		if (size < count)
+			goto fallback;
+		switch (imm_size) {
+		case 1:
+			immediate = (int8_t)code[1];
+			break;
+		case 2:
+			immediate = (unsigned)code[1] | (unsigned)code[2] << 8;
+			break;
+		case 4:
+			immediate = (uint32_t)X86_readDisp32(code + 1);
+			break;
+		default:
+			immediate = 0;
+			break;
+		}
+		negative = immediate < 0;
+		magnitude = negative ? (uint32_t)-immediate : (uint32_t)immediate;
+	} else {
+		const bool escaped = lead == 0x0f;
+		if (escaped && size < 2)
+			goto fallback;
+		const unsigned opcode = code[escaped];
+		if (escaped ? (opcode & 0xf0) != 0x80 :
+			      opcode - 0x70 >= 16 && opcode - 0xe8 >= 2 && opcode != 0xeb)
+			goto fallback;
+#ifdef X86_I386_MODRM_PLANS
+		const unsigned plan = x86_i386_modrm_plans[escaped][opcode] & X86_SCALAR_PLAN_MASK;
+#else
+		const unsigned plan = x86_simple_plans[0][escaped ? 3 : 0][opcode];
+#endif
+		if ((plan & 3) != X86_SIMPLE_RELATIVE)
+			goto fallback;
+		row = &x86_simple_outputs[plan >> 2];
+		imm_size = row->imm_size;
+		count = row->imm_offset + imm_size;
+		if (size < count)
+			goto fallback;
+		const uint8_t *bytes = code + row->imm_offset;
+		const int32_t delta = imm_size == 1 ? (int8_t)*bytes : X86_readDisp32(bytes);
+		magnitude = X86_relativeBranchTarget(CS_MODE_32, insn->address,
+						     count, delta, imm_size);
+		immediate = magnitude;
+	}
+
+	insn->id = row ? row->id : push ? X86_INS_PUSH : X86_INS_RET;
+	insn->size = *length = count;
+	memcpy(insn->bytes, code, count);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	if (row) {
+		memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+		if (lead == 0xe8)
+			insn->mnemonic[4] = 'l';
+	} else if (push) {
+		memcpy(insn->mnemonic, "pushl", 5);
+	} else {
+		memcpy(insn->mnemonic, "retl", 4);
+	}
+
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	if (imm_size) {
+		char *out = insn->op_str;
+		if (!row)
+			*out++ = '$';
+		if (negative)
+			*out++ = '-';
+		if (magnitude <= HEX_THRESHOLD) {
+			*out = '0' + magnitude;
+		} else {
+			memcpy(out, "0x", 2);
+			out += 2;
+			for (int shift = (31 - __builtin_clz(magnitude)) & ~3; shift >= 0; shift -= 4)
+				*out++ = "0123456789abcdef"[(magnitude >> shift) & 15];
+		}
+	}
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		cs_x86 *x86 = &detail->x86;
+		if (!(handle->detail_opt & CS_OPT_ON)) {
+			memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+			return true;
+		}
+		if (row) {
+			X86_writeSimpleDetail(detail, row, code[lead == 0x0f], 0, 0,
+					     row->ops[0].reg, row->ops[1].reg);
+			if (lead == 0x0f) {
+				x86->opcode[0] = lead;
+				x86->opcode[1] = code[1];
+			}
+		} else {
+			memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+			detail->regs_read[0] = detail->regs_write[0] = X86_REG_ESP;
+			detail->regs_read_count = detail->regs_write_count = 1 + ret;
+			detail->groups_count = 1 + ret;
+			if (ret) {
+				detail->regs_read[1] = X86_REG_SS;
+				detail->regs_write[1] = X86_REG_EIP;
+				detail->groups[0] = X86_GRP_RET;
+				detail->groups[1] = X86_GRP_NOT64BITMODE;
+			} else {
+				detail->groups[0] = X86_GRP_NOT64BITMODE;
+			}
+			x86->opcode[0] = lead;
+			x86->addr_size = 4;
+			if (imm_size) {
+				x86->encoding.imm_offset = 1;
+				x86->encoding.imm_size = imm_size;
+				x86->op_count = 1;
+				x86->operands[0].size = 4;
+			}
+		}
+		if (imm_size) {
+			x86->operands[0].type = X86_OP_IMM;
+			x86->operands[0].imm = immediate;
+		}
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, batch);
+}
+}
+
+#endif
+
 static inline __attribute__((always_inline)) bool
 decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		   cs_insn *insn, uint16_t *length, bool batch)
@@ -249,7 +400,11 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
 		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
+#ifdef __x86_64__
+	return decodeATTExtra32(handle, code, size, insn, length, batch);
+#else
 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+#endif
 }
 #define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
 #else
