@@ -1847,12 +1847,13 @@ done:
 
 /* Compare the stored and untouched bytes across private AT&T record and
  * canonical routes, including a detail transition on the same handles. */
-static bool check_att32_records(void)
+static bool check_att_records(cs_mode mode)
 {
-	static const struct {
+	struct record_case {
 		uint8_t size;
 		uint8_t bytes[8];
-	} cases[] = {
+	};
+	static const struct record_case cases32[] = {
 		{ 2, { 0x89, 0xe5 } }, /* MOVL register pair */
 		{ 3, { 0x89, 0x45, 0xfc } }, /* MOVL to base and disp8 */
 		{ 4, { 0x8b, 0x44, 0x24, 0xf0 } }, /* MOVL with no SIB index */
@@ -1872,10 +1873,19 @@ static bool check_att32_records(void)
 		{ 1, { 0xc3 } }, /* RETL */
 		{ 3, { 0xc2, 0xff, 0xff } }, /* RETL with unsigned imm16 */
 	};
+	static const struct record_case cases64[] = {
+		{ 6, { 0x62, 0xf1, 0x7d, 0x48, 0x6f, 0xc8 } }, /* VMOVDQA32 */
+		{ 6, { 0x62, 0x51, 0x7d, 0x40, 0xfe, 0xc1 } }, /* VPADDD with extended regs */
+		{ 7, { 0x62, 0xf3, 0x7d, 0x48, 0x25, 0xc1, 0x96 } }, /* VPTERNLOGD imm8 */
+		{ 6, { 0x62, 0xf1, 0x7d, 0x49, 0x6f, 0xc8 } }, /* Writemask fallback */
+		{ 7, { 0x62, 0xf1, 0x7c, 0x48, 0x58, 0x04, 0x24 } }, /* Memory fallback */
+	};
+	const struct record_case *cases = mode == CS_MODE_64 ? cases64 : cases32;
+	const size_t count = mode == CS_MODE_64 ? ARR_SIZE(cases64) : ARR_SIZE(cases32);
 	csh handles[2] = { 0 };
 	bool ok = false;
-	if (cs_open(CS_ARCH_X86, CS_MODE_32, &handles[0]) ||
-	    cs_open(CS_ARCH_X86, CS_MODE_32, &handles[1]))
+	if (cs_open(CS_ARCH_X86, mode, &handles[0]) ||
+	    cs_open(CS_ARCH_X86, mode, &handles[1]))
 		goto done;
 	const cs_err a = cs_option(handles[0], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 	const cs_err b = cs_option(handles[1], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
@@ -1893,7 +1903,7 @@ static bool check_att32_records(void)
 			if (cs_option(handles[side], CS_OPT_DETAIL, detail[phase]) ||
 			    cs_option(handles[side], CS_OPT_UNSIGNED, number))
 				goto done;
-		for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
+		for (unsigned i = 0; i < count; ++i)
 			for (size_t length = 0; length <= cases[i].size; ++length)
 				if (!compare(handles, cases[i].bytes, length, 0x63 + i) ||
 				    !compare(handles, cases[i].bytes, length, UINT64_C(0xffffffe0) + i))
@@ -1913,7 +1923,8 @@ int main(void)
 	if (!check_mode(CS_MODE_32))
 		return 1;
 	private_iter = X86_disasmIterText;
-	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64) || !check_att32_records())
+	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64) ||
+	    !check_att_records(CS_MODE_32) || !check_att_records(CS_MODE_64))
 		return 1;
 	private_iter = X86_disasmIter;
 	return check_mode(CS_MODE_32) && check_mode(CS_MODE_64) ? 0 : 1;
