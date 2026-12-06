@@ -314,9 +314,10 @@ __attribute__((section(".cs_x86_att_forms_text")))
 static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 {
 	const unsigned opcode = MCInst_getOpcode(mi);
-	const unsigned index = att_output_index[X86_ATT_OUTPUT_SLOT(opcode)];
+	const unsigned index = att_output_index[att_output_slot(opcode)];
 	const struct X86ATTOutputForm *form = &att_output_forms[index];
-	if (index && form->opcode == opcode) {
+	if (index && (form->opcode == opcode ||
+	    (index < X86_ATT_MEMORY_FIRST && form->opcode + att_output_opcode_delta[index] == opcode))) {
 		print_att_vector_row(mi, stream, info, form, index >= X86_ATT_MEMORY_FIRST);
 		return;
 	}
