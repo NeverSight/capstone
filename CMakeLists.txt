@@ -1406,6 +1406,19 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         else()
             set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                # The wrapper references the original member. Visit it first
+                # so GNU ld pulls the original scanner in its usual order.
+                get_target_property(native_sources capstone_x86_native SOURCES)
+                list(PREPEND native_sources "$<$<CONFIG:Release>:arch/X86/X86BatchScan32.c>")
+                set_property(TARGET capstone_x86_native PROPERTY SOURCES "${native_sources}")
+                set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
+                set_property(SOURCE arch/X86/X86BatchScan32.c APPEND PROPERTY
+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+                target_link_options(capstone_static INTERFACE
+                    "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_scanNativeBatch>>")
+            endif()
         endif()
         target_link_libraries(capstone_static INTERFACE
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")

@@ -52,5 +52,10 @@ SECTIONS
     *(.cs_x86_att_alu_data)
     *(.cs_x86_att_extra_text)
   }
+  .cs_x86_pe32_scan :
+  {
+    *(.cs_x86_pe32_scan_text)
+    *(.cs_x86_pe32_scan_rodata)
+  }
 }
 INSERT AFTER .bss;

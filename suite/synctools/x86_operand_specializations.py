@@ -936,6 +936,8 @@ def emit_batch_primary(suffix):
         ("X86_BATCH_64_REXW_F2", 13, False, False),
         ("X86_BATCH_64_F3", 3, False, False),
         ("X86_BATCH_64_REXW_F3", 11, False, False),
+        ("X86_BATCH_32_F2", 4, False, False),
+        ("X86_BATCH_32_F3", 2, False, False),
     )
     groups, terminals, rows, _, _, _ = legacy_terminal_model(
         suffix, public=True, contexts_to_project=contexts
@@ -962,7 +964,8 @@ def emit_batch_primary(suffix):
     group_bit = 1 << 31
 
     def opcode_plans(context, secondary):
-        legacy = context == "X86_TERMINAL_32"
+        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
+                             "X86_BATCH_32_F2", "X86_BATCH_32_F3")
         direct = []
         index = next(i for i, row in enumerate(contexts) if row[0] == context)
         has_opsize = contexts[index][3]
@@ -1038,7 +1041,23 @@ def emit_batch_primary(suffix):
     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
     for group in indexed or [[0] * 16]:
         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
-    return "\n".join(lines + ["};"])
+    lines += ["};", "#ifdef CAPSTONE_PE32_SECONDARY_SCAN"]
+    indexed.clear()
+    for name, context, secondary in (
+        ("x86Batch32Secondary", "X86_TERMINAL_32", True),
+        ("x86Batch32OpSizeSecondary", "X86_TERMINAL_32_OPSIZE", True),
+        ("x86Batch32F2Secondary", "X86_BATCH_32_F2", True),
+        ("x86Batch32F3Secondary", "X86_BATCH_32_F3", True),
+    ):
+        direct = opcode_plans(context, secondary)
+        lines.append(f"static const uint32_t {name}[256] X86_PE32_SCAN_DATA = {{")
+        for start in range(0, 256, 8):
+            lines.append("\t" + ", ".join(f"0x{v:08x}u" for v in direct[start:start+8]) + ",")
+        lines.append("};")
+    lines.append("static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {")
+    for group in indexed or [[0] * 16]:
+        lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+    return "\n".join(lines + ["};", "#endif"])
 
 
 def emit_terminal(suffix):
