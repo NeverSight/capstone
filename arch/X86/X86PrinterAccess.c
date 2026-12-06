@@ -848,3 +848,127 @@ fallback: {
 								   length, request);
 }
 }
+
+/* Register-direct group one ALU and TEST share the same operand layout. */
+static const struct X86ATTAluPlan {
+	uint16_t id, opcode;
+	char mnemonic[4];
+} att_alu_plans[] __attribute__((section(".cs_x86_att_alu_data"))) = {
+	{ X86_INS_ADD, X86_ADD32ri8, "addl" },
+	{ X86_INS_OR,  X86_OR32ri8,  "orl"  },
+	{ X86_INS_ADC, X86_ADC32ri8, "adcl" },
+	{ X86_INS_SBB, X86_SBB32ri8, "sbbl" },
+	{ X86_INS_AND, X86_AND32ri8, "andl" },
+	{ X86_INS_SUB, X86_SUB32ri8, "subl" },
+	{ X86_INS_XOR, X86_XOR32ri8, "xorl" },
+	{ X86_INS_CMP, X86_CMP32ri8, "cmpl" },
+	{ X86_INS_TEST, X86_TEST32rr, "test" },
+};
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_alu_text"), noinline, minsize))
+bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+			  cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (!code || size < 2 || request || handle->no_text ||
+	    handle->mode != CS_MODE_32 || handle->imm_unsigned ||
+	    handle->mnem_list || handle->doing_mem || handle->disasm != X86_getInstruction ||
+	    handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
+	    cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+
+	const unsigned lead = code[0], modrm = code[1];
+	const bool test = lead == 0x85;
+	if (modrm < 0xc0 || (!test && size < 3))
+		goto fallback;
+	const unsigned ext = (modrm >> 3) & 7;
+	const unsigned rm = modrm & 7;
+	const struct X86ATTAluPlan *plan = &att_alu_plans[test ? 8 : ext];
+	const bool logical = ext == 1 || ext == 4 || ext == 6;
+	const int32_t immediate = test ? 0 : (int8_t)code[2];
+
+	insn->id = plan->id;
+	*length = insn->size = test ? 2 : 3;
+	memcpy(insn->bytes, code, 2);
+	if (!test)
+		insn->bytes[2] = code[2];
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, plan->mnemonic, sizeof(plan->mnemonic));
+	if (test)
+		insn->mnemonic[4] = 'l';
+
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (test) {
+		out = write_register(out, 16 + ext);
+	} else {
+		*out++ = '$';
+		out = write_att32_displacement(out, immediate, logical);
+	}
+	memcpy(out, ", ", 2);
+	write_register(out + 2, 16 + rm);
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (handle->detail_opt & CS_OPT_ON) {
+			cs_x86 *x86 = &detail->x86;
+			const struct X86OpcodeAccess *row = &x86_access_rows[opcode_access_index[plan->opcode]];
+			x86->eflags = access_row_flags(row);
+			x86->addr_size = 4;
+			x86->opcode[0] = lead;
+			x86->modrm = modrm;
+			x86->encoding.modrm_offset = 1;
+			x86->op_count = 2;
+			detail->regs_write[0] = X86_REG_EFLAGS;
+			detail->regs_write_count = 1;
+			if (!test && (ext == 2 || ext == 3)) {
+				detail->regs_read[0] = X86_REG_EFLAGS;
+				detail->regs_read_count = 1;
+			}
+			cs_x86_op *first = &x86->operands[0];
+			first->size = 4;
+			if (test) {
+				first->type = X86_OP_REG;
+				first->reg = att_registers[16 + ext].reg;
+				first->access = row->access[1] & CS_AC_READ;
+			} else {
+				first->type = X86_OP_IMM;
+				first->imm = logical ? (int64_t)(uint32_t)immediate : immediate;
+				x86->encoding.imm_offset = 2;
+				x86->encoding.imm_size = 1;
+			}
+			cs_x86_op *dst = &x86->operands[1];
+			dst->size = 4;
+			dst->type = X86_OP_REG;
+			dst->reg = att_registers[16 + rm].reg;
+			dst->access = row->access[0] & (CS_AC_READ | CS_AC_WRITE);
+		}
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
+							   length, request);
+}
+}
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_move_text"), noinline, minsize))
+bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
+			   cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (code && size) {
+		const unsigned lead = code[0];
+		if ((lead & 0xfd) == 0x89) {
+			__attribute__((musttail)) return X86_decodeATT32Move(
+				handle, code, size, insn, length, request);
+		}
+		if (lead == 0x83 || lead == 0x85) {
+			__attribute__((musttail)) return X86_decodeATT32Alu(
+				handle, code, size, insn, length, request);
+		}
+	}
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
+							    insn, length, request);
+}

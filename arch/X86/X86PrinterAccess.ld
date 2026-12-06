@@ -45,5 +45,11 @@ SECTIONS
     *(.cs_x86_att_index_rodata)
     . = ALIGN(CONSTANT(COMMONPAGESIZE));
   }
+  /* Keep the new writer beyond the established code and data addresses. */
+  .cs_x86_att_alu :
+  {
+    *(.cs_x86_att_alu_text)
+    *(.cs_x86_att_alu_data)
+  }
 }
 INSERT AFTER .bss;
