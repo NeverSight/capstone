@@ -1856,6 +1856,14 @@ static bool check_att32_records(void)
 		{ 5, { 0x66, 0x0f, 0x73, 0xc9, 0x80 } }, /* Reserved shift extension */
 		{ 5, { 0xc5, 0xd5, 0x72, 0xe4, 0xff } }, /* VPSRAD YMM with imm8 */
 		{ 5, { 0xc5, 0xfd, 0x73, 0xdf, 0x80 } }, /* VPSRLDQ YMM with imm8 */
+		{ 2, { 0x75, 0x80 } }, /* JNE rel8 */
+		{ 6, { 0x0f, 0x84, 0xe0, 0xff, 0xff, 0xff } }, /* JE rel32 */
+		{ 5, { 0xe8, 0x20, 0, 0, 0 } }, /* CALLL rel32 with EIP wrap */
+		{ 4, { 0x66, 0xe9, 0x20, 0 } }, /* Operand-size override */
+		{ 2, { 0x6a, 0x80 } }, /* PUSHL sign-extended imm8 */
+		{ 5, { 0x68, 0, 0, 0, 0x80 } }, /* PUSHL imm32 */
+		{ 1, { 0xc3 } }, /* RETL */
+		{ 3, { 0xc2, 0xff, 0xff } }, /* RETL with unsigned imm16 */
 	};
 	csh handles[2] = { 0 };
 	bool ok = false;
@@ -1880,7 +1888,8 @@ static bool check_att32_records(void)
 				goto done;
 		for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
 			for (size_t length = 0; length <= cases[i].size; ++length)
-				if (!compare(handles, cases[i].bytes, length, 0x63 + i))
+				if (!compare(handles, cases[i].bytes, length, 0x63 + i) ||
+				    !compare(handles, cases[i].bytes, length, UINT64_C(0xffffffe0) + i))
 					goto done;
 	}
 	ok = true;
