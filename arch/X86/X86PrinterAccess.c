@@ -31,9 +31,9 @@ struct X86ATTOutputForm {
 #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data")))
 #include "X86GenOpcodeAccess.inc"
 
-#define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_before_riscv")))
 #define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
-#define X86_ATT_STRING_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_ATT_STRING_DATA __attribute__((section(".cs_x86_att_before_riscv")))
 #include "X86GenATTResolvedOutput.inc"
 #undef X86_ATT_STRING_DATA
 #undef X86_ATT_INDEX_DATA
@@ -343,13 +343,13 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
 
 /* Keep the small lookup beside the specialized code. This page is already
  * mapped, so the record reader leaves the end of the ELF image unchanged. */
-#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_record_data")))
+#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv")))
 #define X86_VEX_RECORD_PUBLIC_SHIFT 8
 #define X86_VEX_RECORD_RECIPE_SHIFT 20
 #define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
 #define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
 typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
-#include "X86GenATT32VexRegister.inc"
+#include "X86GenATT32CompactRegister.inc"
 #undef X86_ATT_READ_DATA
 
 static inline void set_att_register_detail(cs_x86 *x86,
@@ -395,7 +395,12 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 	else
 		goto fallback;
 
-	const uint32_t plan = att_simd_opcodes[att_simd_index[opcode]][format];
+	const unsigned key = att_simd_register_index[(opcode ^ (opcode >> 2) ^ (opcode >> 6)) & 63];
+	if ((key >> 8) != opcode)
+		goto fallback;
+	const struct X86ATTRegisterPlans *plans = &att_simd_opcodes[key & 255];
+	const uint32_t plan = vex ? plans->vex : format == 2 ? plans->sse :
+		opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
 	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
 	const unsigned count = recipe >> 6;
 	const unsigned vvvv = (~flags >> 3) & 7;
@@ -429,7 +434,7 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 			const unsigned printed_registers[] = { r0, r1, r2 };
 			set_att_register_detail(x86, row, count, printed_registers);
 			insn->detail->groups[0] = !vex ? X86_GRP_SSE2 :
-						   plan & X86_VEX_RECORD_AVX2 ? X86_GRP_AVX2 : X86_GRP_AVX;
+						   format == 1 && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
 			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
 			if (no_vlx)
 				insn->detail->groups[1] = X86_GRP_NOVLX;
