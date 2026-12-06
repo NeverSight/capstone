@@ -11,6 +11,17 @@ SECTIONS
 }
 INSERT AFTER .fini;
 
+/* The PE32 immediate writer and its records share a separate section. */
+SECTIONS
+{
+  .cs_x86_att_shift :
+  {
+    *(.cs_x86_att_shift_text)
+    *(.cs_x86_att_shift_data)
+  }
+}
+INSERT AFTER .fini;
+
 /* Keep the helper out of the existing backend code and data segments. */
 SECTIONS
 {

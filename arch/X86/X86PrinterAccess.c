@@ -437,6 +437,103 @@ write_att32_short_record(cs_struct *handle, uint8_t opcode, cs_insn *insn,
 }
 #undef X86_ATT_SHORT_DATA
 
+/* Register shifts share a destination recipe within each prefix family. */
+static const struct {
+	uint16_t sse, vex;
+	char mnemonic[8];
+} att_shift_plans[24] __attribute__((section(".cs_x86_att_shift_data"))) = {
+	[2] = { X86_INS_PSRLW, X86_INS_VPSRLW, "vpsrlw" },
+	[4] = { X86_INS_PSRAW, X86_INS_VPSRAW, "vpsraw" },
+	[6] = { X86_INS_PSLLW, X86_INS_VPSLLW, "vpsllw" },
+	[10] = { X86_INS_PSRLD, X86_INS_VPSRLD, "vpsrld" },
+	[12] = { X86_INS_PSRAD, X86_INS_VPSRAD, "vpsrad" },
+	[14] = { X86_INS_PSLLD, X86_INS_VPSLLD, "vpslld" },
+	[18] = { X86_INS_PSRLQ, X86_INS_VPSRLQ, "vpsrlq" },
+	[19] = { X86_INS_PSRLDQ, X86_INS_VPSRLDQ, "vpsrldq" },
+	[22] = { X86_INS_PSLLQ, X86_INS_VPSLLQ, "vpsllq" },
+	[23] = { X86_INS_PSLLDQ, X86_INS_VPSLLDQ, "vpslldq" },
+};
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_shift_text"), noinline, minsize))
+bool X86_decodeATT32Shift(cs_struct *handle, const uint8_t *code, size_t size,
+			 cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (size < 5 || handle->imm_unsigned)
+		goto fallback;
+	const bool vex = code[0] == 0xc5;
+	const unsigned flags = code[1];
+	if (vex ? (flags & 3) != 1 : code[0] != 0x66)
+		goto fallback;
+	const unsigned modrm = code[3];
+	const unsigned index = (code[2] - 0x71) * 8 + ((modrm >> 3) & 7);
+	const unsigned id = vex ? att_shift_plans[index].vex : att_shift_plans[index].sse;
+	if (!id)
+		goto fallback;
+
+	const bool wide = vex && (flags & 4);
+	const unsigned vector_base = wide ? 8 : 0;
+	const unsigned rm = vector_base + (modrm & 7);
+	const unsigned dst = vex ? vector_base + ((~flags >> 3) & 7) : rm;
+	const unsigned immediate = code[4];
+	insn->id = id;
+	*length = insn->size = 5;
+	memcpy(insn->bytes, code, 5);
+	uint64_t mnemonic;
+	memcpy(&mnemonic, att_shift_plans[index].mnemonic, sizeof(mnemonic));
+	if (!vex)
+		mnemonic >>= 8;
+	memset(insn->mnemonic + sizeof(mnemonic), 0, sizeof(insn->mnemonic) - sizeof(mnemonic));
+	memcpy(insn->mnemonic, &mnemonic, sizeof(mnemonic));
+
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	insn->op_str[0] = '$';
+	char *out = write_att32_displacement(insn->op_str + 1, immediate, false);
+	memcpy(out, ", ", 2);
+	out = write_register(out + 2, rm);
+	if (vex) {
+		memcpy(out, ", ", 2);
+		write_register(out + 2, dst);
+	}
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (handle->detail_opt & CS_OPT_ON) {
+			cs_x86 *x86 = &detail->x86;
+			x86->prefix[2] = vex ? 0 : 0x66;
+			x86->opcode[0] = vex ? 0xc5 : 0x0f;
+			x86->opcode[1] = vex ? flags : code[2];
+			x86->addr_size = 4;
+			x86->modrm = modrm;
+			x86->encoding.modrm_offset = 3;
+			x86->encoding.imm_offset = 4;
+			x86->encoding.imm_size = 1;
+			x86->op_count = 2 + vex;
+			x86->operands[0].type = X86_OP_IMM;
+			x86->operands[0].imm = immediate;
+			x86->operands[0].size = 1;
+			x86->operands[1].type = X86_OP_REG;
+			x86->operands[1].reg = att_registers[rm].reg;
+			x86->operands[1].size = att_registers[rm].size;
+			x86->operands[1].access = vex ? CS_AC_READ : CS_AC_READ | CS_AC_WRITE;
+			if (vex) {
+				x86->operands[2].type = X86_OP_REG;
+				x86->operands[2].reg = att_registers[dst].reg;
+				x86->operands[2].size = att_registers[dst].size;
+				x86->operands[2].access = CS_AC_WRITE;
+			}
+			detail->groups[0] = !vex ? X86_GRP_SSE2 : wide ? X86_GRP_AVX2 : X86_GRP_AVX;
+			detail->groups_count = 1;
+		}
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+}
+}
+
 CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
 X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length, cs_record_request request)
@@ -473,6 +570,10 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		goto fallback;
 	if (!vex && first != 0x66 && first != 0xf3)
 		goto fallback;
+	if (!memory && opcode - 0x71 < 3) {
+		__attribute__((musttail)) return X86_decodeATT32Shift(
+			handle, code, size, insn, length, request);
+	}
 	unsigned pp = flags & 3;
 	uint32_t plan;
 	if (memory) {
