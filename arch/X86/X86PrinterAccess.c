@@ -953,6 +953,110 @@ fallback: {
 }
 }
 
+#ifdef __x86_64__
+__attribute__((section(".cs_x86_att32_lea_text"), noinline))
+static CS_PRESERVE_MOST bool X86_decodeATT32Lea(cs_struct *handle, const uint8_t *code,
+					      size_t size, cs_insn *insn, uint16_t *length,
+					      cs_record_request request)
+{
+	if (size < 2 || request || handle->no_text || handle->mode != CS_MODE_32 ||
+	    handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
+	    handle->disasm != X86_getInstruction || handle->insn_id != X86_get_insn_id ||
+	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
+		goto fallback;
+	const unsigned modrm = code[1], mod = modrm >> 6, rm = modrm & 7;
+	const bool sib = rm == 4;
+	const unsigned offset = 2 + sib;
+	if (mod == 3 || size < offset)
+		goto fallback;
+	const unsigned addr = sib ? code[2] : 0;
+	const unsigned base = sib ? addr & 7 : rm, index = sib ? (addr >> 3) & 7 : 4;
+	const unsigned scale = addr >> 6;
+	const bool no_base = !mod && base == 5;
+	const bool absolute = no_base && !sib;
+	const unsigned width = mod == 2 || no_base ? 4 : mod;
+	const unsigned extent = offset + width;
+	if (size < extent)
+		goto fallback;
+	int32_t disp = 0;
+	if (width == 4)
+		memcpy(&disp, code + offset, sizeof(disp));
+	else if (width == 1)
+		disp = (int8_t)code[offset];
+	const unsigned dest = (modrm >> 3) & 7;
+
+	insn->id = X86_INS_LEA;
+	insn->size = *length = (uint16_t)extent;
+	memcpy(insn->bytes, code, extent);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, "leal", 4);
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (disp || absolute)
+		out = write_att32_displacement(out, disp, absolute);
+	if (!absolute) {
+		*out++ = '(';
+		if (!no_base)
+			out = write_register(out, 16 + base);
+		if (index != 4) {
+			memcpy(out, ", ", 2);
+			out = write_register(out + 2, 16 + index);
+			if (scale) {
+				memcpy(out, ", ", 2);
+				out[2] = '0' + (1u << scale);
+				out += 3;
+			}
+		}
+		*out++ = ')';
+	}
+	memcpy(out, ", ", 2);
+	write_register(out + 2, 16 + dest);
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (!(handle->detail_opt & CS_OPT_ON))
+			return true;
+		detail->groups_count = 1;
+		detail->groups[0] = X86_GRP_NOT64BITMODE;
+		cs_x86 *x86 = &detail->x86;
+		x86->opcode[0] = 0x8d;
+		x86->modrm = modrm;
+		x86->addr_size = 4;
+		x86->disp = disp;
+		x86->encoding.modrm_offset = 1;
+		if (width) {
+			x86->encoding.disp_offset = offset;
+			x86->encoding.disp_size = width;
+		}
+		x86->op_count = 2;
+		cs_x86_op *src = &x86->operands[0], *dst = &x86->operands[1];
+		src->type = X86_OP_MEM;
+		src->size = 4;
+		src->access = CS_AC_READ;
+		src->mem.base = no_base ? X86_REG_INVALID : att_registers[16 + base].reg;
+		src->mem.index = index == 4 ? X86_REG_INVALID : att_registers[16 + index].reg;
+		src->mem.scale = index == 4 ? 1 : 1u << scale;
+		src->mem.disp = disp;
+		dst->type = X86_OP_REG;
+		dst->size = 4;
+		dst->access = CS_AC_WRITE;
+		dst->reg = att_registers[16 + dest].reg;
+		if (sib) {
+			x86->sib = addr;
+			x86->sib_base = src->mem.base;
+			x86->sib_index = src->mem.index;
+			x86->sib_scale = 1u << scale;
+		}
+	}
+	return true;
+
+fallback: {
+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+}
+}
+#endif
+
 CAPSTONE_INTERNAL CS_PRESERVE_MOST
 __attribute__((section(".cs_x86_att_move_text"), noinline, minsize))
 bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
@@ -964,6 +1068,12 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
 			__attribute__((musttail)) return X86_decodeATT32Move(
 				handle, code, size, insn, length, request);
 		}
+#ifdef __x86_64__
+		if (lead == 0x8d) {
+			__attribute__((musttail)) return X86_decodeATT32Lea(
+				handle, code, size, insn, length, request);
+		}
+#endif
 		if (lead == 0x83 || lead == 0x85) {
 			__attribute__((musttail)) return X86_decodeATT32Alu(
 				handle, code, size, insn, length, request);
