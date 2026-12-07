@@ -159,5 +159,10 @@ SECTIONS
     *(.cs_x86_intel32_legacy_memory_text)
     *(.cs_x86_intel32_legacy_memory_rodata)
   }
+  .cs_x86_intel32_vex_register :
+  {
+    *(.cs_x86_intel32_vex_register_text)
+    *(.cs_x86_intel32_vex_register_rodata)
+  }
 }
 INSERT AFTER .bss;
