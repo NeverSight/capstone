@@ -24,7 +24,9 @@ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
 #include "X86SimpleOutput.h"
 #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
 #include "X86EvexMemoryTables.h"
+#define X86_EVEX_MEMORY_LINKAGE
 #include "X86GenEvexMemoryOutput.inc"
+#undef X86_EVEX_MEMORY_LINKAGE
 #include "X86EvexMemoryRecord.h"
 
 /* Keep the established memory-only entry in the vector reader small. Both

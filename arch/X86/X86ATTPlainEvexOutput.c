@@ -16,6 +16,15 @@
 #include "X86ATT64OutputPlan.h"
 #include "X86GenATT64Output.inc"
 
+#define X86_EVEX_MEMORY_DATA
+#define X86_EVEX_ATT_MEMORY
+#define X86_EVEX_MEMORY_LOCAL_ROWS
+#include "X86EvexMemoryRecord.h"
+#undef X86_EVEX_MEMORY_LOCAL_ROWS
+#undef X86_EVEX_ATT_MEMORY
+#undef X86_EVEX_MEMORY_DATA
+#include "X86ATTVexTransfer.h"
+
 static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 				      uint16_t *length,
 				      const struct VectorOutputRow *row,
@@ -94,13 +103,6 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 #undef X86_PLAIN_EVEX_UNSUPPORTED
 #undef X86_PLAIN_EVEX_ATT
 
-static char *writeATTRegister(char *out, const struct X86SimpleRegister *reg)
-{
-	*out++ = '%';
-	memcpy(out, reg->name, sizeof(reg->name));
-	return out + reg->length;
-}
-
 static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
 				 size_t size, cs_insn *insn, uint16_t *length,
 				 uint8_t rex, unsigned cls, uint8_t opcode,
@@ -149,30 +151,8 @@ static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
-	if (disp) {
-		if (disp < 0)
-			*out++ = '-';
-		const uint32_t value = disp < 0 ? 0u - (uint32_t)disp :
-						  (uint32_t)disp;
-		out = writeUnsignedImmediate(out, value);
-	}
-	*out++ = '(';
-	if (rip) {
-		memcpy(out, "%rip", 4);
-		out += 4;
-	} else {
-		out = writeATTRegister(out, base);
-	}
-	if (index) {
-		memcpy(out, ", ", 2);
-		out = writeATTRegister(out + 2, &addr[index_num]);
-		if (scale_bits) {
-			memcpy(out, ", ", 2);
-			out[2] = (char)('0' + (1u << scale_bits));
-			out += 3;
-		}
-	}
-	*out++ = ')';
+	out = writeATTMemoryAddress(out, base, index ? &addr[index_num] : NULL,
+				    scale_bits, rip, disp);
 	if (!store) {
 		memcpy(out, ", ", 2);
 		writeATTRegister(out + 2, reg);
@@ -334,7 +314,17 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
 		return tryATTPair64(handle, code, size, insn, length, plan);
 	if (plan & (X86_ATT64_SCALAR | X86_ATT64_NEAR))
 		return writeATTScalar64(handle, code, size, insn, length, plan);
-	return tryATTEvexRegister(handle, code, size, insn, length);
+	if (plan == X86_ATT64_VEX)
+		return !X86_ATT64_UNSUPPORTED(handle, insn) &&
+		       writeATTVexTransfer(code, size, insn, length);
+	if (size < 6)
+		return false;
+	if (code[5] >= 0xc0)
+		return tryATTEvexRegister(handle, code, size, insn, length);
+	if (X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+	return writeATTEvexMemory(code, size, insn, length,
+				  x86_simple_registers[3]);
 }
 
 #define CS_DECODE_TRY_OUTPUT tryATT64Output

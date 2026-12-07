@@ -11,7 +11,12 @@
 
 /* Both paths use the same record and full-vector disp8 tuple. The fallback
  * additionally admits SIB encodings with a real index and a base register. */
-#ifdef X86_EVEX_INDEXED_SIB
+#if defined(X86_EVEX_ATT_MEMORY)
+#include "X86ATTMemoryOutput.h"
+static bool writeATTEvexMemory(const uint8_t *code, size_t size, cs_insn *insn,
+			       uint16_t *insn_size,
+			       const struct X86SimpleRegister *regs)
+#elif defined(X86_EVEX_INDEXED_SIB)
 static inline bool writeIndexedEvexMemory(const uint8_t *code, size_t size,
 					  cs_insn *insn, uint16_t *insn_size,
 					  const struct X86SimpleRegister *regs)
@@ -22,10 +27,12 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 			       const struct X86SimpleRegister *regs)
 #endif
 {
+#if !defined(X86_EVEX_ATT_MEMORY)
 #ifdef X86_EVEX_INDEXED_SIB
 	const bool indexed = true;
 #else
 	const bool indexed = false;
+#endif
 #endif
 
 	if (size < 6 || (code[1] & 15) != 1 || (code[2] & 0x7c) != 0x7c ||
@@ -44,9 +51,15 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	const unsigned offset = 6 + sib;
 	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
 	const unsigned length = offset + disp_size;
+#ifdef X86_EVEX_ATT_MEMORY
+	if (size < length)
+		return false;
+	const bool indexed = sib && ((rxb & 2) || code[6] != 0x24);
+#else
 	if (size < length ||
 	    (indexed ? !sib : sib && ((rxb & 2) || code[6] != 0x24)))
 		return false;
+#endif
 	unsigned base_number = rm, scale_bits = 0;
 	const struct X86SimpleRegister *index = NULL;
 	if (indexed) {
@@ -78,6 +91,21 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
+#ifdef X86_EVEX_ATT_MEMORY
+	if (store) {
+		*out++ = '%';
+		out = writeVectorRegister(out, ll, number);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	out = writeATTMemoryAddress(out, base, index, scale_bits, rip,
+				    displacement);
+	if (!store) {
+		memcpy(out, ", ", 2);
+		out[2] = '%';
+		writeVectorRegister(out + 3, ll, number);
+	}
+#else
 	if (!store) {
 		out = writeVectorRegister(out, ll, number);
 		memcpy(out, ", ", 2);
@@ -101,6 +129,7 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		memcpy(out, ", ", 2);
 		writeVectorRegister(out + 2, ll, number);
 	}
+#endif
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
@@ -120,12 +149,20 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		static const x86_reg vector_bases[] X86_EVEX_MEMORY_DATA = {
 			X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0
 		};
+#ifdef X86_EVEX_ATT_MEMORY
+		cs_x86_op *reg = &x->operands[!store];
+#else
 		cs_x86_op *reg = &x->operands[store];
+#endif
 		reg->type = X86_OP_REG;
 		reg->reg = (x86_reg)(vector_bases[ll] + number);
 		reg->size = (uint8_t)width;
 		reg->access = (cs_ac_type)row->access[store];
+#ifdef X86_EVEX_ATT_MEMORY
+		cs_x86_op *mem = &x->operands[store];
+#else
 		cs_x86_op *mem = &x->operands[!store];
+#endif
 		mem->type = X86_OP_MEM;
 		mem->size = (uint8_t)width;
 		mem->access = (cs_ac_type)row->access[!store];

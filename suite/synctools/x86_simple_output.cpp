@@ -675,6 +675,7 @@ void emit_att64_output(Decoder &att, const RegisterTable &regs)
 	emit_att64_scalar(att, plans[0]);
 	emit_att64_pairs(att, regs, plans);
 	plans[0][0x62] = X86_ATT64_EVEX;
+	plans[0][0xc4] = plans[0][0xc5] = X86_ATT64_VEX;
 	plans[0][0x0f] = X86_ATT64_NEAR;
 	for (unsigned rex = 0x40; rex < 0x50; ++rex)
 		plans[0][rex] = X86_ATT64_REX;

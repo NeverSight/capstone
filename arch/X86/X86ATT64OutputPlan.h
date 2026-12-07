@@ -14,6 +14,7 @@ enum X86ATT64OutputPlan {
 	X86_ATT64_REX = 0x1000,
 	X86_ATT64_NEAR = 0x2000,
 	X86_ATT64_EVEX = 0x4000,
+	X86_ATT64_VEX = 0x8000,
 };
 
 #endif
