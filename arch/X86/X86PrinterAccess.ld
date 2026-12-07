@@ -197,5 +197,10 @@ SECTIONS
   {
     *(.cs_x86_att32_vzero_text)
   }
+  .cs_x86_att32_mmx :
+  {
+    *(.cs_x86_att32_mmx_text)
+    *(.cs_x86_att32_mmx_rodata)
+  }
 }
 INSERT AFTER .bss;

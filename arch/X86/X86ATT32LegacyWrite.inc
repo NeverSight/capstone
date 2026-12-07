@@ -56,8 +56,14 @@
 				continue;
 			}
 #endif
+#ifdef X86_ATT32_MMX
+			const char name[] = { '%', 'm', 'm', (char)('0' + regs[i]) };
+			memcpy(out, name, sizeof(name));
+			out += sizeof(name);
+#else
 			*out++ = '%';
 			out = writeVectorRegister(out, 0, regs[i]);
+#endif
 		}
 	}
 	if (insn->detail) {
@@ -111,7 +117,11 @@
 					continue;
 				}
 #endif
+#ifdef X86_ATT32_MMX
+				op->reg = (x86_reg)(X86_REG_MM0 + regs[i]);
+#else
 				op->reg = (x86_reg)(X86_REG_XMM0 + regs[i]);
+#endif
 			}
 		}
 	}

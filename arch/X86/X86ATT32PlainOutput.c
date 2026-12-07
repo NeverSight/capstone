@@ -72,6 +72,37 @@ decodeATT32PlainMemoryRecord(cs_struct *handle, const uint8_t *code, size_t size
 		handle, code, size, insn, length, batch);
 }
 
+#pragma clang section text = ".cs_x86_att32_mmx_text" rodata = ".cs_x86_att32_mmx_rodata"
+#define X86_SSE32_EXTRA_ROWS __attribute__((section(".cs_x86_att32_mmx_rodata")))
+#include "X86GenATT32MMXRows.inc"
+#undef X86_SSE32_EXTRA_ROWS
+
+static __attribute__((noinline)) bool
+writeATT32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length)
+{
+	const unsigned opcode = code[1], header = 3;
+	const unsigned plan = att32_mmx_plans[0][opcode];
+#define X86_ATT32_MMX
+#define X86_ATT32_RECORD_ROWS att32_mmx_rows
+#include "X86ATT32LegacyWrite.inc"
+#undef X86_ATT32_RECORD_ROWS
+#undef X86_ATT32_MMX
+}
+
+static CS_PRESERVE_MOST __attribute__((noinline)) bool
+decodeATT32MMXMiss(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (size >= 3 && (unsigned)code[1] - 0x60 < 0x20 &&
+	    (!insn->detail || (handle->detail_opt & CS_OPT_ON)) &&
+	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst) &&
+	    writeATT32MMX(code, size, insn, length))
+		return true;
+	__attribute__((musttail)) return cs_decode_full_insn(
+		handle, code, size, insn, length, batch);
+}
+#pragma clang section text = ".cs_x86_att32_plain_memory_text" rodata = ".cs_x86_att32_plain_memory_rodata"
+
 static CS_PRESERVE_MOST __attribute__((noinline, minsize)) bool
 decodeATT32PlainMemoryMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			  cs_insn *insn, uint16_t *length, bool batch)
@@ -80,7 +111,7 @@ decodeATT32PlainMemoryMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		__attribute__((musttail)) return decodeATT32PlainMemoryRecord(
 			handle, code, size, insn, length, batch);
 	}
-	__attribute__((musttail)) return cs_decode_full_insn(
+	__attribute__((musttail)) return decodeATT32MMXMiss(
 		handle, code, size, insn, length, batch);
 }
 #pragma clang section text = ".cs_x86_att_plain32_text" rodata = ".cs_x86_att_plain32_rodata"

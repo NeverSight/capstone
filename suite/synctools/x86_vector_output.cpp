@@ -1728,7 +1728,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 				continue;
 			}
 			const bool mmx_row = (op >= 0x60 && op <= 0x6b) || op == 0x6f || op == 0x7f ||
-					     (op >= 0xf8 && op <= 0xfa) || (op >= 0xfc && op <= 0xfe);
+					     (intel && ((op >= 0xf8 && op <= 0xfa) ||
+						       (op >= 0xfc && op <= 0xfe)));
 			if (!(word_shuffle ? immediate : mmx ? mmx_row :
 			      extra_memory ? memory_only : existing))
 				continue;
@@ -3641,6 +3642,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-legacy-memory")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, true, true);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--att32-mmx")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::MMX, false);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-mmx")) {

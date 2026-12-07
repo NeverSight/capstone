@@ -323,7 +323,7 @@ bool decodeATT32EscapeMiss(cs_struct *handle, const uint8_t *code, size_t size,
 {
 	if (size >= 2 && code[0] == 0x0f) {
 		const unsigned opcode = code[1];
-		if ((opcode - 0x10 < 0x50 || opcode == 0xc6 ||
+		if ((opcode - 0x10 < 0x70 || opcode == 0xc6 ||
 		     (opcode & 0xf6) == 0xb6) &&
 		    !X86_ATT32_EXTRA_UNSUPPORTED(handle, batch)) {
 			__attribute__((musttail)) return X86_decodeATT32VectorMiss(
