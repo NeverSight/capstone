@@ -1,7 +1,7 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-#ifndef CS_X86_EVEX_MEMORY_RECORD_H
+#if !defined(CS_X86_EVEX_MEMORY_RECORD_H) || defined(X86_EVEX_ATT_BROADCAST_MEMORY)
 #define CS_X86_EVEX_MEMORY_RECORD_H
 
 #include "X86SimpleOutput.h"
@@ -13,9 +13,19 @@
  * additionally admits SIB encodings with a real index and a base register. */
 #if defined(X86_EVEX_ATT_MEMORY)
 #include "X86ATTMemoryOutput.h"
+#if defined(X86_EVEX_ATT_BROADCAST_MEMORY)
+#include "X86GenATTEvexBroadcastMemory.inc"
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, section(".cs_x86_att_evex_broadcast_text")))
+#endif
+static bool writeATTEvexBroadcastMemory(const uint8_t *code, size_t size, cs_insn *insn,
+					uint16_t *insn_size,
+					const struct X86SimpleRegister *regs)
+#else
 static bool writeATTEvexMemory(const uint8_t *code, size_t size, cs_insn *insn,
 			       uint16_t *insn_size,
 			       const struct X86SimpleRegister *regs)
+#endif
 #elif defined(X86_EVEX_INDEXED_SIB)
 static inline bool writeIndexedEvexMemory(const uint8_t *code, size_t size,
 					  cs_insn *insn, uint16_t *insn_size,
@@ -35,6 +45,20 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 #endif
 #endif
 
+#ifdef X86_EVEX_ATT_BROADCAST_MEMORY
+	/* The caller selected map 2 with a memory ModR/M byte. */
+	const unsigned kind = code[4] - 0x18u;
+	const unsigned ll = code[3] >> 5;
+	if (kind >= 3 || ll >= 3 || (code[2] & 0x7f) != 0x7d ||
+	    (code[3] & 0x9f) != 8)
+		return false;
+	const struct EvexMemoryOutputRow *row =
+		&att_evex_broadcast_memory[kind][code[2] >> 7][ll];
+	if (!row->id)
+		return false;
+	const uint8_t modrm = code[5];
+	const unsigned mod = modrm >> 6, rm = modrm & 7;
+#else
 	if (size < 6 || (code[1] & 15) != 1 || (code[2] & 0x7c) != 0x7c ||
 	    (code[3] & 0x9f) != 8)
 		return false;
@@ -46,6 +70,7 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
 	if (!form || ll >= 3 || mod == 3)
 		return false;
+#endif
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
 	const bool sib = rm == 4, rip = !mod && rm == 5;
 	const unsigned offset = 6 + sib;
@@ -72,16 +97,26 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		index = &regs[number];
 		scale_bits = encoding >> 6;
 	}
+#ifdef X86_EVEX_ATT_BROADCAST_MEMORY
+	const unsigned store = 0;
+#else
 	const unsigned store = opcode & 1;
 	const struct EvexMemoryOutputRow *row =
 		&x86_evex_memory_rows[form - 1][store][ll];
+#endif
 	const unsigned number = ((modrm >> 3) & 7) | ((rxb & 4) << 1) |
 				(~(unsigned)code[1] & 16);
 	const struct X86SimpleRegister *base =
 		&regs[base_number | ((rxb & 1) << 3)];
 	const unsigned width = 16u << ll;
+#ifdef X86_EVEX_ATT_BROADCAST_MEMORY
+	const unsigned tuple = 4u << kind;
+#define X86_EVEX_MEMORY_TUPLE tuple
+#else
+#define X86_EVEX_MEMORY_TUPLE width
+#endif
 	const int32_t displacement =
-		disp_size == 1 ? (int8_t)code[offset] * (int)width :
+		disp_size == 1 ? (int8_t)code[offset] * (int)X86_EVEX_MEMORY_TUPLE :
 		disp_size == 4 ? X86_readDisp32(code + offset) :
 				 0;
 	insn->id = row->id;
@@ -164,7 +199,7 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		cs_x86_op *mem = &x->operands[!store];
 #endif
 		mem->type = X86_OP_MEM;
-		mem->size = (uint8_t)width;
+		mem->size = (uint8_t)X86_EVEX_MEMORY_TUPLE;
 		mem->access = (cs_ac_type)row->access[!store];
 		mem->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
 		mem->mem.scale = (int)(1u << scale_bits);
@@ -181,5 +216,6 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	}
 	return true;
 }
+#undef X86_EVEX_MEMORY_TUPLE
 
 #endif

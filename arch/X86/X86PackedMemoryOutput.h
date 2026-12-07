@@ -9,6 +9,7 @@ struct X86SseRegisterOutput {
 	bool reverse;
 	bool base_memory;
 };
+#ifndef X86_PACKED_MEMORY_TYPE_ONLY
 static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 			      uint16_t *insn_size,
 			      const struct X86SseRegisterOutput *entry,
@@ -109,5 +110,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	}
 	return true;
 }
+
+#endif
 
 #endif

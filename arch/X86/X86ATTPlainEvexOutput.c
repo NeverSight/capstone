@@ -25,6 +25,18 @@
 #undef X86_EVEX_ATT_MEMORY
 #undef X86_EVEX_MEMORY_DATA
 
+#if defined(__ELF__) && defined(__clang__)
+#define X86_EVEX_MEMORY_DATA __attribute__((section(".cs_x86_att_evex_broadcast_rodata")))
+#else
+#define X86_EVEX_MEMORY_DATA
+#endif
+#define X86_EVEX_ATT_MEMORY
+#define X86_EVEX_ATT_BROADCAST_MEMORY
+#include "X86EvexMemoryRecord.h"
+#undef X86_EVEX_ATT_BROADCAST_MEMORY
+#undef X86_EVEX_ATT_MEMORY
+#undef X86_EVEX_MEMORY_DATA
+
 
 static inline __attribute__((always_inline)) bool
 writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
@@ -378,12 +390,12 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
 				  x86_simple_registers[3]);
 }
 
-static CS_PRESERVE_MOST bool writeATT64Group1Miss(cs_struct *handle,
+static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 						const uint8_t *code, size_t size,
 						cs_insn *insn, uint16_t *length,
 						bool batch);
 
-#define CS_DECODE_OUTPUT_MISS writeATT64Group1Miss
+#define CS_DECODE_OUTPUT_MISS writeATT64OutputMiss
 #define CS_DECODE_TRY_OUTPUT tryATT64Output
 #include "../../cs_disasm_internal.h"
 
@@ -444,6 +456,133 @@ static CS_PRESERVE_MOST bool writeATT64Group1Miss(cs_struct *handle,
 		insn->detail->x86.operands[0].imm = immediate;
 	}
 	return true;
+}
+
+#if defined(__ELF__) && defined(__clang__)
+#pragma clang section rodata = ".cs_x86_att_miss_rodata"
+#endif
+
+#include "X86GenATTVexPermute.inc"
+
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, section(".cs_x86_att_miss_text")))
+#endif
+static bool writeATT64VexPermute(cs_struct *handle, const uint8_t *code,
+				 cs_insn *insn, uint16_t *length)
+{
+	/* The caller checked the opcode and the six-byte extent. */
+	const unsigned flags = code[2], modrm = code[4];
+	if ((code[1] & 31) != 3 || (flags & 0xfb) != 0x79 || modrm < 0xc0 ||
+	    X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+	const unsigned width = (flags >> 2) & 1;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+	const unsigned regs[] = {
+		((modrm >> 3) & 7) | ((rxb & 4) << 1),
+		(modrm & 7) | ((rxb & 1) << 3),
+	};
+	return writeATTVectorRegisters(code, insn, length,
+				       &att_vex_permute_rows[code[3] & 1],
+				       3, width, 0x40 | rxb, regs, 2, 4);
+}
+
+enum X86ATT64MissKind {
+	X86_ATT64_FULL_DECODE,
+	X86_ATT64_IMMEDIATE_GROUP,
+	X86_ATT64_REX_MISS,
+	X86_ATT64_LEGACY_ESCAPE,
+	X86_ATT64_LEGACY_PREFIX,
+	X86_ATT64_EVEX_MISS,
+};
+
+static const uint8_t att64_miss_kinds[256] = {
+	[0x0f] = X86_ATT64_LEGACY_ESCAPE,
+	[0x40] = X86_ATT64_REX_MISS, [0x41] = X86_ATT64_REX_MISS,
+	[0x42] = X86_ATT64_REX_MISS, [0x43] = X86_ATT64_REX_MISS,
+	[0x44] = X86_ATT64_REX_MISS, [0x45] = X86_ATT64_REX_MISS,
+	[0x46] = X86_ATT64_REX_MISS, [0x47] = X86_ATT64_REX_MISS,
+	[0x48] = X86_ATT64_REX_MISS, [0x49] = X86_ATT64_REX_MISS,
+	[0x4a] = X86_ATT64_REX_MISS, [0x4b] = X86_ATT64_REX_MISS,
+	[0x4c] = X86_ATT64_REX_MISS, [0x4d] = X86_ATT64_REX_MISS,
+	[0x4e] = X86_ATT64_REX_MISS, [0x4f] = X86_ATT64_REX_MISS,
+	[0x62] = X86_ATT64_EVEX_MISS,
+	[0x66] = X86_ATT64_LEGACY_PREFIX,
+	[0x83] = X86_ATT64_IMMEDIATE_GROUP,
+	[0xf2] = X86_ATT64_LEGACY_PREFIX,
+	[0xf3] = X86_ATT64_LEGACY_PREFIX,
+};
+
+#if defined(__ELF__) && defined(__clang__)
+#pragma clang section rodata = ".cs_x86_att_legacy_vector_rodata"
+#endif
+#include "X86ATTLegacyVector64.h"
+#if defined(__ELF__) && defined(__clang__)
+#pragma clang section rodata = ".cs_x86_att_miss_rodata"
+#endif
+
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, section(".cs_x86_att_miss_text")))
+#endif
+static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
+						const uint8_t *code, size_t size,
+						cs_insn *insn, uint16_t *length,
+						bool batch)
+{
+	const unsigned opcode = code[0];
+	/* VEX already tried the packed writer. Its misses use the full decoder. */
+	if ((opcode & ~1u) == 0xc4) {
+		if (opcode == 0xc4 && size >= 6 && (code[3] & 0xfe) == 4 &&
+		    writeATT64VexPermute(handle, code, insn, length))
+			return true;
+		goto fallback;
+	}
+	const unsigned kind = att64_miss_kinds[opcode];
+	if (kind == X86_ATT64_FULL_DECODE)
+		goto fallback;
+	unsigned escape;
+	switch (kind) {
+	case X86_ATT64_IMMEDIATE_GROUP:
+#if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+		__attribute__((musttail))
+#endif
+		return writeATT64Group1Miss(handle, code, size, insn, length, batch);
+	case X86_ATT64_REX_MISS:
+		if (size >= 2 && code[1] == 0x83) {
+#if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+			__attribute__((musttail))
+#endif
+			return writeATT64Group1Miss(handle, code, size, insn, length, batch);
+		}
+		escape = 1;
+		break;
+	case X86_ATT64_LEGACY_ESCAPE:
+		escape = 0;
+		break;
+	case X86_ATT64_LEGACY_PREFIX:
+		if (size < 4)
+			goto fallback;
+		escape = 1 + ((code[1] & 0xf0) == 0x40);
+		break;
+	case X86_ATT64_EVEX_MISS:
+		if (size >= 6 && (code[1] & 15) == 2 && code[5] < 0xc0 &&
+		    !X86_ATT64_UNSUPPORTED(handle, insn) &&
+		    writeATTEvexBroadcastMemory(code, size, insn, length, x86_simple_registers[3]))
+			return true;
+		goto fallback;
+	default:
+		goto fallback;
+	}
+	if (size >= escape + 3 && code[escape] == 0x0f &&
+	    writeATTLegacyVector64(handle, code, size, insn, length,
+				   escape, kind == X86_ATT64_LEGACY_PREFIX))
+		return true;
+
+fallback: {
+#if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+	__attribute__((musttail))
+#endif
+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+}
 }
 
 #endif

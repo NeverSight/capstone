@@ -111,5 +111,22 @@ SECTIONS
     *(.cs_x86_att_vex3_lanes_text)
     *(.cs_x86_att_vex3_lanes_rodata)
   }
+  .cs_x86_att_evex_broadcast :
+  {
+    *(.cs_x86_att_evex_broadcast_text)
+    *(.cs_x86_att_evex_broadcast_rodata)
+  }
+  .cs_x86_att_legacy_vector :
+  {
+    *(.cs_x86_att_legacy_vector_text)
+    *(.cs_x86_att_legacy_vector_rodata)
+    *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata.cst16)
+  }
+  .cs_x86_att_miss :
+  {
+    *(.cs_x86_att_miss_text)
+    *(.cs_x86_att_miss_rodata)
+    *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata)
+  }
 }
 INSERT AFTER .bss;
