@@ -9,6 +9,38 @@
 	!defined(_WIN32_WCE)
 #include "X86SimpleOutput.h"
 
+#ifdef X86_SHORT_MEMORY_ENCODING_COPY
+/* Retain the executable addresses following the shorter memory writer. */
+__asm__(".pushsection .text,\"ax\",@progbits\n"
+    ".subsection 1\n"
+    ".fill 48, 1, 0x90\n"
+    ".popsection");
+/* The admitted scalar record has two header bytes, up to one REX and
+ * one SIB byte, and at most four displacement bytes. Both copy ranges
+ * stay inside the checked instruction, including at a page boundary. */
+static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+					unsigned length)
+{
+	if (length >= 4) {
+		uint32_t first, last;
+		const unsigned offset = length - 4;
+		memcpy(&first, code, sizeof(first));
+		memcpy(&last, code + offset, sizeof(last));
+		memcpy(out, &first, sizeof(first));
+		memcpy(out + offset, &last, sizeof(last));
+	} else {
+		uint16_t first, last;
+		const unsigned offset = length - 2;
+		memcpy(&first, code, sizeof(first));
+		memcpy(&last, code + offset, sizeof(last));
+		memcpy(out, &first, sizeof(first));
+		memcpy(out + offset, &last, sizeof(last));
+	}
+}
+
+#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+	copyScalarMemoryBytes(out, code, length)
+#endif
 #include "X86MemoryOutputImpl.h"
 
 #endif
