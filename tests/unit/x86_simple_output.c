@@ -1874,6 +1874,17 @@ static bool check_att_records(cs_mode mode)
 		{ 3, { 0xc2, 0xff, 0xff } }, /* RETL with unsigned imm16 */
 	};
 	static const struct record_case cases64[] = {
+		{ 2, { 0x75, 0x80 } }, /* JNE rel8 */
+		{ 6, { 0x0f, 0x84, 0xe0, 0xff, 0xff, 0xff } }, /* JE rel32 */
+		{ 5, { 0xe8, 0x20, 0, 0, 0 } }, /* CALLQ with RIP wrap */
+		{ 2, { 0xeb, 0xff } }, /* JMP rel8 */
+		{ 2, { 0x6a, 0x80 } }, /* PUSHQ sign-extended imm8 */
+		{ 5, { 0x68, 0, 0, 0, 0x80 } }, /* PUSHQ sign-extended imm32 */
+		{ 1, { 0x50 } }, /* PUSHQ register */
+		{ 1, { 0x5f } }, /* POPQ register */
+		{ 2, { 0x41, 0x5f } }, /* REX-prefixed POPQ fallback */
+		{ 1, { 0xc3 } }, /* RETQ */
+		{ 3, { 0xc2, 0xff, 0xff } }, /* RETQ with unsigned imm16 */
 		{ 6, { 0x62, 0xf1, 0x7d, 0x48, 0x6f, 0xc8 } }, /* VMOVDQA32 */
 		{ 6, { 0x62, 0x51, 0x7d, 0x40, 0xfe, 0xc1 } }, /* VPADDD with extended regs */
 		{ 7, { 0x62, 0xf3, 0x7d, 0x48, 0x25, 0xc1, 0x96 } }, /* VPTERNLOGD imm8 */
@@ -1897,6 +1908,8 @@ static bool check_att_records(cs_mode mode)
 	if (a || b || cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
 		goto done;
 	static const cs_opt_value detail[] = { CS_OPT_ON, CS_OPT_OFF, CS_OPT_ON };
+	const uint64_t edge = mode == CS_MODE_64 ? UINT64_MAX - 15 :
+						 UINT64_C(0xffffffe0);
 	for (unsigned phase = 0; phase < ARR_SIZE(detail); ++phase) {
 		const cs_opt_value number = phase == 2 ? CS_OPT_ON : CS_OPT_OFF;
 		for (unsigned side = 0; side < 2; ++side)
@@ -1905,8 +1918,10 @@ static bool check_att_records(cs_mode mode)
 				goto done;
 		for (unsigned i = 0; i < count; ++i)
 			for (size_t length = 0; length <= cases[i].size; ++length)
-				if (!compare(handles, cases[i].bytes, length, 0x63 + i) ||
-				    !compare(handles, cases[i].bytes, length, UINT64_C(0xffffffe0) + i))
+				if (!compare_at(handles, cases[i].bytes, length,
+						0x63 + i, 0x63 + i) ||
+				    !compare_at(handles, cases[i].bytes, length,
+						0x5a + i, edge + i))
 					goto done;
 	}
 	ok = true;
