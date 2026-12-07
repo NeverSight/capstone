@@ -1657,7 +1657,7 @@ void emit_att_vex_broadcast_memory(Decoder &decoder)
 	std::puts("};");
 }
 
-enum class ATT32LegacyFamily { Packed, Unprefixed, Scalar, MMX };
+enum class ATT32LegacyFamily { Packed, Unprefixed, Scalar, MMX, WordShuffle };
 
 void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyFamily::Packed,
 		       bool intel = false, bool extra_memory = false)
@@ -1669,16 +1669,20 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 				       0x5c, 0x5d, 0x5e, 0x5f };
 	const bool mmx = family == ATT32LegacyFamily::MMX;
 	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
-	const bool scalar = family == ATT32LegacyFamily::Scalar;
+	const bool word_shuffle = family == ATT32LegacyFamily::WordShuffle;
+	const bool scalar = family == ATT32LegacyFamily::Scalar || word_shuffle;
 	const bool compact_att = !intel && !extra_memory && family == ATT32LegacyFamily::Packed;
 	const uint8_t prefixes[] = { uint8_t(scalar ? 0xf2 : 0x66), 0xf3 };
 	uint8_t plans[2][256] = {};
 	unsigned plan = 0;
 	const char *name = mmx ? "mmx" : extra_memory ? (plain ? "plain_memory" : "legacy_memory") :
+			   word_shuffle ? "word_shuffle" :
 			   scalar ? "scalar" : plain ? "plain" : "legacy";
-	const char *command = extra_memory ? (plain ? "plain-memory" : "legacy-memory") : name;
+	const char *command = word_shuffle ? "word-shuffle" :
+			      extra_memory ? (plain ? "plain-memory" : "legacy-memory") : name;
 	const char *dialect = intel ? "intel" : "att";
-	const char *section = mmx || extra_memory ? "X86_SSE32_EXTRA_ROWS" :
+	const char *section = word_shuffle ? "X86_INTEL32_WORD_SHUFFLE_ROWS" :
+			      mmx || extra_memory ? "X86_SSE32_EXTRA_ROWS" :
 			      intel ? "X86_INTEL32_VECTOR_ROWS" :
 			      scalar ? "X86_ATT32_SCALAR_ROWS" :
 			      plain ? "X86_ATT32_PLAIN_ROWS" : "X86_ATT32_LEGACY_ROWS";
@@ -1692,7 +1696,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 		const unsigned header = 3 + (prefix != 0);
 		unsigned memory_plan = 0;
 		for (unsigned op = 0; op < 256; ++op) {
-			const bool immediate = (prefix == 0x66 && op == 0x70) ||
+			const bool immediate = ((prefix == 0x66 || word_shuffle) && op == 0x70) ||
 					       (!prefix && op == 0xc6);
 			constexpr unsigned packed_integer[] = {
 				0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
@@ -1725,7 +1729,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			}
 			const bool mmx_row = (op >= 0x60 && op <= 0x6b) || op == 0x6f || op == 0x7f ||
 					     (op >= 0xf8 && op <= 0xfa) || (op >= 0xfc && op <= 0xfe);
-			if (!(mmx ? mmx_row : extra_memory ? memory_only : existing))
+			if (!(word_shuffle ? immediate : mmx ? mmx_row :
+			      extra_memory ? memory_only : existing))
 				continue;
 			plans[family][op] = uint8_t(++plan);
 			const bool store = op == 0x11 || op == 0x29 || op == 0xd6 ||
@@ -1785,6 +1790,12 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			}
 			std::puts("\t},");
 		}
+	}
+	if (word_shuffle) {
+		if (plan != 2)
+			throw std::runtime_error("expected both PE32 word shuffle forms");
+		std::puts("};");
+		return;
 	}
 	if (compact_att) {
 		if (std::count_if(std::begin(plans[1]), std::end(plans[1]),
@@ -3600,6 +3611,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-legacy")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, true);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--intel32-word-shuffle")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::WordShuffle, true);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-scalar")) {

@@ -238,13 +238,31 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
 						intel32_mmx_rows, false, X86_REG_MM0);
 }
 
+#define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+#include "X86GenIntel32WordShuffleRows.inc"
+#undef X86_INTEL32_WORD_SHUFFLE_ROWS
+
+/* The caller checked F2/F3 0F 70 and the ModR/M extent. */
+static __attribute__((noinline, section(".cs_x86_intel32_word_shuffle_text"))) bool
+writeIntel32WordShuffle(const uint8_t *code, size_t size, cs_insn *insn,
+			uint16_t *length, unsigned lead)
+{
+	return writeLegacy32VectorRecord(code, size, insn, length, 4,
+					1 + (lead & 1), intel32_word_shuffle_rows, false);
+}
+
 /* The ordinary table missed. Try one of the remaining admitted forms. */
 __attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text")))
 static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *insn,
 				   uint16_t *length, unsigned lead)
 {
-	if (lead != 0x0f && lead != 0x66)
+	if (lead != 0x0f && lead != 0x66) {
+		if ((lead & 0xfe) == 0xf2 && code[2] == 0x70) {
+			__attribute__((musttail)) return writeIntel32WordShuffle(
+				code, size, insn, length, lead);
+		}
 		return false;
+	}
 	const bool plain = lead == 0x0f;
 	const unsigned header = plain ? 3 : 4;
 	const unsigned opcode = code[header - 2];

@@ -183,5 +183,10 @@ SECTIONS
   {
     *(.cs_aarch64_register_append_text)
   }
+  .cs_x86_intel32_word_shuffle :
+  {
+    *(.cs_x86_intel32_word_shuffle_text)
+    *(.cs_x86_intel32_word_shuffle_rodata)
+  }
 }
 INSERT AFTER .bss;
