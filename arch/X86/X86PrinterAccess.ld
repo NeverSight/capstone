@@ -207,5 +207,11 @@ SECTIONS
     *(.cs_x86_i386_movd_text)
     *(.cs_x86_i386_movd_rodata)
   }
+  .cs_x86_evex_fma :
+  {
+    *(.cs_x86_evex_fma_text)
+    *(.cs_x86_evex_fma_rodata)
+    *libcapstone.a:X86EvexFmaMemory64.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .bss;

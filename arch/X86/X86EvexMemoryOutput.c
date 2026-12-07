@@ -27,6 +27,12 @@ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
 #define X86_EVEX_MEMORY_LINKAGE
 #include "X86GenEvexMemoryOutput.inc"
 #undef X86_EVEX_MEMORY_LINKAGE
+#ifdef X86_AMD64_EVEX_FMA_MEMORY
+__attribute__((noinline))
+bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+			       uint16_t *insn_size,
+			       const struct X86SimpleRegister *regs);
+#endif
 #include "X86EvexMemoryRecord.h"
 
 /* Keep the established memory-only entry in the vector reader small. Both
@@ -37,9 +43,22 @@ bool X86_writeEvexMemoryDispatch(const uint8_t *code, size_t size,
 				 cs_insn *insn, uint16_t *insn_size,
 				 const struct X86SimpleRegister *regs)
 {
+#ifdef X86_AMD64_EVEX_FMA_MEMORY
+	/* Packed moves use map 1. Broadcast and FMA are disjoint within map 2. */
+	if ((code[1] & 15) == 2) {
+		if ((code[4] & 0x88) == 0x88)
+			__attribute__((musttail)) return X86_writeEvexFmaMemory64(
+				code, size, insn, insn_size, regs);
+		__attribute__((musttail)) return X86_writeEvexBroadcastPrechecked(
+			code, size, insn, insn_size, regs);
+	}
+	__attribute__((musttail)) return X86_writeEvexMemoryOutput(
+		code, size, insn, insn_size, regs);
+#else
 	if (X86_writeEvexBroadcastPrechecked(code, size, insn, insn_size, regs))
 		return true;
 	return X86_writeEvexMemoryOutput(code, size, insn, insn_size, regs);
+#endif
 }
 
 #endif

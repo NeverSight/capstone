@@ -120,6 +120,10 @@ X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 			  uint16_t *insn_size,
 			  const struct X86SimpleRegister *regs);
 
+/* The EVEX dispatcher checked map 2 and the six-byte extent. */
+CAPSTONE_INTERNAL bool X86_writeEvexFmaMemory64(const uint8_t *code, size_t size,
+	cs_insn *insn, uint16_t *insn_size, const struct X86SimpleRegister *regs);
+
 /* These private entries require six bytes, checked by writeEvexOutput. */
 CAPSTONE_INTERNAL bool
 X86_writeEvexMemoryDispatch(const uint8_t *code, size_t size, cs_insn *insn,

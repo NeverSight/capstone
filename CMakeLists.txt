@@ -1453,6 +1453,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 "$<$<CONFIG:Release>:arch/X86/X86ATT64ScalarMiss.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86Intel64ScalarMiss.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
+            target_sources(capstone PRIVATE
+                "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
+            set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY>")
             set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_FINAL_SCALAR_MISS>")
             set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
