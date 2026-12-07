@@ -28,6 +28,8 @@ cs_struct *handle, const uint8_t *code,
 #ifdef X86_PLAIN_EVEX_ATT
 	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
 		return false;
+	if (code[3] & 0x10)
+		return writeATTRoundedRegisters(handle, code, insn, insn_size);
 #endif
 	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
 	const unsigned ll = p2 >> 5;
@@ -53,8 +55,8 @@ cs_struct *handle, const uint8_t *code,
 	const unsigned regs[] = { reversed ? rm : reg,
 				  reversed ? reg : (pair ? rm : src), rm };
 #ifdef X86_PLAIN_EVEX_ATT
-	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
-					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
+	return writeATTVectorRegisters(code, insn, insn_size, &record->instruction,
+					 4, ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3, 4);
 #else
 	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
 				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,

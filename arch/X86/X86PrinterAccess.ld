@@ -61,6 +61,8 @@ SECTIONS
   {
     *(.cs_x86_att_evex_text)
     *(.cs_x86_att_evex_rodata)
+    *(.cs_x86_att_simd_text)
+    *(.cs_x86_att_simd_rodata)
   }
 }
 INSERT AFTER .bss;

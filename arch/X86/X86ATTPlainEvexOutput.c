@@ -14,6 +14,7 @@
 #include "X86UnsignedImmediate.h"
 #include "X86GenSimpleOutput.inc"
 #include "X86ATT64OutputPlan.h"
+
 #include "X86GenATT64Output.inc"
 
 #define X86_EVEX_MEMORY_DATA
@@ -23,15 +24,18 @@
 #undef X86_EVEX_MEMORY_LOCAL_ROWS
 #undef X86_EVEX_ATT_MEMORY
 #undef X86_EVEX_MEMORY_DATA
-#include "X86ATTVexTransfer.h"
 
-static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+
+static inline __attribute__((always_inline)) bool
+writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 				      uint16_t *length,
 				      const struct VectorOutputRow *row,
-				      unsigned width, unsigned rex,
-				      const unsigned *regs, unsigned count)
+				      unsigned prefix, unsigned width, unsigned rex,
+				      const unsigned *regs, unsigned count,
+				      unsigned rounding)
 {
-	const unsigned extent = 6 + row->immediate;
+	const unsigned end = prefix + 2;
+	const unsigned extent = end + row->immediate;
 	insn->id = row->id;
 	*length = insn->size = (uint16_t)extent;
 	memcpy(insn->bytes, code, extent);
@@ -40,9 +44,16 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 
 	char *out = insn->op_str;
+	if (rounding < 4) {
+		static const char modifiers[][10] = {
+			"{rn-sae}, ", "{rd-sae}, ", "{ru-sae}, ", "{rz-sae}, "
+		};
+		memcpy(out, modifiers[rounding], sizeof(modifiers[0]));
+		out += sizeof(modifiers[0]);
+	}
 	if (row->immediate) {
 		*out++ = '$';
-		out = writeUnsignedImmediate(out, code[6]);
+		out = writeUnsignedImmediate(out, code[end]);
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
@@ -60,17 +71,24 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 		d->groups_count = row->group_count;
 		memcpy(d->groups, row->groups, sizeof(row->groups));
 		cs_x86 *x86 = &d->x86;
-		memcpy(x86->opcode, code, sizeof(x86->opcode));
+		memcpy(x86->opcode, code, prefix);
 		x86->addr_size = 8;
 		x86->rex = (uint8_t)rex;
-		x86->modrm = code[5];
-		x86->encoding.modrm_offset = 5;
+		x86->modrm = code[prefix + 1];
+		x86->encoding.modrm_offset = (uint8_t)(prefix + 1);
+		if (rounding < 4) {
+			static const x86_avx_rm modes[] = {
+				X86_AVX_RM_RN, X86_AVX_RM_RD, X86_AVX_RM_RU, X86_AVX_RM_RZ
+			};
+			x86->avx_sae = true;
+			x86->avx_rm = modes[rounding];
+		}
 		x86->op_count = (uint8_t)(count + row->immediate);
 		if (row->immediate) {
-			x86->encoding.imm_offset = 6;
+			x86->encoding.imm_offset = (uint8_t)end;
 			x86->encoding.imm_size = 1;
 			x86->operands[0].type = X86_OP_IMM;
-			x86->operands[0].imm = code[6];
+			x86->operands[0].imm = code[end];
 			x86->operands[0].size = 1;
 			x86->operands[0].access = (cs_ac_type)row->access[count];
 		}
@@ -87,6 +105,18 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 	return true;
 }
 
+#if defined(__ELF__) && defined(__clang__)
+#define X86_ATT_SIMD_MEMORY __attribute__((noinline, section(".cs_x86_att_simd_text")))
+#pragma clang section rodata = ".cs_x86_att_simd_rodata"
+#else
+#define X86_ATT_SIMD_MEMORY
+#endif
+#include "X86RoundedRegisterPlan.h"
+#include "X86ATTVexTransfer.h"
+#if defined(__ELF__) && defined(__clang__)
+#pragma clang section rodata = ".cs_x86_att_evex_rodata"
+#endif
+
 #define X86_ATT64_UNSUPPORTED(handle, insn) \
 	((handle)->syntax != CS_OPT_SYNTAX_ATT || \
 	 (handle)->mode != CS_MODE_64 || (handle)->no_text || \
@@ -97,11 +127,32 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 	 (handle)->post_printer != X86_postprinter || \
 	 cs_vsnprintf != cs_default_vsnprintf || \
 	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
+/* The caller checked EVEX.b, six bytes and register addressing. */
+X86_ATT_SIMD_MEMORY
+static bool writeATTRoundedRegisters(cs_struct *handle, const uint8_t *code,
+				     cs_insn *insn, uint16_t *length)
+{
+	const unsigned row = X86_roundedRegisterRow(code);
+	if (!row || X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+	const unsigned flags = code[2], rxb = (~(unsigned)code[1] >> 5) & 7;
+	const unsigned regs[] = {
+		((code[5] >> 3) & 7) | ((rxb & 4) << 1) | (~(unsigned)code[1] & 16),
+		((~flags >> 3) & 15) | ((~(unsigned)code[3] & 8) << 1),
+		(code[5] & 7) | ((rxb & 3) << 3),
+	};
+	return writeATTVectorRegisters(code, insn, length,
+					&evex_rounded_rows[row], 4, 2,
+					0x40 | ((flags >> 4) & 8) | rxb,
+					regs, 3, code[3] >> 5);
+}
+
 #define X86_PLAIN_EVEX_ATT
 #define X86_PLAIN_EVEX_UNSUPPORTED X86_ATT64_UNSUPPORTED
 #include "X86PlainEvexRegisterImpl.h"
 #undef X86_PLAIN_EVEX_UNSUPPORTED
 #undef X86_PLAIN_EVEX_ATT
+#undef X86_ATT_SIMD_MEMORY
 
 static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
 				 size_t size, cs_insn *insn, uint16_t *length,
@@ -316,7 +367,7 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
 		return writeATTScalar64(handle, code, size, insn, length, plan);
 	if (plan == X86_ATT64_VEX)
 		return !X86_ATT64_UNSUPPORTED(handle, insn) &&
-		       writeATTVexTransfer(code, size, insn, length);
+		       writeATTVexOutput(code, size, insn, length);
 	if (size < 6)
 		return false;
 	if (code[5] >= 0xc0)
