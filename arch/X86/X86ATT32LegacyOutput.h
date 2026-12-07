@@ -15,6 +15,13 @@
 #endif
 #include "X86GenATT32LegacyRows.inc"
 #undef X86_ATT32_LEGACY_ROWS
+#if defined(__ELF__) && defined(__clang__)
+#define X86_SSE32_EXTRA_ROWS __attribute__((section(".cs_x86_att32_legacy_memory_rodata")))
+#else
+#define X86_SSE32_EXTRA_ROWS
+#endif
+#include "X86GenATT32LegacyMemoryRows.inc"
+#undef X86_SSE32_EXTRA_ROWS
 
 /* Only ordinary base, indexed and absolute 32-bit addresses are admitted.
  * All validation finishes before either public record is touched. */
@@ -27,8 +34,15 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
 	/* The caller has already consumed a mandatory prefix, opcode and ModR/M. */
 	const unsigned header = 4;
 	const unsigned opcode = code[2];
-	const unsigned plan = att32_legacy_plans[code[0] == 0xf3][opcode];
-#define X86_ATT32_RECORD_ROWS att32_legacy_rows
+	unsigned plan = code[0] == 0xf3 ? X86_ATT32_F3_MOVQ_PLAN : att32_legacy_plans[opcode];
+	const struct X86ATT32LegacyRow (*rows)[2] = att32_legacy_rows;
+	if (plan & 0x80) {
+		if (code[header - 1] >= 0xc0)
+			return false;
+		rows = att32_legacy_memory_rows;
+		plan &= 0x7f;
+	}
+#define X86_ATT32_RECORD_ROWS rows
 #include "X86ATT32LegacyWrite.inc"
 #undef X86_ATT32_RECORD_ROWS
 }

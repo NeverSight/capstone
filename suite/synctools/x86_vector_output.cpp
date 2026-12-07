@@ -1670,6 +1670,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 	const bool mmx = family == ATT32LegacyFamily::MMX;
 	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
 	const bool scalar = family == ATT32LegacyFamily::Scalar;
+	const bool compact_att = !intel && !extra_memory && family == ATT32LegacyFamily::Packed;
 	const uint8_t prefixes[] = { uint8_t(scalar ? 0xf2 : 0x66), 0xf3 };
 	uint8_t plans[2][256] = {};
 	unsigned plan = 0;
@@ -1689,6 +1690,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 	for (unsigned family = 0; family < family_count; ++family) {
 		const unsigned prefix = plain ? 0 : prefixes[family];
 		const unsigned header = 3 + (prefix != 0);
+		unsigned memory_plan = 0;
 		for (unsigned op = 0; op < 256; ++op) {
 			const bool immediate = (prefix == 0x66 && op == 0x70) ||
 					       (!prefix && op == 0xc6);
@@ -1717,6 +1719,10 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			const bool memory_only = xmm_half || xmm_dword;
 			const bool existing = immediate || integer || packed_float ||
 					      scalar_float || move_quad || move_full;
+			if (compact_att && memory_only) {
+				plans[family][op] = uint8_t(0x80 | ++memory_plan);
+				continue;
+			}
 			const bool mmx_row = (op >= 0x60 && op <= 0x6b) || op == 0x6f || op == 0x7f ||
 					     (op >= 0xf8 && op <= 0xfa) || (op >= 0xfc && op <= 0xfe);
 			if (!(mmx ? mmx_row : extra_memory ? memory_only : existing))
@@ -1779,6 +1785,18 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			}
 			std::puts("\t},");
 		}
+	}
+	if (compact_att) {
+		if (std::count_if(std::begin(plans[1]), std::end(plans[1]),
+				  [](unsigned n) { return n != 0; }) != 1 || !plans[1][0x7e])
+			throw std::runtime_error("the PE32 F3 plan must have exactly one opcode");
+		std::printf("};\n\nenum { X86_ATT32_F3_MOVQ_PLAN = %u };\n", unsigned(plans[1][0x7e]));
+		std::puts("static const uint8_t att32_legacy_plans[256] X86_ATT32_LEGACY_ROWS = {");
+		for (unsigned op = 0; op < 256; ++op)
+			if (plans[0][op])
+				std::printf("\t[0x%02x] = %u,\n", op, unsigned(plans[0][op]));
+		std::puts("};");
+		return;
 	}
 	std::printf("};\n\nstatic const uint8_t %s32_%s_plans[%u][256] %s = {\n",
 		    dialect, name, family_count, section);
@@ -3612,6 +3630,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-mmx")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::MMX, true);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--att32-legacy-memory")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, false, true);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--att32-legacy")) {

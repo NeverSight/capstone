@@ -105,6 +105,8 @@ SECTIONS
   {
     *(.cs_x86_att_legacy32_text)
     *(.cs_x86_att_legacy32_rodata)
+    /* Retain the released offsets of the adjacent vector and alias readers. */
+    . = . == 0 ? 0 : MAX(., 0x1d21);
   }
   .cs_x86_att_vex3_lanes :
   {
@@ -158,6 +160,7 @@ SECTIONS
   {
     *(.cs_x86_intel32_legacy_memory_text)
     *(.cs_x86_intel32_legacy_memory_rodata)
+    *(.cs_x86_att32_legacy_memory_rodata)
   }
   .cs_x86_intel32_vex_register :
   {
