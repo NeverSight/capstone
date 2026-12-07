@@ -521,6 +521,9 @@ bool Mips_disasm16NoText(cs_struct *handle, const uint8_t *code, size_t length,
 	return true;
 }
 
+#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+__attribute__((noinline))
+#endif
 static void Mips_set_detail_op_reg(MCInst *MI, unsigned OpNum, mips_reg Reg,
 				   bool is_reglist);
 
@@ -704,20 +707,33 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
 #endif
 }
 
+#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+#define MIPS_CAPTURE_DETAIL_SLOT(MI, slot) cs_mips_op *slot = Mips_get_detail_op(MI, 0)
+#define MIPS_DETAIL_SLOT(MI, slot) (slot)
+#else
+#define MIPS_CAPTURE_DETAIL_SLOT(MI, slot)
+#define MIPS_DETAIL_SLOT(MI, slot) Mips_get_detail_op(MI, 0)
+#endif
+
 static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
 {
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_MEM;
-	Mips_get_detail_op(MI, 0)->mem.base = Reg;
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_MEM;
+	MIPS_DETAIL_SLOT(MI, op)->mem.base = Reg;
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 }
 
 static void Mips_set_detail_op_mem_disp(MCInst *MI, unsigned OpNum, int64_t Imm)
 {
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_MEM;
-	Mips_get_detail_op(MI, 0)->mem.disp = Imm;
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_MEM;
+	MIPS_DETAIL_SLOT(MI, op)->mem.disp = Imm;
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 }
 
+#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+__attribute__((noinline))
+#endif
 static void Mips_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
 {
 	if (!detail_is_set(MI))
@@ -728,12 +744,16 @@ static void Mips_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
 		return;
 	}
 
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_IMM;
-	Mips_get_detail_op(MI, 0)->imm = Imm;
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_IMM;
+	MIPS_DETAIL_SLOT(MI, op)->imm = Imm;
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 	Mips_inc_op_count(MI);
 }
 
+#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+__attribute__((noinline))
+#endif
 static void Mips_set_detail_op_uimm(MCInst *MI, unsigned OpNum, uint64_t Imm)
 {
 	if (!detail_is_set(MI))
@@ -744,10 +764,11 @@ static void Mips_set_detail_op_uimm(MCInst *MI, unsigned OpNum, uint64_t Imm)
 		return;
 	}
 
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_IMM;
-	Mips_get_detail_op(MI, 0)->uimm = Imm;
-	Mips_get_detail_op(MI, 0)->is_unsigned = true;
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_IMM;
+	MIPS_DETAIL_SLOT(MI, op)->uimm = Imm;
+	MIPS_DETAIL_SLOT(MI, op)->is_unsigned = true;
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 	Mips_inc_op_count(MI);
 }
 
@@ -764,10 +785,11 @@ static void Mips_set_detail_op_reg(MCInst *MI, unsigned OpNum, mips_reg Reg,
 
 	CS_ASSERT(is_reglist ||
 		  (Mips_map_op_type(MI, OpNum) & ~CS_OP_MEM) == CS_OP_REG);
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_REG;
-	Mips_get_detail_op(MI, 0)->reg = Reg;
-	Mips_get_detail_op(MI, 0)->is_reglist = is_reglist;
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_REG;
+	MIPS_DETAIL_SLOT(MI, op)->reg = Reg;
+	MIPS_DETAIL_SLOT(MI, op)->is_reglist = is_reglist;
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 	Mips_inc_op_count(MI);
 }
 
@@ -853,10 +875,11 @@ static void Mips_set_detail_op_mem_nanomips(MCInst *MI, unsigned OpNum)
 	CS_ASSERT(doing_mem(MI));
 
 	MCOperand *Op = MCInst_getOperand(MI, OpNum);
-	Mips_get_detail_op(MI, 0)->type = MIPS_OP_MEM;
+	MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+	MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_MEM;
 	// Base is a register, but nanoMips uses the Imm value as register.
-	Mips_get_detail_op(MI, 0)->mem.base = MCOperand_getImm(Op);
-	Mips_get_detail_op(MI, 0)->access = Mips_map_op_access(MI, OpNum);
+	MIPS_DETAIL_SLOT(MI, op)->mem.base = MCOperand_getImm(Op);
+	MIPS_DETAIL_SLOT(MI, op)->access = Mips_map_op_access(MI, OpNum);
 }
 
 static void Mips_set_detail_op_reglist(MCInst *MI, unsigned OpNum,
@@ -981,20 +1004,23 @@ void Mips_set_mem_access(MCInst *MI, bool status)
 		}
 
 		// Init a new one.
-		Mips_get_detail_op(MI, 0)->type = MIPS_OP_MEM;
-		Mips_get_detail_op(MI, 0)->mem.base = MIPS_REG_INVALID;
-		Mips_get_detail_op(MI, 0)->mem.disp = 0;
+		MIPS_CAPTURE_DETAIL_SLOT(MI, op);
+		MIPS_DETAIL_SLOT(MI, op)->type = MIPS_OP_MEM;
+		MIPS_DETAIL_SLOT(MI, op)->mem.base = MIPS_REG_INVALID;
+		MIPS_DETAIL_SLOT(MI, op)->mem.disp = 0;
 
 #ifndef CAPSTONE_DIET
 		uint8_t access =
 			Mips_map_op_access(MI, Mips_get_detail(MI)->op_count);
-		Mips_get_detail_op(MI, 0)->access = access;
+		MIPS_DETAIL_SLOT(MI, op)->access = access;
 #endif
 	} else {
 		// done, select the next operand slot
 		Mips_inc_op_count(MI);
 	}
 }
+#undef MIPS_CAPTURE_DETAIL_SLOT
+#undef MIPS_DETAIL_SLOT
 
 #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
 static bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
@@ -1031,6 +1057,15 @@ void Mips_selectScanDecoder(cs_struct *handle)
 	    handle->disasm == getScanInstruction)
 		handle->disasm = handle->no_text && !handle->detail_opt ?
 					 getScanInstruction : Mips_getInstruction;
+}
+#endif
+
+#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+/* Keep later decoder entries at their existing offsets in the mixed link.
+ * Place the alignment bytes after the MIPS decode entry as well. */
+static __attribute__((used, naked, aligned(1))) void Mips_mapping_padding(void)
+{
+	__asm__(".space 256");
 }
 #endif
 
