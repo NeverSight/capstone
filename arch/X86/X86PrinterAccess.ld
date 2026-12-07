@@ -132,5 +132,11 @@ SECTIONS
   {
     *(.cs_riscv_alias_match_text)
   }
+  .cs_x86_intel32_vector :
+  {
+    *(.cs_x86_intel32_vector_text)
+    *(.cs_x86_intel32_vector_rodata)
+    *libcapstone.a:X86Intel32VectorOutput.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .bss;

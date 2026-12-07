@@ -1434,7 +1434,12 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
             target_sources(capstone_x86_native PRIVATE
-                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
+                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>")
+            set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INTEL32_VECTOR_MISS>")
+            target_link_options(capstone_static INTERFACE
+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeRegisterFallback32>>")
             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")

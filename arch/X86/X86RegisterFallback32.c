@@ -90,5 +90,15 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
 #endif
 }
+
+#ifdef X86_INTEL32_VECTOR_MISS
+/* The same fallback is available when a client links the whole archive
+ * without applying the mixed build's wrapper. */
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeRegisterFallback32Direct(cs_struct *handle, const uint8_t *code,
+				       size_t size, cs_insn *insn, uint16_t *length,
+				       bool batch)
+	__attribute__((alias("X86_decodeRegisterFallback32")));
+#endif
 #endif
 #endif

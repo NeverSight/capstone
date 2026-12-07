@@ -1,0 +1,179 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+#ifndef CS_X86_INTEL32_SSE_OUTPUT_H
+#define CS_X86_INTEL32_SSE_OUTPUT_H
+
+struct X86LegacyVectorRow32 {
+	uint16_t id;
+	char mnemonic[12];
+	uint8_t group_count, groups[4], sizes[3], access[3];
+	bool immediate, store;
+};
+
+static inline __attribute__((always_inline)) bool
+writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+		       uint16_t *length, unsigned header, unsigned plan,
+		       const struct X86LegacyVectorRow32 rows[][2])
+{
+	const unsigned opcode = code[header - 2];
+	if (!plan)
+		return false;
+	const unsigned modrm = code[header - 1];
+	const unsigned mod = modrm >> 6, rm = modrm & 7;
+	const bool memory = mod != 3, sib = memory && rm == 4;
+	const bool absolute = !mod && rm == 5;
+	const struct X86LegacyVectorRow32 *row = &rows[plan][memory];
+	const unsigned offset = header + sib;
+	const unsigned disp_size = !memory ? 0 : mod == 2 || absolute ? 4 : mod;
+	const unsigned imm_offset = offset + disp_size;
+	const unsigned extent = imm_offset + row->immediate;
+	if (size < extent)
+		return false;
+	const unsigned address = sib ? code[header] : 0;
+	const unsigned base_n = sib ? address & 7 : rm;
+	const unsigned index_n = (address >> 3) & 7;
+	if (sib && ((!mod && base_n == 5) || (index_n == 4 && address != 0x24)))
+		return false;
+	const unsigned scale = address >> 6;
+	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + offset) :
+			     disp_size == 1 ? (int8_t)code[offset] : 0;
+	const uint8_t immediate = row->immediate ? code[imm_offset] : 0;
+	const unsigned field = (modrm >> 3) & 7;
+	const unsigned memory_operand = !row->store;
+	const unsigned regs[] = { row->store ? rm : field, row->store ? field : rm };
+
+	const struct X86SimpleRegister *base = &x86_simple_registers[2][base_n];
+	const struct X86SimpleRegister *index =
+		sib && index_n != 4 ? &x86_simple_registers[2][index_n] : NULL;
+
+	insn->id = row->id;
+	*length = insn->size = (uint16_t)extent;
+	memcpy(insn->bytes, code, extent);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	for (unsigned i = 0; i < 2; ++i) {
+		if (i) {
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+		if (!memory || i != memory_operand) {
+			out = writeVectorRegister(out, 0, regs[i]);
+			continue;
+		}
+		const unsigned bytes = row->sizes[i];
+		if (bytes == 16) {
+			memcpy(out, "xmmword ptr [", 13);
+			out += 13;
+		} else {
+			memcpy(out, bytes == 8 ? "qword ptr [" : "dword ptr [", 11);
+			out += 11;
+		}
+		if (absolute) {
+			out = writeUnsignedImmediate(out, (uint32_t)disp);
+		} else {
+			memcpy(out, base->name, sizeof(base->name));
+			out += base->length;
+			if (index)
+				out = X86_writeScaledIndex(out, index, scale);
+			out = X86_writeDisplacement(out, disp);
+		}
+		*out++ = ']';
+	}
+	if (row->immediate) {
+		memcpy(out, ", ", 2);
+		writeUnsignedImmediate(out + 2, immediate);
+	}
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		detail->groups_count = row->group_count;
+		memcpy(detail->groups, row->groups, sizeof(row->groups));
+		cs_x86 *x86 = &detail->x86;
+		x86->prefix[2] = code[0] == 0x66 ? 0x66 : 0;
+		x86->opcode[0] = 0x0f;
+		x86->opcode[1] = (uint8_t)opcode;
+		x86->addr_size = 4;
+		x86->modrm = (uint8_t)modrm;
+		x86->encoding.modrm_offset = (uint8_t)(header - 1);
+		x86->op_count = 2 + row->immediate;
+		const unsigned immediate_operand = 2;
+		const unsigned first_register = 0;
+
+		if (disp_size) {
+			x86->encoding.disp_offset = (uint8_t)offset;
+			x86->encoding.disp_size = (uint8_t)disp_size;
+		}
+		if (row->immediate) {
+			x86->encoding.imm_offset = (uint8_t)imm_offset;
+			x86->encoding.imm_size = 1;
+			cs_x86_op *imm = &x86->operands[immediate_operand];
+			imm->type = X86_OP_IMM;
+			imm->imm = immediate;
+			imm->size = row->sizes[immediate_operand];
+			imm->access = (cs_ac_type)row->access[immediate_operand];
+		}
+		for (unsigned i = 0; i < 2; ++i) {
+			const unsigned pos = i + first_register;
+			cs_x86_op *op = &x86->operands[pos];
+			op->size = row->sizes[pos];
+			op->access = (cs_ac_type)row->access[pos];
+			if (memory && i == memory_operand) {
+				op->type = X86_OP_MEM;
+				op->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
+				op->mem.index = index ? (x86_reg)index->reg : X86_REG_INVALID;
+				op->mem.scale = 1u << scale;
+				op->mem.disp = x86->disp = disp;
+				if (sib) {
+					x86->sib = (uint8_t)address;
+					x86->sib_base = op->mem.base;
+					x86->sib_index = op->mem.index;
+					x86->sib_scale = (int8_t)op->mem.scale;
+				}
+			} else {
+				op->type = X86_OP_REG;
+				op->reg = (x86_reg)(X86_REG_XMM0 + regs[i]);
+			}
+		}
+	}
+	return true;
+}
+#define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+#include "X86GenIntel32PlainRows.inc"
+#include "X86GenIntel32LegacyRows.inc"
+#include "X86GenIntel32ScalarRows.inc"
+#undef X86_INTEL32_VECTOR_ROWS
+
+/* These map entries validate both the mandatory prefix and the opcode. */
+__attribute__((noinline, section(".cs_x86_intel32_vector_text")))
+static bool writeIntel32Vector(cs_struct *handle, const uint8_t *code, size_t size,
+			      cs_insn *insn, uint16_t *length)
+{
+	const unsigned lead = code[0];
+	const unsigned header = lead == 0x0f ? 3 : 4;
+	if (size < header || (header == 4 && code[1] != 0x0f) ||
+	    X86_OUTPUT_UNSUPPORTED(handle, handle->mode != CS_MODE_32) ||
+	    (insn->detail && !(handle->detail_opt & CS_OPT_ON)))
+		return false;
+
+	const unsigned opcode = code[header - 2];
+	const struct X86LegacyVectorRow32 (*rows)[2];
+	const uint8_t *plans;
+	if (lead == 0x0f) {
+		rows = intel32_plain_rows;
+		plans = intel32_plain_plans[0];
+	} else if (lead == 0x66 ||
+		   (lead == 0xf3 && (opcode == 0x6f || (opcode & 0xfe) == 0x7e))) {
+		rows = intel32_legacy_rows;
+		plans = intel32_legacy_plans[lead == 0xf3];
+	} else {
+		rows = intel32_scalar_rows;
+		plans = intel32_scalar_plans[lead == 0xf3];
+	}
+	return writeLegacy32VectorRecord(code, size, insn, length, header, plans[opcode], rows);
+}
+
+#endif
