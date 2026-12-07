@@ -809,6 +809,99 @@ static bool check_near_indirect_access(csh handle)
 }
 
 
+static bool check_vzero_access(csh handle)
+{
+	if (cs_support(CS_SUPPORT_X86_REDUCE))
+		return true;
+
+	const cs_mode modes[] = { CS_MODE_32, CS_MODE_16, CS_MODE_64 };
+	const size_t syntaxes[] = { CS_OPT_SYNTAX_INTEL, CS_OPT_SYNTAX_ATT };
+	const struct {
+		uint8_t code[4];
+		uint8_t size;
+		unsigned int id;
+	} cases[] = {
+		{ { 0xc5, 0xf8, 0x77 }, 3, X86_INS_VZEROUPPER },
+		{ { 0xc5, 0xfc, 0x77 }, 3, X86_INS_VZEROALL },
+		{ { 0xc4, 0xe1, 0x78, 0x77 }, 4, X86_INS_VZEROUPPER },
+		{ { 0xc4, 0xe1, 0x7c, 0x77 }, 4, X86_INS_VZEROALL },
+	};
+	for (unsigned syntax = 0; syntax < 2; ++syntax) {
+		cs_err err = cs_option(handle, CS_OPT_SYNTAX, syntaxes[syntax]);
+		if (err == CS_ERR_X86_ATT)
+			continue;
+		if (err != CS_ERR_OK)
+			return false;
+		for (unsigned m = 0; m < 3; ++m) {
+			if (cs_option(handle, CS_OPT_MODE, modes[m]) != CS_ERR_OK)
+				return false;
+			const unsigned expected = modes[m] == CS_MODE_64 ? 16 : 8;
+			for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+				cs_insn *insn;
+				if (cs_disasm(handle, cases[i].code, cases[i].size,
+					      0, 1, &insn) != 1)
+					return false;
+				cs_regs reads, writes;
+				uint8_t nr = 0, nw = 0;
+				bool ok = insn->id == cases[i].id &&
+					  insn->detail->x86.op_count == 0 &&
+					  insn->detail->regs_write_count == expected &&
+					  cs_regs_access(handle, insn, reads, &nr,
+							 writes, &nw) == CS_ERR_OK &&
+					  nw == expected;
+				for (unsigned j = 0; ok && j < expected; ++j)
+					ok = writes[j] == X86_REG_YMM0 + j &&
+					     writes[j] == insn->detail->regs_write[j];
+				cs_free(insn, 1);
+				if (!ok) {
+					fprintf(stderr, "VZERO access: mode=%u syntax=%zu size=%u id=%u expected=%u\n",
+						(unsigned)modes[m], syntaxes[syntax],
+						cases[i].size, cases[i].id, expected);
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
+static bool check_timestamp_writes(csh handle)
+{
+	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+	const uint8_t code[][3] = { { 0x0f, 0x31 }, { 0x0f, 0x01, 0xf9 } };
+	for (unsigned m = 0; m < 3; ++m) {
+		if (cs_option(handle, CS_OPT_MODE, modes[m]) != CS_ERR_OK)
+			return false;
+		const bool wide = modes[m] == CS_MODE_64;
+		for (unsigned aux = 0; aux < 2; ++aux) {
+			cs_insn *insn;
+			const unsigned count = 2 + aux;
+			if (cs_disasm(handle, code[aux], count, 0, 1, &insn) != 1)
+				return false;
+			const uint16_t expected[] = {
+				wide ? X86_REG_RAX : X86_REG_EAX,
+				aux ? (wide ? X86_REG_RCX : X86_REG_ECX)
+				    : (wide ? X86_REG_RDX : X86_REG_EDX),
+				wide ? X86_REG_RDX : X86_REG_EDX,
+			};
+			cs_regs reads, writes;
+			uint8_t nr = 0, nw = 0;
+			const size_t bytes = count * sizeof(expected[0]);
+			const bool ok = insn->detail->regs_write_count == count &&
+					!memcmp(insn->detail->regs_write, expected, bytes) &&
+					cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+					nw == count && !memcmp(writes, expected, bytes);
+			cs_free(insn, 1);
+			if (!ok) {
+				fprintf(stderr, "Timestamp register order: mode=%u aux=%u\n",
+					(unsigned)modes[m], aux);
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -823,7 +916,9 @@ int main(void)
 	bool success = check_implicit_copies(handle) && check_test_operands() &&
 		       check_scalar_move_flags() &&
 		       check_scalar_segment_reads() &&
-		       check_vector_compare_flags() && check_near_indirect_access(handle);
+		       check_vector_compare_flags() &&
+		       check_near_indirect_access(handle) && check_vzero_access(handle) &&
+		       check_timestamp_writes(handle);
 	cs_close(&handle);
 	return success ? 0 : 1;
 }

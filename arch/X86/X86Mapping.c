@@ -10332,49 +10332,25 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
 			insn->detail->regs_read_count =
 				(x86_mapping_counts[i] & 31);
 
-			// special cases when regs_write[] depends on arch
-			switch (id) {
-			default:
-				memcpy(insn->detail->regs_write,
-				       insns[i].regs_mod,
+			const uint16_t counts = x86_mapping_counts[i];
+			if (mode != CS_MODE_64 &&
+			    (id == X86_RDTSC || id == X86_RDTSCP)) {
+				cs_detail *d = insn->detail;
+				const bool aux = id == X86_RDTSCP;
+				d->regs_write[0] = X86_REG_EAX;
+				d->regs_write[1] = aux ? X86_REG_ECX : X86_REG_EDX;
+				d->regs_write_count = 2;
+				if (aux) {
+					d->regs_write[2] = X86_REG_EDX;
+					d->regs_write_count = 3;
+				}
+			} else {
+				memcpy(insn->detail->regs_write, insns[i].regs_mod,
 				       sizeof(insns[i].regs_mod));
-				insn->detail->regs_write_count =
-					((x86_mapping_counts[i] >> 5) & 31);
-				break;
-			case X86_RDTSC:
-				if (mode == CS_MODE_64) {
-					memcpy(insn->detail->regs_write,
-					       insns[i].regs_mod,
-					       sizeof(insns[i].regs_mod));
-					insn->detail->regs_write_count =
-						((x86_mapping_counts[i] >> 5) &
-						 31);
-				} else {
-					insn->detail->regs_write[0] =
-						X86_REG_EAX;
-					insn->detail->regs_write[1] =
-						X86_REG_EDX;
-					insn->detail->regs_write_count = 2;
-				}
-				break;
-			case X86_RDTSCP:
-				if (mode == CS_MODE_64) {
-					memcpy(insn->detail->regs_write,
-					       insns[i].regs_mod,
-					       sizeof(insns[i].regs_mod));
-					insn->detail->regs_write_count =
-						((x86_mapping_counts[i] >> 5) &
-						 31);
-				} else {
-					insn->detail->regs_write[0] =
-						X86_REG_EAX;
-					insn->detail->regs_write[1] =
-						X86_REG_ECX;
-					insn->detail->regs_write[2] =
-						X86_REG_EDX;
-					insn->detail->regs_write_count = 3;
-				}
-				break;
+				unsigned writes = (counts >> 5) & 31;
+				if (mode != CS_MODE_64)
+					writes -= (counts & X86_MAPPING_LEGACY_WRITE_LIMIT) >> 12;
+				insn->detail->regs_write_count = (uint8_t)writes;
 			}
 			/* The generator derives eligibility from the switches below. */
 			if (!(x86_mapping_counts[i] &
@@ -12910,4 +12886,12 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
 	}
 }
 
+#endif
+
+/* Retain the following object boundaries in the measured x86-64 mixed ELF. */
+#if defined(CAPSTONE_X86_MAPPING_EXTENT)
+__attribute__((naked, used, aligned(1))) static void X86_mapping_extent(void)
+{
+	__asm__(".fill 48, 1, 0x90");
+}
 #endif
