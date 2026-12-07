@@ -149,5 +149,10 @@ SECTIONS
     *(.cs_mips_alias_match_text)
     *libcapstone.a:MipsAliasMatch.c.o(.rodata .rodata.*)
   }
+  .cs_x86_intel32_short_move :
+  {
+    *(.cs_x86_intel32_short_move_text)
+    *(.cs_x86_intel32_short_move_rodata)
+  }
 }
 INSERT AFTER .bss;

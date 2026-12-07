@@ -10,6 +10,8 @@
 #include "X86UnsignedImmediate.h"
 #include "X86Intel32SseOutput.h"
 #include "X86GenVex32MemoryOutput.inc"
+static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                    uint16_t *length);
 #define X86_VEX32_INDEXED_OUTPUT
 #define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
 #include "X86Vex32MemoryOutput.h"
@@ -23,6 +25,35 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeRegisterFallback32Direct(cs_struct *handle, const uint8_t *code,
 				    size_t size, cs_insn *insn, uint16_t *length,
 				    bool batch);
+
+#define X86_INTEL32_SHORT_MOVE_DATA __attribute__((section(".cs_x86_intel32_short_move_rodata")))
+#include "X86GenIntel32Vex2ShortMoves.inc"
+#undef X86_INTEL32_SHORT_MOVE_DATA
+
+/* The VEX2 header is complete and the caller selected a memory operand. */
+static __attribute__((section(".cs_x86_intel32_short_move_text"), noinline)) bool
+writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length)
+{
+	unsigned plan;
+	switch ((unsigned)code[1] << 8 | code[2]) {
+	case 0xf96e:
+		plan = 1;
+		break;
+	case 0xf97e:
+		plan = 2;
+		break;
+	case 0xf9d6:
+		plan = 3;
+		break;
+	case 0xfa7e:
+		plan = 4;
+		break;
+	default:
+		return false;
+	}
+	return writeLegacy32VectorRecord(code, size, insn, length, 4, plan,
+					 intel32_vex2_short_moves, true);
+}
 
 enum IntelVectorMiss32 {
 	X86_INTEL32_VECTOR_NONE,

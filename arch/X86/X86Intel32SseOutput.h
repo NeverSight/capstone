@@ -14,7 +14,7 @@ struct X86LegacyVectorRow32 {
 static inline __attribute__((always_inline)) bool
 writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 		       uint16_t *length, unsigned header, unsigned plan,
-		       const struct X86LegacyVectorRow32 rows[][2])
+		       const struct X86LegacyVectorRow32 rows[][2], bool vex)
 {
 	const unsigned opcode = code[header - 2];
 	if (!plan)
@@ -93,9 +93,13 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 		detail->groups_count = row->group_count;
 		memcpy(detail->groups, row->groups, sizeof(row->groups));
 		cs_x86 *x86 = &detail->x86;
-		x86->prefix[2] = code[0] == 0x66 ? 0x66 : 0;
-		x86->opcode[0] = 0x0f;
-		x86->opcode[1] = (uint8_t)opcode;
+		if (vex) {
+			memcpy(x86->opcode, code, 2);
+		} else {
+			x86->prefix[2] = code[0] == 0x66 ? 0x66 : 0;
+			x86->opcode[0] = 0x0f;
+			x86->opcode[1] = (uint8_t)opcode;
+		}
 		x86->addr_size = 4;
 		x86->modrm = (uint8_t)modrm;
 		x86->encoding.modrm_offset = (uint8_t)(header - 1);
@@ -170,7 +174,7 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 		rows = intel32_scalar_rows;
 		plans = intel32_scalar_plans[lead == 0xf3];
 	}
-	return writeLegacy32VectorRecord(code, size, insn, length, header, plans[opcode], rows);
+	return writeLegacy32VectorRecord(code, size, insn, length, header, plans[opcode], rows, false);
 }
 
 #endif

@@ -11,6 +11,12 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
 	const unsigned flags = code[1], modrm = code[3];
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
 #ifdef X86_VEX32_INDEXED_OUTPUT
+	/* The short moves use the same header, with a scalar memory width. */
+	const unsigned opcode = code[2];
+	if ((opcode & 0xef) == 0x6e || opcode == 0xd6) {
+		__attribute__((musttail)) return writeIntel32Vex2ShortMove(
+			code, size, insn, insn_size);
+	}
 	const bool sib = rm == 4;
 	const bool absolute = !mod && rm == 5;
 	if ((!sib && !absolute) || (sib && size < 5))
