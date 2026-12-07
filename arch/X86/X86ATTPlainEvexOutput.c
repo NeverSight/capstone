@@ -378,6 +378,12 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
 				  x86_simple_registers[3]);
 }
 
+static CS_PRESERVE_MOST bool writeATT64Group1Miss(cs_struct *handle,
+						const uint8_t *code, size_t size,
+						cs_insn *insn, uint16_t *length,
+						bool batch);
+
+#define CS_DECODE_OUTPUT_MISS writeATT64Group1Miss
 #define CS_DECODE_TRY_OUTPUT tryATT64Output
 #include "../../cs_disasm_internal.h"
 
@@ -386,5 +392,59 @@ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
 {
 	return cs_disasm_iter_core(handle, code, size, address, insn);
 }
+#if defined(__ELF__) && defined(__clang__)
+#pragma clang section rodata = ".cs_x86_att_group1_rodata"
+#endif
+#include "X86GenATT64Group1.inc"
+
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, section(".cs_x86_att_group1_text")))
+#endif
+static CS_PRESERVE_MOST bool writeATT64Group1Miss(cs_struct *handle,
+						const uint8_t *code, size_t size,
+						cs_insn *insn, uint16_t *length,
+						bool batch)
+{
+	const unsigned lead = (code[0] & 0xf0) == 0x40;
+	const unsigned extent = 3 + lead;
+	if (size < extent || code[lead] != 0x83 || code[lead + 1] < 0xc0 ||
+	    X86_ATT64_UNSUPPORTED(handle, insn)) {
+#if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+		__attribute__((musttail))
+#endif
+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
+	}
+	const unsigned rex = lead ? code[0] : 0;
+	const unsigned modrm = code[lead + 1];
+	const unsigned field = (modrm >> 3) & 7, rm = (modrm & 7) | ((rex & 1) << 3);
+	const bool wide = rex & 8;
+	const bool logical = field == 1 || field == 4 || field == 6;
+	const struct X86SimpleOutput *row = &att64_group1_rows[lead + wide][field];
+	const struct X86SimpleRegister *reg = &x86_simple_registers[2 + wide][rm];
+	const int64_t value = (int8_t)code[extent - 1];
+	const bool negative = value < 0 && !logical;
+	const int64_t immediate = logical && !wide ? (uint32_t)value : value;
+
+	insn->id = row->id;
+	*length = insn->size = (uint16_t)extent;
+	memcpy(insn->bytes, code, extent);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	*out++ = '$';
+	if (negative)
+		*out++ = '-';
+	out = writeUnsignedImmediate(out, negative ? (uint64_t)-immediate : (uint64_t)immediate);
+	memcpy(out, ", ", 2);
+	writeATTRegister(out + 2, reg);
+	if (insn->detail) {
+		X86_writeSimpleDetail(insn->detail, row, 0x83, rex, modrm, 0, reg->reg);
+		insn->detail->x86.operands[0].type = X86_OP_IMM;
+		insn->detail->x86.operands[0].imm = immediate;
+	}
+	return true;
+}
+
 #endif
 #endif

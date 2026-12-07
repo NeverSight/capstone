@@ -75,5 +75,11 @@ SECTIONS
     *(.cs_x86_att32_lea_text)
     *(.cs_x86_att32_lea_rodata)
   }
+  /* Keep the ARM detail entry at its established address. */
+  .cs_x86_att_group1 :
+  {
+    *(.cs_x86_att_group1_text)
+    *(.cs_x86_att_group1_rodata)
+  }
 }
 INSERT AFTER .bss;
