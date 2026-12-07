@@ -145,7 +145,8 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
 		return;
 	}
 	cs_riscv_op *op = RISCV_get_detail_op_at(MI, OpNum);
-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
+#if (defined(CAPSTONE_RISCV_ONLY) || defined(CAPSTONE_RISCV_REUSE_OPERAND_ROW)) && \
+	!defined(CAPSTONE_DIET)
 	/* Type and access come from one generated operand. Only a tied
 	 * operand can change the access recorded in that entry. */
 	const mapping_op *mapped = map_indexed_operand(MI, OpNum);
