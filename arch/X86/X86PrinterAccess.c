@@ -333,6 +333,11 @@ static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
 	__attribute__((musttail)) return X86_ATT_printInst(mi, stream, info);
 }
 
+#ifdef __x86_64__
+CAPSTONE_INTERNAL void X86_printATT32Vector(MCInst *mi, SStream *stream, void *info)
+	__attribute__((alias("print_att32_vector")));
+#endif
+
 /* Use the usual handler to validate the change and update all option state. */
 CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_forms_text")))
 cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)

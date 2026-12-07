@@ -40,7 +40,7 @@ SECTIONS
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
     *(.cs_x86_operand_access_rodata)
-    *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
+    *libcapstone_x86_printer_access.a:(EXCLUDE_FILE (*X86ATT32PlainOutput.c.o) .rodata .rodata.*)
     *(.cs_x86_att_index_rodata)
     . = ALIGN(CONSTANT(COMMONPAGESIZE));
   }
@@ -137,6 +137,12 @@ SECTIONS
     *(.cs_x86_intel32_vector_text)
     *(.cs_x86_intel32_vector_rodata)
     *libcapstone.a:X86Intel32VectorOutput.c.o(.rodata .rodata.*)
+  }
+  .cs_x86_att_plain32 :
+  {
+    *(.cs_x86_att_plain32_text)
+    *(.cs_x86_att_plain32_rodata)
+    *libcapstone_x86_printer_access.a:X86ATT32PlainOutput.c.o(.rodata .rodata.*)
   }
 }
 INSERT AFTER .bss;

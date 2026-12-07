@@ -145,6 +145,10 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 		      cs_insn *insn, uint16_t *length, bool batch);
 
 #ifdef __x86_64__
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
+			  cs_insn *insn, uint16_t *length, bool batch);
+
 /* Keep out-of-line copies of the lane writer's formatting helpers with it. */
 #pragma clang section text = ".cs_x86_att_vex3_lanes_text" rodata = ".cs_x86_att_vex3_lanes_rodata"
 #include "X86ATT32Vex3Lanes.h"
@@ -308,6 +312,29 @@ fallback: {
 
 #endif
 
+#ifdef __x86_64__
+#include "X86ATT32Options.h"
+
+/* Keep the existing scalar and lane output together with their original tables. */
+static CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att_plain32_text"), noinline, minsize))
+bool decodeATT32EscapeMiss(cs_struct *handle, const uint8_t *code, size_t size,
+			  cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (size >= 2 && code[0] == 0x0f) {
+		const unsigned opcode = code[1];
+		if ((opcode - 0x10 < 0x50 || opcode == 0xc6 ||
+		     (opcode & 0xf6) == 0xb6) &&
+		    !X86_ATT32_EXTRA_UNSUPPORTED(handle, batch)) {
+			__attribute__((musttail)) return X86_decodeATT32VectorMiss(
+				handle, code, size, insn, length, batch);
+		}
+	}
+	__attribute__((musttail)) return decodeATTExtra32(
+		handle, code, size, insn, length, batch);
+}
+#endif
+
 static inline __attribute__((always_inline)) bool
 decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		   cs_insn *insn, uint16_t *length, bool batch)
@@ -323,7 +350,7 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
 		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
 #ifdef __x86_64__
-	return decodeATTExtra32(handle, code, size, insn, length, batch);
+	return decodeATT32EscapeMiss(handle, code, size, insn, length, batch);
 #else
 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
 #endif

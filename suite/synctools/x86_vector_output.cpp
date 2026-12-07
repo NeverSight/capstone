@@ -3430,6 +3430,11 @@ void emit_output(Decoder &decoder, bool scan_only)
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !std::strcmp(argv[1], "--att32-plain")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::Unprefixed);
+		return 0;
+	}
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-plain")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Unprefixed, true);

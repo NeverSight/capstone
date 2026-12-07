@@ -1428,7 +1428,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
             target_sources(capstone_x86_printer_access PRIVATE
                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
-                "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>")
+                "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86ATT32PlainOutput.c>")
+            target_link_options(capstone_static INTERFACE
+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeATT32VectorMiss>>")
             target_link_options(capstone_static INTERFACE
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
@@ -1452,7 +1455,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             target_link_options(capstone_static INTERFACE
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeI386Full>>")
         else()
-            set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+            set_property(SOURCE cs.c arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
                 # The wrapper references the original member. Visit it first

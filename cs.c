@@ -1280,6 +1280,15 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	return true;
 }
 
+#if defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS) && defined(__x86_64__)
+/* A raw archive consumer keeps this escape on the canonical decoder.
+ * The mixed build's printer archive can supply the optional SSE records. */
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
+			  cs_insn *insn, uint16_t *length, cs_record_request request)
+	__attribute__((weak, alias("cs_decode_full_insn")));
+#endif
+
 /* The archive's ordinary consumer resolves the private i386 fallback to
  * the canonical decoder, at the same entry address. */
 #ifdef X86_AARCH64_ATT_MISS_WRAP
