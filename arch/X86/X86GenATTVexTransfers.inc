@@ -61,13 +61,48 @@ static const struct VectorOutputRow att_vex_transfer_rows[][2][2] = {
 			{ X86_INS_VMOVDQU, "vmovdqu", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
 		},
 	},
+	{
+		{
+			{ X86_INS_VMOVSS, "vmovss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+			{ 0 },
+		},
+		{
+			{ X86_INS_VMOVSS, "vmovss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+			{ 0 },
+		},
+	},
+	{
+		{
+			{ X86_INS_VMOVSD, "vmovsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+			{ 0 },
+		},
+		{
+			{ X86_INS_VMOVSD, "vmovsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+			{ 0 },
+		},
+	},
 };
 
 static const uint8_t att_vex_transfer_plans[256][4] = {
-	[0x10] = { 2, 4, 0, 0 },
-	[0x11] = { 3, 5, 0, 0 },
+	[0x10] = { 2, 4, 46, 80 },
+	[0x11] = { 3, 5, 47, 81 },
 	[0x28] = { 6, 8, 0, 0 },
 	[0x29] = { 7, 9, 0, 0 },
 	[0x6f] = { 0, 10, 12, 0 },
 	[0x7f] = { 0, 11, 13, 0 },
+};
+
+static const struct VectorOutputRow att_vex_broadcast_memory[][2] = {
+	{
+		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+	},
+	{
+		{ 0 },
+		{ X86_INS_VBROADCASTSD, "vbroadcastsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+	},
+	{
+		{ X86_INS_VMOVDDUP, "vmovddup", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+		{ X86_INS_VMOVDDUP, "vmovddup", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
+	},
 };

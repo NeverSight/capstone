@@ -1605,14 +1605,67 @@ void emit_evex_scan(Decoder &decoder, const std::map<unsigned, WidthRows> &ids)
 	std::puts("static const uint8_t evex_transfer_lengths[32]\n\tX86_EVEX_SECTION(X86_EVEX_TRANSFER_RODATA) = {\n\t6, 6, 6, 6, 0, 10, 6, 6,\n\t7, 7, 7, 7, 8, 7, 7, 7,\n\t10, 10, 10, 10, 11, 10, 10, 10,\n\t6, 6, 6, 6, 6, 6, 6, 6,\n};");
 }
 
+void emit_att_vex_broadcast_memory(Decoder &decoder)
+{
+	if (cs_option(decoder.handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT))
+		throw std::runtime_error("cannot select AT&T syntax");
+	constexpr unsigned maps[] = { 2, 2, 1 };
+	constexpr unsigned pp[] = { 1, 1, 3 };
+	constexpr unsigned opcodes[] = { 0x18, 0x19, 0x12 };
+	constexpr unsigned mem_width[][2] = { { 4, 4 }, { 0, 8 }, { 8, 32 } };
+	std::puts("static const struct VectorOutputRow att_vex_broadcast_memory[][2] = {");
+	for (unsigned form = 0; form < 3; ++form) {
+		std::puts("\t{");
+		for (unsigned ll = 0; ll < 2; ++ll) {
+			if (!mem_width[form][ll]) {
+				std::puts("\t\t{ 0 },");
+				continue;
+			}
+			std::string row;
+			for (unsigned ext = 0; ext < 8; ++ext) {
+				for (unsigned reg = 0; reg < 8; ++reg) {
+					const uint8_t bytes[] = { 0xc4, uint8_t((0xe0 | maps[form]) ^ (ext << 5)),
+						uint8_t(0x78 | (ll << 2) | pp[form]), uint8_t(opcodes[form]),
+						uint8_t((reg << 3) | 3) };
+					const unsigned id = decoder.decode(bytes, sizeof(bytes));
+					const auto &insn = *decoder.insn;
+					const auto &d = *insn.detail;
+					const auto &x = d.x86;
+					const unsigned vector = (ll ? X86_REG_YMM0 : X86_REG_XMM0) + reg + ((ext & 4) << 1);
+					if (!id || x.op_count != 2 || x.operands[0].type != X86_OP_MEM ||
+					    x.operands[0].size != mem_width[form][ll] || x.operands[1].type != X86_OP_REG ||
+					    x.operands[1].size != (16u << ll) || x.operands[1].reg != vector ||
+					    d.groups_count > 4 || d.regs_read_count || d.regs_write_count || x.eflags ||
+					    insn.illegal || insn.is_alias || insn.usesAliasDetails)
+						throw std::runtime_error("unexpected VEX broadcast memory record");
+					Bytes4 groups{}, access{};
+					std::copy_n(d.groups, d.groups_count, groups.begin());
+					access[0] = x.operands[0].access;
+					access[1] = x.operands[1].access;
+					const std::string shape = "{ " + decoder.symbol(id) + ", \"" + insn.mnemonic +
+						"\", " + std::to_string(d.groups_count) + ", " + fields(groups) +
+						", " + fields(access) + ", 0 }";
+					if (!row.empty() && row != shape)
+						throw std::runtime_error("inconsistent VEX broadcast operand effects");
+					row = shape;
+				}
+			}
+			std::printf("\t\t%s,\n", row.c_str());
+		}
+		std::puts("\t},");
+	}
+	std::puts("};");
+}
+
 void emit_att_vex_transfers(Decoder &decoder)
 {
 	struct Transfer {
-		uint8_t load, store, prefix;
+		uint8_t load, store, prefix, scalar_width;
 	};
 	constexpr Transfer transfers[] = {
-		{ 0x10, 0x11, 0 }, { 0x10, 0x11, 1 }, { 0x28, 0x29, 0 },
-		{ 0x28, 0x29, 1 }, { 0x6f, 0x7f, 1 }, { 0x6f, 0x7f, 2 },
+		{ 0x10, 0x11, 0, 0 }, { 0x10, 0x11, 1, 0 }, { 0x28, 0x29, 0, 0 },
+		{ 0x28, 0x29, 1, 0 }, { 0x6f, 0x7f, 1, 0 }, { 0x6f, 0x7f, 2, 0 },
+		{ 0x10, 0x11, 2, 4 }, { 0x10, 0x11, 3, 8 },
 	};
 	if (cs_option(decoder.handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT))
 		throw std::runtime_error("cannot select AT&T syntax");
@@ -1628,9 +1681,15 @@ void emit_att_vex_transfers(Decoder &decoder)
 		for (unsigned store = 0; store < 2; ++store) {
 			const unsigned opcode = store ? spec.store : spec.load;
 			plans[opcode][spec.prefix] =
-				uint8_t(((form + 1) << 1) | store);
+				// Bit 0 selects store. Bits 1–4 hold the record and the
+				// remaining bits encode the scalar width in units of four.
+				uint8_t(((spec.scalar_width / 4) << 5) | ((form + 1) << 1) | store);
 			std::puts("\t\t{");
 			for (unsigned ll = 0; ll < 2; ++ll) {
+				if (ll && spec.scalar_width) {
+					std::puts("\t\t\t{ 0 },");
+					continue;
+				}
 				std::string row;
 				for (unsigned ext = 0; ext < 8; ++ext) {
 					for (unsigned field = 0; field < 8;
@@ -1670,7 +1729,7 @@ void emit_att_vex_transfers(Decoder &decoder)
 						    reg.reg != bank + number ||
 						    mem.type != X86_OP_MEM ||
 						    reg.size != (16u << ll) ||
-						    mem.size != reg.size ||
+						    mem.size != (spec.scalar_width ? spec.scalar_width : reg.size) ||
 						    detail.groups_count > 4 ||
 						    detail.regs_read_count ||
 						    detail.regs_write_count ||
@@ -3041,6 +3100,8 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--att-vex-transfers")) {
 		Decoder decoder;
 		emit_att_vex_transfers(decoder);
+		std::puts("");
+		emit_att_vex_broadcast_memory(decoder);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--evex-memory")) {

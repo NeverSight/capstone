@@ -15,7 +15,7 @@ static bool writeATTVexMemory(const uint8_t *code, size_t size, cs_insn *insn,
 			      uint16_t *length, unsigned prefix, unsigned flags,
 			      unsigned modrm, unsigned rxb,
 			      const struct VectorOutputRow *row, bool store,
-			      bool fma)
+			      bool three_operands, uint8_t memory_size)
 {
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
 	const unsigned number = ((modrm >> 3) & 7) | ((rxb & 4) << 1);
@@ -61,7 +61,7 @@ static bool writeATTVexMemory(const uint8_t *code, size_t size, cs_insn *insn,
 		memcpy(out, ", ", 2);
 		out[2] = '%';
 		out += 3;
-		if (fma) {
+		if (three_operands) {
 			out = writeVectorRegister(out, ll, vvvv);
 			memcpy(out, ", ", 2);
 			out[2] = '%';
@@ -84,25 +84,25 @@ static bool writeATTVexMemory(const uint8_t *code, size_t size, cs_insn *insn,
 			x86->encoding.disp_offset = (uint8_t)offset;
 			x86->encoding.disp_size = (uint8_t)disp_size;
 		}
-		x86->op_count = (uint8_t)(2 + fma);
+		x86->op_count = (uint8_t)(2 + three_operands);
 		const uint8_t width = (uint8_t)(16u << ll);
 		const x86_reg vector_base = ll ? X86_REG_YMM0 : X86_REG_XMM0;
-		if (fma) {
+		if (three_operands) {
 			cs_x86_op *src = &x86->operands[1];
 			src->type = X86_OP_REG;
 			src->reg = (x86_reg)(vector_base + vvvv);
 			src->size = width;
 			src->access = (cs_ac_type)row->access[1];
 		}
-		cs_x86_op *reg = &x86->operands[!store + fma];
+		cs_x86_op *reg = &x86->operands[!store + three_operands];
 		reg->type = X86_OP_REG;
 		reg->reg = (x86_reg)(vector_base + number);
 		reg->size = width;
-		reg->access = (cs_ac_type)row->access[fma ? 0 : !store];
+		reg->access = (cs_ac_type)row->access[three_operands ? 0 : !store];
 		cs_x86_op *memory = &x86->operands[store];
 		memory->type = X86_OP_MEM;
-		memory->size = width;
-		memory->access = (cs_ac_type)row->access[fma ? 2 : store];
+		memory->size = memory_size;
+		memory->access = (cs_ac_type)row->access[three_operands ? 2 : store];
 		memory->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
 		memory->mem.index = index ? (x86_reg)index->reg :
 					    X86_REG_INVALID;
@@ -116,6 +116,17 @@ static bool writeATTVexMemory(const uint8_t *code, size_t size, cs_insn *insn,
 		}
 	}
 	return true;
+}
+
+/* These 0F operations use a full-width memory source. Conversions and
+ * other forms whose memory width differs from the vector remain generic. */
+static inline bool X86_isPackedVexMemoryOpcode(unsigned opcode)
+{
+	return (opcode >= 0x54 && opcode <= 0x59) ||
+	       (opcode >= 0x5c && opcode <= 0x5f) ||
+	       opcode == 0xd4 || opcode == 0xdb || opcode == 0xdf ||
+	       opcode == 0xeb || opcode == 0xef ||
+	       (opcode >= 0xf8 && opcode <= 0xfe);
 }
 
 /* The prefix, register-vs-memory choice and instruction extent are checked
@@ -134,28 +145,48 @@ static bool writeATTVexOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	const unsigned width = (flags >> 2) & 1;
 	const unsigned w = !short_prefix && (flags & 0x80);
 	const unsigned opcode = code[prefix];
-	if (modrm < 0xc0 && map == 1) {
+	const bool memory = modrm < 0xc0;
+	if (memory && map == 1) {
 		const unsigned transfer = att_vex_transfer_plans[opcode][flags & 3];
-		if (!transfer || (flags & 0x78) != 0x78 || w)
-			return false;
-		const bool store = transfer & 1;
-		return writeATTVexMemory(code, size, insn, length, prefix, flags,
-					modrm, rxb, &att_vex_transfer_rows[transfer >> 1][store][width],
-					store, false);
+		if (transfer) {
+			const unsigned scalar_bytes = (transfer >> 5) * 4;
+			if ((flags & 0x78) != 0x78 || w || (scalar_bytes && width))
+				return false;
+			const bool store = transfer & 1;
+			const unsigned form = (transfer >> 1) & 15;
+			return writeATTVexMemory(code, size, insn, length, prefix, flags,
+						 modrm, rxb, &att_vex_transfer_rows[form][store][width],
+						 store, false, (uint8_t)(scalar_bytes ? scalar_bytes : 16u << width));
+		}
 	}
-	if (map < 1 || map > 3 || (flags & 3) != 1)
+	/* These transfers have only a destination and a memory source. */
+	const unsigned pp = flags & 3;
+	if (memory && ((map == 2 && pp == 1 && (opcode & 0xfe) == 0x18) ||
+		      (map == 1 && pp == 3 && opcode == 0x12))) {
+		const unsigned kind = map == 1 ? 2 : opcode & 1;
+		const struct VectorOutputRow *row = &att_vex_broadcast_memory[kind][width];
+		if (w || (flags & 0x78) != 0x78 || !row->id)
+			return false;
+		const uint8_t memory_size = kind == 0 ? 4 : kind == 2 && width ? 32 : 8;
+		return writeATTVexMemory(code, size, insn, length, prefix, flags,
+					 modrm, rxb, row, false, false, memory_size);
+	}
+	if (map < 1 || map > 3 || pp != 1)
 		return false;
-	if (modrm < 0xc0 && (map != 2 ||
-	    (opcode != 0x98 && opcode != 0xa8 && opcode != 0xb8)))
-		return false;
+	if (memory) {
+		const bool fused = map == 2 &&
+				   (opcode == 0x98 || opcode == 0xa8 || opcode == 0xb8);
+		if (!fused && !(map == 1 && X86_isPackedVexMemoryOpcode(opcode)))
+			return false;
+	}
 	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
 	const unsigned index = vex_register_widths[plan][2 * w + width];
 	const struct VectorOutputRow *row = &vex_register_rows[index];
 	if (!index || size < prefix + 2 + row->immediate)
 		return false;
-	if (modrm < 0xc0)
+	if (memory)
 		return writeATTVexMemory(code, size, insn, length, prefix, flags,
-					modrm, rxb, row, false, true);
+					modrm, rxb, row, false, true, (uint8_t)(16u << width));
 	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
 				  (~flags >> 3) & 15,
 				  (modrm & 7) | ((rxb & 1) << 3) };
