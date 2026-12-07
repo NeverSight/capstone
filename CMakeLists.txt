@@ -1409,7 +1409,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
 
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
             target_sources(capstone_x86_printer_access PRIVATE
-                "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>")
+                "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>")
             target_link_options(capstone_static INTERFACE
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY

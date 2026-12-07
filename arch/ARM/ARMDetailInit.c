@@ -4,6 +4,7 @@
 #pragma clang section text = ".cs_arm_detail_init_text" rodata = ".cs_arm_detail_init_rodata"
 
 #include "ARMDecodeMapped.h"
+#include "../AArch64/AArch64DecodeMapped.h"
 
 cs_err CAPSTONE_API __real_cs_option(csh, cs_opt_type, size_t);
 
@@ -31,6 +32,9 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 		if (ud->arch == CS_ARCH_ARM &&
 		    (ud->disasm == ARM_getInstruction || ud->disasm == ARM_getInstructionDetail))
 			ud->disasm = ud->detail_opt ? ARM_getInstructionDetail : ARM_getInstruction;
+		if (ud->arch == CS_ARCH_AARCH64 && (ud->disasm == AArch64_getInstruction ||
+						   ud->disasm == AArch64_getInstructionDetail))
+			ud->disasm = ud->detail_opt ? AArch64_getInstructionDetail : AArch64_getInstruction;
 	}
 	return err;
 }

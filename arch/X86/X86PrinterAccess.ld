@@ -81,5 +81,10 @@ SECTIONS
     *(.cs_x86_att_group1_text)
     *(.cs_x86_att_group1_rodata)
   }
+  .cs_aarch64_detail_init :
+  {
+    *(.cs_aarch64_detail_init_text)
+    *(.cs_aarch64_detail_init_rodata)
+  }
 }
 INSERT AFTER .bss;

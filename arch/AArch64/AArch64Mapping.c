@@ -18,7 +18,7 @@
 #include "AArch64BaseInfo.h"
 #include "AArch64DisassemblerExtension.h"
 #include "AArch64Linkage.h"
-#include "AArch64Mapping.h"
+#include "AArch64DecodeMapped.h"
 
 #ifdef CAPSTONE_DIET
 #include "AArch64GenCSMappingInsnOpDiet.inc"
@@ -306,7 +306,6 @@ const char *AArch64_reg_name(csh handle, unsigned int reg)
 	defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
 #define AARCH64_PRECLEARED_OPERANDS
 #endif
-#define AARCH64_EMPTY_VECTOR_INDEX (-1)
 
 /* The template changes text-only dispatch layout on Apple arm64. */
 #if (defined(CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS) || \
@@ -975,13 +974,8 @@ bool AArch64_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 	}
 #endif
 	AArch64_init_cs_detail(MI);
-	DecodeStatus Result = AArch64_LLVM_getInstruction(
-		handle, code, code_len, MI, size, address, info);
-	AArch64_set_instr_map_data(MI);
-	if (Result == MCDisassembler_SoftFail) {
-		MCInst_setSoftFail(MI);
-	}
-	return Result != MCDisassembler_Fail;
+	return AArch64_decodeMappedInstruction(handle, code, code_len, MI, size,
+					       address, info);
 }
 
 /// Patches the register names with Capstone specific alias.
