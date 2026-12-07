@@ -12,9 +12,10 @@ struct X86LegacyVectorRow32 {
 };
 
 static inline __attribute__((always_inline)) bool
-writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
-		       uint16_t *length, unsigned header, unsigned plan,
-		       const struct X86LegacyVectorRow32 rows[][2], bool vex)
+writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+				 uint16_t *length, unsigned header, unsigned plan,
+				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+				 unsigned bank)
 {
 	const unsigned opcode = code[header - 2];
 	if (!plan)
@@ -60,7 +61,13 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 			out += 2;
 		}
 		if (!memory || i != memory_operand) {
-			out = writeVectorRegister(out, 0, regs[i]);
+			if (bank == X86_REG_MM0) {
+				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
+				memcpy(out, name, sizeof(name));
+				out += sizeof(name);
+			} else {
+				out = writeVectorRegister(out, 0, regs[i]);
+			}
 			continue;
 		}
 		const unsigned bytes = row->sizes[i];
@@ -139,12 +146,21 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 				}
 			} else {
 				op->type = X86_OP_REG;
-				op->reg = (x86_reg)(X86_REG_XMM0 + regs[i]);
+				op->reg = (x86_reg)(bank + regs[i]);
 			}
 		}
 	}
 	return true;
 }
+static inline __attribute__((always_inline)) bool
+writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+			  uint16_t *length, unsigned header, unsigned plan,
+			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+{
+	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+						rows, vex, X86_REG_XMM0);
+}
+
 #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
 #include "X86GenIntel32PlainRows.inc"
 #include "X86GenIntel32LegacyRows.inc"
@@ -153,6 +169,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 
 #define X86_SSE32_EXTRA_ROWS __attribute__((section(".cs_x86_intel32_legacy_memory_rodata")))
 #include "X86GenIntel32PlainMemoryRows.inc"
+#include "X86GenIntel32MMXRows.inc"
 #include "X86GenIntel32LegacyMemoryRows.inc"
 #undef X86_SSE32_EXTRA_ROWS
 
@@ -213,6 +230,14 @@ writeIntel32ShiftImmediate(const uint8_t *code, size_t size, cs_insn *insn,
 	return true;
 }
 
+static __attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text"))) bool
+writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length,
+		unsigned plan)
+{
+	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+						intel32_mmx_rows, false, X86_REG_MM0);
+}
+
 /* The ordinary table missed. Try one of the remaining admitted forms. */
 __attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text")))
 static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *insn,
@@ -223,6 +248,11 @@ static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *in
 	const bool plain = lead == 0x0f;
 	const unsigned header = plain ? 3 : 4;
 	const unsigned opcode = code[header - 2];
+	if (plain) {
+		const unsigned mmx = intel32_mmx_plans[0][opcode];
+		if (mmx)
+			return writeIntel32MMX(code, size, insn, length, mmx);
+	}
 	if (code[header - 1] >= 0xc0)
 		return !plain && opcode - 0x71 < 3 &&
 		       writeIntel32ShiftImmediate(code, size, insn, length);

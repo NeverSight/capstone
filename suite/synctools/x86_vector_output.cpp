@@ -1657,7 +1657,7 @@ void emit_att_vex_broadcast_memory(Decoder &decoder)
 	std::puts("};");
 }
 
-enum class ATT32LegacyFamily { Packed, Unprefixed, Scalar };
+enum class ATT32LegacyFamily { Packed, Unprefixed, Scalar, MMX };
 
 void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyFamily::Packed,
 		       bool intel = false, bool extra_memory = false)
@@ -1667,16 +1667,17 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 	constexpr uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
 				       0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
 				       0x5c, 0x5d, 0x5e, 0x5f };
-	const bool plain = family == ATT32LegacyFamily::Unprefixed;
+	const bool mmx = family == ATT32LegacyFamily::MMX;
+	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
 	const bool scalar = family == ATT32LegacyFamily::Scalar;
 	const uint8_t prefixes[] = { uint8_t(scalar ? 0xf2 : 0x66), 0xf3 };
 	uint8_t plans[2][256] = {};
 	unsigned plan = 0;
-	const char *name = extra_memory ? (plain ? "plain_memory" : "legacy_memory") :
+	const char *name = mmx ? "mmx" : extra_memory ? (plain ? "plain_memory" : "legacy_memory") :
 			   scalar ? "scalar" : plain ? "plain" : "legacy";
 	const char *command = extra_memory ? (plain ? "plain-memory" : "legacy-memory") : name;
 	const char *dialect = intel ? "intel" : "att";
-	const char *section = extra_memory ? "X86_SSE32_EXTRA_ROWS" :
+	const char *section = mmx || extra_memory ? "X86_SSE32_EXTRA_ROWS" :
 			      intel ? "X86_INTEL32_VECTOR_ROWS" :
 			      scalar ? "X86_ATT32_SCALAR_ROWS" :
 			      plain ? "X86_ATT32_PLAIN_ROWS" : "X86_ATT32_LEGACY_ROWS";
@@ -1716,11 +1717,13 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			const bool memory_only = xmm_half || xmm_dword;
 			const bool existing = immediate || integer || packed_float ||
 					      scalar_float || move_quad || move_full;
-			if (!(extra_memory ? memory_only : existing))
+			const bool mmx_row = (op >= 0x60 && op <= 0x6b) || op == 0x6f || op == 0x7f ||
+					     (op >= 0xf8 && op <= 0xfa) || (op >= 0xfc && op <= 0xfe);
+			if (!(mmx ? mmx_row : extra_memory ? memory_only : existing))
 				continue;
 			plans[family][op] = uint8_t(++plan);
 			const bool store = op == 0x11 || op == 0x29 || op == 0xd6 ||
-					   (move_full && op == 0x7f) ||
+					   ((move_full || mmx) && op == 0x7f) ||
 					   (xmm_half && (op & 1)) || (xmm_dword && op == 0x7e);
 			std::puts("\t{");
 			for (unsigned mem = 0; mem < 2; ++mem) {
@@ -1752,7 +1755,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 						for (unsigned i = 0; i < 2; ++i) {
 							const auto &operand = x.operands[i + (!intel && immediate)];
 							const bool modrm_operand = i == (intel ? !store : store);
-							const unsigned reg = X86_REG_XMM0 + (modrm_operand ? src : dst);
+							const unsigned bank = mmx ? X86_REG_MM0 : X86_REG_XMM0;
+							const unsigned reg = bank + (modrm_operand ? src : dst);
 							if (mem && modrm_operand ?
 							    operand.type != X86_OP_MEM || operand.mem.base != X86_REG_EBX :
 							    operand.type != X86_OP_REG || operand.reg != reg)
@@ -3592,6 +3596,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-legacy-memory")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, true, true);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--intel32-mmx")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::MMX, true);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--att32-legacy")) {
