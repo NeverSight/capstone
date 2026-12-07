@@ -1854,6 +1854,8 @@ static bool check_att_records(cs_mode mode)
 		uint8_t bytes[10];
 	};
 	static const struct record_case cases32[] = {
+		{ 6, { 0xf3, 0x0f, 0x6f, 0x44, 0x8b, 0x80 } }, /* Indexed MOVDQU with signed disp8 */
+		{ 6, { 0xc5, 0xfd, 0x6f, 0x4c, 0x95, 0x80 } }, /* Indexed YMM load with EBP base */
 		{ 2, { 0x8a, 0x00 } }, /* MOVB from a base register */
 		{ 4, { 0x88, 0x7c, 0xcb, 0x80 } }, /* High byte register to indexed memory */
 		{ 7, { 0x8a, 0x34, 0x55, 0xff, 0xff, 0xff, 0xff } }, /* Index without a base */
