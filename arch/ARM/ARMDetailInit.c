@@ -13,12 +13,17 @@ static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t cod
 				     void *info)
 {
 	if (detail_is_set(instr)) {
+		static const cs_arm_op empty = {
+			.type = ARM_OP_INVALID,
+			.vector_index = -1,
+			.neon_lane = -1,
+		};
 		cs_detail *detail = get_detail(instr);
-		memset(detail, 0, offsetof(cs_detail, arm) + sizeof(cs_arm));
+		memset(detail, 0, offsetof(cs_detail, arm) + offsetof(cs_arm, operands));
 		detail->arm.cc = ARMCC_UNDEF;
 		detail->arm.vcc = ARMVCC_None;
 		for (size_t i = 0; i < ARR_SIZE(detail->arm.operands); ++i)
-			ARM_setInvalidLaneIndices(&detail->arm.operands[i]);
+			memcpy(&detail->arm.operands[i], &empty, sizeof(empty));
 	}
 	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
 }
