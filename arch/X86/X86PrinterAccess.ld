@@ -188,5 +188,10 @@ SECTIONS
     *(.cs_x86_intel32_word_shuffle_text)
     *(.cs_x86_intel32_word_shuffle_rodata)
   }
+  .cs_x86_att32_plain_memory :
+  {
+    *(.cs_x86_att32_plain_memory_text)
+    *(.cs_x86_att32_plain_memory_rodata)
+  }
 }
 INSERT AFTER .bss;

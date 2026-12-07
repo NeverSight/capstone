@@ -3648,6 +3648,11 @@ int main(int argc, char **argv)
 		emit_att32_legacy(decoder, ATT32LegacyFamily::MMX, true);
 		return 0;
 	}
+	if (argc == 2 && !std::strcmp(argv[1], "--att32-plain-memory")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::Unprefixed, false, true);
+		return 0;
+	}
 	if (argc == 2 && !std::strcmp(argv[1], "--att32-legacy-memory")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, false, true);

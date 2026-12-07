@@ -43,6 +43,48 @@ static inline bool writeATT32PlainRecord(const uint8_t *code, size_t size,
 #undef X86_ATT32_INTEGER_DEST
 }
 
+/* Keep the existing unprefixed formatter and its miss edge in place. */
+#pragma clang section text = ".cs_x86_att32_plain_memory_text" rodata = ".cs_x86_att32_plain_memory_rodata"
+#define X86_SSE32_EXTRA_ROWS __attribute__((section(".cs_x86_att32_plain_memory_rodata")))
+#include "X86GenATT32PlainMemoryRows.inc"
+#undef X86_SSE32_EXTRA_ROWS
+
+static __attribute__((noinline)) bool
+writeATT32PlainMemory(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length)
+{
+	const unsigned header = 3;
+	const unsigned opcode = code[1];
+	const unsigned plan = att32_plain_memory_plans[0][opcode];
+#define X86_ATT32_RECORD_ROWS att32_plain_memory_rows
+#include "X86ATT32LegacyWrite.inc"
+#undef X86_ATT32_RECORD_ROWS
+}
+
+static CS_PRESERVE_MOST __attribute__((noinline)) bool
+decodeATT32PlainMemoryRecord(cs_struct *handle, const uint8_t *code, size_t size,
+			     cs_insn *insn, uint16_t *length, bool batch)
+{
+	if ((!insn->detail || (handle->detail_opt & CS_OPT_ON)) &&
+	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst) &&
+	    writeATT32PlainMemory(code, size, insn, length))
+		return true;
+	__attribute__((musttail)) return cs_decode_full_insn(
+		handle, code, size, insn, length, batch);
+}
+
+static CS_PRESERVE_MOST __attribute__((noinline, minsize)) bool
+decodeATT32PlainMemoryMiss(cs_struct *handle, const uint8_t *code, size_t size,
+			  cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (size >= 3 && (code[1] & 0xfa) == 0x12 && code[2] < 0xc0) {
+		__attribute__((musttail)) return decodeATT32PlainMemoryRecord(
+			handle, code, size, insn, length, batch);
+	}
+	__attribute__((musttail)) return cs_decode_full_insn(
+		handle, code, size, insn, length, batch);
+}
+#pragma clang section text = ".cs_x86_att_plain32_text" rodata = ".cs_x86_att_plain32_rodata"
+
 /* The existing PE32 miss keeps its canonical target in a raw archive. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((minsize)) bool
 __wrap_X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
@@ -53,6 +95,6 @@ __wrap_X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t 
 	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst) &&
 	    writeATT32PlainRecord(code, size, insn, length))
 		return true;
-	__attribute__((musttail)) return cs_decode_full_insn(
+	__attribute__((musttail)) return decodeATT32PlainMemoryMiss(
 		handle, code, size, insn, length, batch);
 }
