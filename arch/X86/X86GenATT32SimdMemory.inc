@@ -21,11 +21,13 @@ static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
 	UINT32_C(0x3c650a63),
 };
 
+/* Both VEX.L values use the VMOVDQA access and operand-order plan.
+ * The writer takes the operand widths from VEX.L. */
 static const uint32_t att_memory_index[] X86_ATT_READ_DATA = {
 	UINT32_C(0x1d5),
 	UINT32_C(0x42001fd),
-	UINT32_C(0xdc6117f),
-	UINT32_C(0x1dc6116f),
+	UINT32_C(0xdc7117f),
+	UINT32_C(0x1dc7116f),
 	UINT32_C(0x2c0001eb),
 	UINT32_C(0x302001fe),
 	UINT32_C(0x382001f5),

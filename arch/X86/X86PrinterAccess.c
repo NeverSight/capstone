@@ -535,6 +535,11 @@ fallback: {
 }
 
 #ifdef __x86_64__
+static bool writeATT32Vex2Codec(cs_struct *handle, const uint8_t *code,
+			      size_t size, cs_insn *insn, uint16_t *length);
+static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,
+				 uint16_t *length);
+
 #pragma clang section rodata = ".cs_x86_att32_indexed_rodata"
 #define X86_ATT32_INDEXED 1
 #define X86_ATT32_RECORD_STORAGE static __attribute__((section(".cs_x86_att32_indexed_text"), noinline, minsize))
@@ -962,4 +967,13 @@ bool __wrap_X86_decodeI386Full(cs_struct *handle, const uint8_t *code,
 	__attribute__((musttail)) return cs_decode_full_insn(
 		handle, code, size, insn, length, batch);
 }
+#endif
+
+#ifdef __x86_64__
+#include "X86ATT32Vex2Codecs.h"
+#pragma clang section text = ".cs_x86_att_legacy32_text" rodata = ".cs_x86_att_legacy32_rodata"
+#include "X86SimpleOutput.h"
+#include "X86GenSimpleOutput.inc"
+#include "X86VectorRegisterWriter.h"
+#include "X86ATT32LegacyOutput.h"
 #endif

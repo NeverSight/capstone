@@ -49,7 +49,8 @@ SECTIONS
   {
     *(.cs_x86_att_alu_text)
     *(.cs_x86_att_alu_data)
-    *(.cs_x86_att_extra_text)
+    /* Preserve the position of the existing scanner when private AT&T is linked. */
+    KEEP(*(.cs_x86_att_extra_slot))
   }
   .cs_x86_pe32_scan :
   {
@@ -94,6 +95,21 @@ SECTIONS
   {
     *(.cs_x86_att32_indexed_text)
     *(.cs_x86_att32_indexed_rodata)
+  }
+  .cs_x86_att_vex2_codecs :
+  {
+    *(.cs_x86_att_vex2_codecs_text)
+    *(.cs_x86_att_vex2_codecs_rodata)
+  }
+  .cs_x86_att_legacy32 :
+  {
+    *(.cs_x86_att_legacy32_text)
+    *(.cs_x86_att_legacy32_rodata)
+  }
+  .cs_x86_att_vex3_lanes :
+  {
+    *(.cs_x86_att_vex3_lanes_text)
+    *(.cs_x86_att_vex3_lanes_rodata)
   }
 }
 INSERT AFTER .bss;

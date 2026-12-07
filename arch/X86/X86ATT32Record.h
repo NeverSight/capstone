@@ -80,17 +80,17 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 		const unsigned format = vex ? 1 + (wide ? 2 : 0) + pp : first == 0xf3;
 		const uint32_t word = att_memory_index[((opcode * 219) >> 6) & 7];
 		if ((word & 255) != opcode)
-			goto fallback;
+			goto uncommon_form;
 		const unsigned index = (word >> (8 + 3 * format)) & 7;
 		if (!index)
-			goto fallback;
+			goto uncommon_form;
 		plan = att_memory_plan[index + (word >> 26)];
 	} else {
 		if (vex && pp != 1)
 			goto fallback;
 		const unsigned key = att_simd_register_index[(opcode ^ (opcode >> 2) ^ (opcode >> 6)) & 63];
 		if ((key >> 8) != opcode)
-			goto fallback;
+			goto uncommon_form;
 		const struct X86ATTRegisterPlans *plans = &att_simd_opcodes[key & 255];
 		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
 			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
@@ -98,7 +98,9 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
 	const unsigned count = recipe >> 6;
 	const unsigned vvvv = (~flags >> 3) & 7;
-	if (!plan || (vex && count == 2 && vvvv))
+	if (!plan)
+		goto uncommon_form;
+	if (vex && count == 2 && vvvv)
 		goto fallback;
 
 	int32_t disp = 0;
@@ -248,6 +250,20 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 	return true;
 
+uncommon_form:
+#ifdef __x86_64__
+	if (handle->disasm == X86_getInstruction) {
+		if (vex && pp == 1) {
+			if (writeATT32Vex2Codec(handle, code, size, insn, length))
+				return true;
+		} else if ((first == 0x66 || (first == 0xf3 && opcode == 0x7e)) &&
+		   !handle->imm_unsigned &&
+			   (!insn->detail || (handle->detail_opt & CS_OPT_ON)) &&
+			   X86_writeATT32Legacy(code, size, insn, length)) {
+			return true;
+		}
+	}
+#endif
 fallback: {
 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
 }

@@ -1,0 +1,142 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+#ifndef CS_X86_ATT32_LEGACY_OUTPUT_H
+#define CS_X86_ATT32_LEGACY_OUTPUT_H
+
+#include "X86ATTMemoryOutput.h"
+
+struct X86ATT32LegacyRow {
+	uint16_t id;
+	char mnemonic[12];
+	uint8_t group_count, groups[4], sizes[3], access[3];
+	bool immediate, store;
+};
+
+#if defined(__ELF__) && defined(__clang__)
+#define X86_ATT32_LEGACY_ROWS __attribute__((section(".cs_x86_att_legacy32_rodata")))
+#else
+#define X86_ATT32_LEGACY_ROWS
+#endif
+#include "X86GenATT32LegacyRows.inc"
+#undef X86_ATT32_LEGACY_ROWS
+
+/* Only ordinary base, indexed and absolute 32-bit addresses are admitted.
+ * All validation finishes before either public record is touched. */
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, section(".cs_x86_att_legacy32_text")))
+#endif
+static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,
+				 uint16_t *length)
+{
+	/* The caller has already consumed a mandatory prefix, opcode and ModR/M. */
+	const unsigned header = 4;
+	const unsigned opcode = code[2];
+	const unsigned plan = att32_legacy_plans[code[0] == 0xf3][opcode];
+	if (!plan)
+		return false;
+	const unsigned modrm = code[header - 1];
+	const unsigned mod = modrm >> 6, rm = modrm & 7;
+	const bool memory = mod != 3, sib = memory && rm == 4;
+	const bool absolute = !mod && rm == 5;
+	const struct X86ATT32LegacyRow *row = &att32_legacy_rows[plan][memory];
+	const unsigned offset = header + sib;
+	const unsigned disp_size = !memory ? 0 : mod == 2 || absolute ? 4 : mod;
+	const unsigned imm_offset = offset + disp_size;
+	const unsigned extent = imm_offset + row->immediate;
+	if (size < extent)
+		return false;
+	const unsigned address = sib ? code[header] : 0;
+	const unsigned base_n = sib ? address & 7 : rm;
+	const unsigned index_n = (address >> 3) & 7;
+	if (sib && ((!mod && base_n == 5) || (index_n == 4 && address != 0x24)))
+		return false;
+	const unsigned scale = address >> 6;
+	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + offset) :
+			     disp_size == 1 ? (int8_t)code[offset] : 0;
+	const uint8_t immediate = row->immediate ? code[imm_offset] : 0;
+	const unsigned field = (modrm >> 3) & 7;
+	const unsigned regs[] = { row->store ? field : rm, row->store ? rm : field };
+	const struct X86SimpleRegister *base = &x86_simple_registers[2][base_n];
+	const struct X86SimpleRegister *index =
+		sib && index_n != 4 ? &x86_simple_registers[2][index_n] : NULL;
+
+	insn->id = row->id;
+	*length = insn->size = (uint16_t)extent;
+	memcpy(insn->bytes, code, extent);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (row->immediate) {
+		*out++ = '$';
+		out = writeUnsignedImmediate(out, immediate);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	for (unsigned i = 0; i < 2; ++i) {
+		if (i) {
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
+		if (memory && i == row->store) {
+			out = absolute ? writeUnsignedImmediate(out, (uint32_t)disp) :
+					 writeATTMemoryAddress(out, base, index, scale, false, disp);
+		} else {
+			*out++ = '%';
+			out = writeVectorRegister(out, 0, regs[i]);
+		}
+	}
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		detail->groups_count = row->group_count;
+		memcpy(detail->groups, row->groups, sizeof(row->groups));
+		cs_x86 *x86 = &detail->x86;
+		x86->prefix[2] = code[0] == 0x66 ? 0x66 : 0;
+		x86->opcode[0] = 0x0f;
+		x86->opcode[1] = (uint8_t)opcode;
+		x86->addr_size = 4;
+		x86->modrm = (uint8_t)modrm;
+		x86->encoding.modrm_offset = (uint8_t)(header - 1);
+		x86->op_count = 2 + row->immediate;
+		if (disp_size) {
+			x86->encoding.disp_offset = (uint8_t)offset;
+			x86->encoding.disp_size = (uint8_t)disp_size;
+		}
+		if (row->immediate) {
+			x86->encoding.imm_offset = (uint8_t)imm_offset;
+			x86->encoding.imm_size = 1;
+			cs_x86_op *imm = &x86->operands[0];
+			imm->type = X86_OP_IMM;
+			imm->imm = immediate;
+			imm->size = row->sizes[0];
+			imm->access = (cs_ac_type)row->access[0];
+		}
+		for (unsigned i = 0; i < 2; ++i) {
+			const unsigned pos = i + row->immediate;
+			cs_x86_op *op = &x86->operands[pos];
+			op->size = row->sizes[pos];
+			op->access = (cs_ac_type)row->access[pos];
+			if (memory && i == row->store) {
+				op->type = X86_OP_MEM;
+				op->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
+				op->mem.index = index ? (x86_reg)index->reg : X86_REG_INVALID;
+				op->mem.scale = 1u << scale;
+				op->mem.disp = x86->disp = disp;
+				if (sib) {
+					x86->sib = (uint8_t)address;
+					x86->sib_base = op->mem.base;
+					x86->sib_index = op->mem.index;
+					x86->sib_scale = (int8_t)op->mem.scale;
+				}
+			} else {
+				op->type = X86_OP_REG;
+				op->reg = (x86_reg)(X86_REG_XMM0 + regs[i]);
+			}
+		}
+	}
+	return true;
+}
+
+#endif
