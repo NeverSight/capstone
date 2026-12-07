@@ -1524,26 +1524,26 @@ void AArch64_set_mem_access(MCInst *MI, bool status)
 		return;
 	set_doing_mem(MI, status);
 	if (status) {
-		if (AArch64_get_detail(MI)->op_count > 0 &&
-		    AArch64_get_detail_op(MI, -1)->type == AARCH64_OP_MEM &&
-		    AArch64_get_detail_op(MI, -1)->mem.index ==
-			    AARCH64_REG_INVALID &&
-		    AArch64_get_detail_op(MI, -1)->mem.disp == 0) {
-			// Previous memory operand not done yet. Select it.
-			AArch64_dec_op_count(MI);
-			return;
+		if (AArch64_get_detail(MI)->op_count > 0) {
+			const cs_aarch64_op *previous = AArch64_get_detail_op(MI, -1);
+			if (previous->type == AARCH64_OP_MEM &&
+			    previous->mem.index == AARCH64_REG_INVALID &&
+			    previous->mem.disp == 0) {
+				// Previous memory operand not done yet. Select it.
+				AArch64_dec_op_count(MI);
+				return;
+			}
 		}
 
 		// Init a new one.
-		AArch64_get_detail_op(MI, 0)->type = AARCH64_OP_MEM;
-		AArch64_get_detail_op(MI, 0)->mem.base = AARCH64_REG_INVALID;
-		AArch64_get_detail_op(MI, 0)->mem.index = AARCH64_REG_INVALID;
-		AArch64_get_detail_op(MI, 0)->mem.disp = 0;
+		cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+		op->type = AARCH64_OP_MEM;
+		op->mem.base = AARCH64_REG_INVALID;
+		op->mem.index = AARCH64_REG_INVALID;
+		op->mem.disp = 0;
 
 #ifndef CAPSTONE_DIET
-		uint8_t access =
-			map_get_op_access(MI, AArch64_get_detail(MI)->op_count);
-		AArch64_get_detail_op(MI, 0)->access = access;
+		op->access = map_get_op_access(MI, AArch64_get_detail(MI)->op_count);
 #endif
 	} else {
 		// done, select the next operand slot
@@ -1600,11 +1600,10 @@ void AArch64_add_cs_detail_0(MCInst *MI, aarch64_op_group op_group,
 		case AARCH64_OP_FP: {
 			// printOperand does not handle FP operands. But sometimes
 			// is used to print FP operands as normal immediate.
-			AArch64_get_detail_op(MI, 0)->type = AARCH64_OP_IMM;
-			AArch64_get_detail_op(MI, 0)->imm =
-				MCInst_getOpVal(MI, OpNum);
-			AArch64_get_detail_op(MI, 0)->access =
-				map_get_op_access(MI, OpNum);
+			cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+			op->type = AARCH64_OP_IMM;
+			op->imm = MCInst_getOpVal(MI, OpNum);
+			op->access = map_get_op_access(MI, OpNum);
 			AArch64_inc_op_count(MI);
 			break;
 		}
@@ -2639,9 +2638,10 @@ void AArch64_set_detail_op_reg(MCInst *MI, unsigned OpNum, aarch64_reg Reg)
 	CS_ASSERT_RET(!(map_get_op_type(MI, OpNum) & CS_OP_MEM));
 	CS_ASSERT_RET(map_get_op_type(MI, OpNum) == CS_OP_REG);
 
-	AArch64_get_detail_op(MI, 0)->type = AARCH64_OP_REG;
-	AArch64_get_detail_op(MI, 0)->reg = Reg;
-	AArch64_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+	op->type = AARCH64_OP_REG;
+	op->reg = Reg;
+	op->access = map_get_op_access(MI, OpNum);
 	AArch64_inc_op_count(MI);
 }
 
@@ -2652,9 +2652,10 @@ void AArch64_set_detail_op_reg(MCInst *MI, unsigned OpNum, aarch64_reg Reg)
 /// memory offset.
 static bool prev_is_membase_wb(MCInst *MI)
 {
-	return AArch64_get_detail(MI)->op_count > 0 &&
-	       AArch64_get_detail_op(MI, -1)->type == AARCH64_OP_MEM &&
-	       AArch64_get_detail_op(MI, -1)->mem.disp == 0 &&
+	if (AArch64_get_detail(MI)->op_count == 0)
+		return false;
+	const cs_aarch64_op *previous = AArch64_get_detail_op(MI, -1);
+	return previous->type == AARCH64_OP_MEM && previous->mem.disp == 0 &&
 	       get_detail(MI)->writeback;
 }
 
@@ -2697,9 +2698,10 @@ void AArch64_set_detail_op_imm(MCInst *MI, unsigned OpNum,
 	CS_ASSERT_RET((map_get_op_type(MI, OpNum) & ~CS_OP_BOUND) == CS_OP_IMM);
 	CS_ASSERT_RET(ImmType == AARCH64_OP_IMM || ImmType == AARCH64_OP_CIMM);
 
-	AArch64_get_detail_op(MI, 0)->type = ImmType;
-	AArch64_get_detail_op(MI, 0)->imm = Imm;
-	AArch64_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+	op->type = ImmType;
+	op->imm = Imm;
+	op->access = map_get_op_access(MI, OpNum);
 	AArch64_inc_op_count(MI);
 }
 
@@ -2747,18 +2749,17 @@ void AArch64_set_detail_op_mem(MCInst *MI, unsigned OpNum, uint64_t Val)
 
 	AArch64_set_mem_access(MI, true);
 
+	cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+
 	cs_op_type secondary_type = map_get_op_type(MI, OpNum) & ~CS_OP_MEM;
 	switch (secondary_type) {
 	default:
 		CS_ASSERT_RET(0 && "Secondary type not supported yet.");
 	case CS_OP_REG: {
-		bool is_index_reg = AArch64_get_detail_op(MI, 0)->mem.base !=
-				    AARCH64_REG_INVALID;
-		if (is_index_reg)
-			AArch64_get_detail_op(MI, 0)->mem.index = Val;
-		else {
-			AArch64_get_detail_op(MI, 0)->mem.base = Val;
-		}
+		if (op->mem.base != AARCH64_REG_INVALID)
+			op->mem.index = Val;
+		else
+			op->mem.base = Val;
 
 		if (MCInst_opIsTying(MI, OpNum)) {
 			// Especially base registers can be writeback registers.
@@ -2773,13 +2774,13 @@ void AArch64_set_detail_op_mem(MCInst *MI, unsigned OpNum, uint64_t Val)
 		break;
 	}
 	case CS_OP_IMM: {
-		AArch64_get_detail_op(MI, 0)->mem.disp = Val;
+		op->mem.disp = Val;
 		break;
 	}
 	}
 
-	AArch64_get_detail_op(MI, 0)->type = AARCH64_OP_MEM;
-	AArch64_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	op->type = AARCH64_OP_MEM;
+	op->access = map_get_op_access(MI, OpNum);
 	AArch64_set_mem_access(MI, false);
 }
 
@@ -2828,9 +2829,10 @@ void AArch64_set_detail_op_float(MCInst *MI, unsigned OpNum, float Val)
 		return;
 	AArch64_check_safe_inc(MI);
 
-	AArch64_get_detail_op(MI, 0)->type = AARCH64_OP_FP;
-	AArch64_get_detail_op(MI, 0)->fp = Val;
-	AArch64_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	cs_aarch64_op *op = AArch64_get_detail_op(MI, 0);
+	op->type = AARCH64_OP_FP;
+	op->fp = Val;
+	op->access = map_get_op_access(MI, OpNum);
 	AArch64_inc_op_count(MI);
 }
 
@@ -3063,5 +3065,18 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
 	op.sme = sme_op;
 	insert_op(MI, index, op);
 }
+
+#ifdef CAPSTONE_AARCH64_DETAIL_LAYOUT
+/* Keep decoder entry offsets in the mixed Clang 18 link after shortening
+ * the operand writers. */
+static __attribute__((used, naked, aligned(4))) void AArch64_mapping_padding(void)
+{
+#if defined(__aarch64__)
+	__asm__(".space 204");
+#else
+	__asm__(".space 192");
+#endif
+}
+#endif
 
 #endif
