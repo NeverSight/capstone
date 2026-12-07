@@ -1540,9 +1540,12 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
  * The optional indirect writer independently accepts FF /2 and /4. */
 static void emit_amd64_modrm_plans(const PlanTable &plans)
 {
+	constexpr unsigned prefix_tag = 0x0800;
 	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
+		     "enum { X86_AMD64_PREFIX_TAG = " << prefix_tag << " };\n"
 		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
-	for (const auto &prefix : plans[1]) {
+	for (unsigned cls = 0; cls < 4; ++cls) {
+		const auto &prefix = plans[1][cls];
 		std::cout << "\t{\n";
 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
 			const unsigned plan = prefix[opcode];
@@ -1559,6 +1562,15 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
 					record |= 0x0800;
 				else if (opcode != 0x8d)
 					record |= 0x8000;
+			}
+			// Only the lead-byte row recognizes REX and the 0F escape.
+			// Ordinary ModR/M records with bit 11 also admit a ModR/M mode.
+			if (record / prefix_tag == 1)
+				throw std::runtime_error("reserved x86-64 prefix descriptor");
+			if (cls == 0 && (opcode == 0x0f || (opcode & 0xf0) == 0x40)) {
+				if (record)
+					throw std::runtime_error("unexpected instruction at x86-64 prefix");
+				record = prefix_tag | (opcode == 0x0f ? 3 : 1 + ((opcode >> 3) & 1));
 			}
 			if (opcode % 8 == 0)
 				std::cout << "\t\t";

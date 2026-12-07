@@ -54,6 +54,24 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 #else
 	const bool wide = handle->mode == CS_MODE_64;
 #endif
+#ifdef X86_AMD64_MODRM_PLANS
+	unsigned opcode = code[0], prefix_class = 0;
+	uint8_t rex = 0;
+	const uint16_t *plans = x86_amd64_modrm_plans[0];
+	unsigned descriptor = plans[opcode];
+	if (descriptor / X86_AMD64_PREFIX_TAG == 1) {
+		if (size < 2)
+			return false;
+		prefix_class = descriptor & 3;
+		rex = prefix_class != 3 ? code[0] : 0;
+		plans = x86_amd64_modrm_plans[prefix_class];
+		opcode = code[1];
+		descriptor = plans[opcode];
+	}
+	const bool escaped = prefix_class == 3;
+	const bool has_rex = rex != 0;
+	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+#else
 	const bool has_rex = wide && (code[0] & 0xf0) == 0x40;
 	const uint8_t rex = has_rex ? code[0] : 0;
 	const bool escaped = code[0] == 0x0f;
@@ -64,16 +82,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	const unsigned prefix_class = escaped ? 3 :
 				      has_rex ? ((rex & 8) ? 2 : 1) :
 						0;
-#ifdef X86_AMD64_MODRM_PLANS
-	const uint16_t *plans = x86_amd64_modrm_plans[prefix_class];
-	const unsigned descriptor = plans[opcode];
-	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
-#elif defined(X86_I386_MODRM_PLANS)
+#ifdef X86_I386_MODRM_PLANS
 	const uint16_t *plans = x86_i386_modrm_plans[escaped];
 	const unsigned descriptor = plans[opcode];
 	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
 #else
 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+#endif
 #endif
 	if (!plan) {
 #ifdef X86_OUTPUT_MISS
