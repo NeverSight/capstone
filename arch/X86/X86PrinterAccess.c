@@ -540,6 +540,31 @@ fallback: {
 }
 
 #ifdef __x86_64__
+#include "X86VzeroOutput.h"
+
+/* VZERO has no ModR/M, so the ordinary record has already declined it.
+ * Keep the checks for this three-byte encoding off both SIMD hot paths. */
+static CS_PRESERVE_MOST __attribute__((noinline, section(".cs_x86_att32_vzero_text")))
+bool decodeATT32VzeroMiss(cs_struct *handle, const uint8_t *code, size_t size,
+			cs_insn *insn, uint16_t *length, cs_record_request request)
+{
+	if (size >= 3 && code && code[0] == 0xc5 && code[2] == 0x77 &&
+	    (code[1] & 0xfb) == 0xf8 &&
+	    !request && !handle->no_text && handle->mode == CS_MODE_32 &&
+	    !handle->mnem_list && !handle->doing_mem &&
+	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id &&
+	    handle->post_printer == X86_postprinter && cs_vsnprintf == cs_default_vsnprintf &&
+	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst) &&
+	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+		X86_writeVzeroRecord(handle, code, insn, length, false);
+		return true;
+	}
+	__attribute__((musttail)) return cs_decode_full_insn(
+		handle, code, size, insn, length, request);
+}
+#endif
+
+#ifdef __x86_64__
 static bool writeATT32Vex2Codec(cs_struct *handle, const uint8_t *code,
 			      size_t size, cs_insn *insn, uint16_t *length);
 static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,

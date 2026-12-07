@@ -193,5 +193,9 @@ SECTIONS
     *(.cs_x86_att32_plain_memory_text)
     *(.cs_x86_att32_plain_memory_rodata)
   }
+  .cs_x86_att32_vzero :
+  {
+    *(.cs_x86_att32_vzero_text)
+  }
 }
 INSERT AFTER .bss;

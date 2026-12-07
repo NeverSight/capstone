@@ -265,7 +265,12 @@ uncommon_form:
 	}
 #endif
 fallback: {
+#ifdef __x86_64__
+	__attribute__((musttail)) return decodeATT32VzeroMiss(
+		handle, code, size, insn, length, request);
+#else
 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+#endif
 }
 }
 #undef X86_ATT32_ADDRESS_BASE
