@@ -18,6 +18,9 @@
 #include "X86VectorRegisterOutput.h"
 #include "X86GenEvexShiftOutput.inc"
 #include "../../cs_disasm_internal.h"
+#ifdef X86_AMD64_FINAL_SCALAR_MISS
+#include "X86AMD64ScalarMiss.h"
+#endif
 #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
 #define X86_EVEX_INDEXED_SIB
 #define X86_EVEX_MEMORY_DATA
@@ -288,7 +291,11 @@ fallback:
 		return cs_decode_full_insn_body(handle, code, size, insn,
 						insn_size, batch);
 #endif
+#if defined(X86_AMD64_FINAL_SCALAR_MISS) && !defined(CAPSTONE_X86_DEDICATED_OUTPUT)
+	return X86_decodeIntel64ScalarMiss(handle, code, size, insn, insn_size, batch);
+#else
 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+#endif
 }
 #endif
 #endif

@@ -1441,7 +1441,12 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
             target_sources(capstone_x86_native PRIVATE
                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
-                "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>")
+                "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86ATT64ScalarMiss.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86Intel64ScalarMiss.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
+            set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_FINAL_SCALAR_MISS>")
             set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INTEL32_VECTOR_MISS>")
             target_link_options(capstone_static INTERFACE

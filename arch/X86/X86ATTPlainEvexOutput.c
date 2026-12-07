@@ -129,16 +129,8 @@ writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 #pragma clang section rodata = ".cs_x86_att_evex_rodata"
 #endif
 
-#define X86_ATT64_UNSUPPORTED(handle, insn) \
-	((handle)->syntax != CS_OPT_SYNTAX_ATT || \
-	 (handle)->mode != CS_MODE_64 || (handle)->no_text || \
-	 (handle)->imm_unsigned || (handle)->mnem_list || \
-	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
-	 (handle)->insn_id != X86_get_insn_id || \
-	 (handle)->printer != X86_ATT_printInst || \
-	 (handle)->post_printer != X86_postprinter || \
-	 cs_vsnprintf != cs_default_vsnprintf || \
-	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
+#include "X86ATT64Options.h"
+
 /* The caller checked EVEX.b, six bytes and register addressing. */
 X86_ATT_SIMD_MEMORY
 static bool writeATTRoundedRegisters(cs_struct *handle, const uint8_t *code,
@@ -398,6 +390,7 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 #define CS_DECODE_OUTPUT_MISS writeATT64OutputMiss
 #define CS_DECODE_TRY_OUTPUT tryATT64Output
 #include "../../cs_disasm_internal.h"
+#include "X86AMD64ScalarMiss.h"
 
 CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
 					   size_t *size, uint64_t *address, cs_insn *insn)
@@ -493,9 +486,15 @@ enum X86ATT64MissKind {
 	X86_ATT64_LEGACY_ESCAPE,
 	X86_ATT64_LEGACY_PREFIX,
 	X86_ATT64_EVEX_MISS,
+	X86_ATT64_TEST_OR_INDIRECT,
+	X86_ATT64_VZERO,
 };
 
-static const uint8_t att64_miss_kinds[256] = {
+static const uint8_t att64_miss_kinds[256]
+#if defined(__ELF__) && defined(__clang__)
+	__attribute__((section(".cs_x86_scalar64_miss_rodata")))
+#endif
+	= {
 	[0x0f] = X86_ATT64_LEGACY_ESCAPE,
 	[0x40] = X86_ATT64_REX_MISS, [0x41] = X86_ATT64_REX_MISS,
 	[0x42] = X86_ATT64_REX_MISS, [0x43] = X86_ATT64_REX_MISS,
@@ -508,8 +507,11 @@ static const uint8_t att64_miss_kinds[256] = {
 	[0x62] = X86_ATT64_EVEX_MISS,
 	[0x66] = X86_ATT64_LEGACY_PREFIX,
 	[0x83] = X86_ATT64_IMMEDIATE_GROUP,
+	[0xc5] = X86_ATT64_VZERO,
 	[0xf2] = X86_ATT64_LEGACY_PREFIX,
 	[0xf3] = X86_ATT64_LEGACY_PREFIX,
+	[0xf6] = X86_ATT64_TEST_OR_INDIRECT,
+	[0xff] = X86_ATT64_TEST_OR_INDIRECT,
 };
 
 #if defined(__ELF__) && defined(__clang__)
@@ -529,9 +531,9 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 						bool batch)
 {
 	const unsigned opcode = code[0];
-	/* VEX already tried the packed writer. Its misses use the full decoder. */
-	if ((opcode & ~1u) == 0xc4) {
-		if (opcode == 0xc4 && size >= 6 && (code[3] & 0xfe) == 4 &&
+	/* The packed writer has already checked the VEX3 instruction. */
+	if (opcode == 0xc4) {
+		if (size >= 6 && (code[3] & 0xfe) == 4 &&
 		    writeATT64VexPermute(handle, code, insn, length))
 			return true;
 		goto fallback;
@@ -561,6 +563,8 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 	case X86_ATT64_LEGACY_PREFIX:
 		if (size < 4)
 			goto fallback;
+		if (opcode == 0x66 && (code[1] == 0x2e || code[1] == 0x66))
+			goto scalar;
 		escape = 1 + ((code[1] & 0xf0) == 0x40);
 		break;
 	case X86_ATT64_EVEX_MISS:
@@ -569,19 +573,40 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 		    writeATTEvexBroadcastMemory(code, size, insn, length, x86_simple_registers[3]))
 			return true;
 		goto fallback;
+	case X86_ATT64_TEST_OR_INDIRECT:
+		goto scalar;
+	case X86_ATT64_VZERO:
+		if (size >= 3 && (code[1] & 0xfb) == 0xf8 && code[2] == 0x77)
+			goto scalar;
+		goto fallback;
 	default:
 		goto fallback;
 	}
-	if (size >= escape + 3 && code[escape] == 0x0f &&
-	    writeATTLegacyVector64(handle, code, size, insn, length,
-				   escape, kind == X86_ATT64_LEGACY_PREFIX))
-		return true;
+	if (size >= escape + 3 && code[escape] == 0x0f) {
+		if (writeATTLegacyVector64(handle, code, size, insn, length,
+					   escape, kind == X86_ATT64_LEGACY_PREFIX))
+			return true;
+		const unsigned escaped_opcode = code[escape + 1];
+		if (escaped_opcode == 0x1f &&
+		    (escape == 0 || (escape == 1 && opcode == 0x66)))
+			goto scalar;
+		if (kind != X86_ATT64_LEGACY_PREFIX &&
+		    ((escaped_opcode & 0xf0) == 0x40 || escaped_opcode == 0xa3) &&
+		    code[escape + 2] >= 0xc0)
+			goto scalar;
+	}
 
 fallback: {
 #if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 	__attribute__((musttail))
 #endif
 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+}
+scalar: {
+#if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+	__attribute__((musttail))
+#endif
+	return X86_decodeATT64ScalarMiss(handle, code, size, insn, length, batch);
 }
 }
 

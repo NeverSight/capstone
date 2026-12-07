@@ -129,6 +129,8 @@ SECTIONS
     *(.cs_x86_att_miss_text)
     *(.cs_x86_att_miss_rodata)
     *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata)
+    /* Preserve the neighboring alias entries when the AT&T iterator is linked. */
+    . = DEFINED(X86_disasmIterATT64) ? MAX(., 0x7c4) : .;
   }
   .cs_riscv_alias_match :
   {
@@ -166,6 +168,16 @@ SECTIONS
   {
     *(.cs_x86_intel32_vex_register_text)
     *(.cs_x86_intel32_vex_register_rodata)
+  }
+  .cs_x86_scalar64_miss :
+  {
+    *(.cs_x86_scalar64_miss_text)
+    *(.cs_x86_escaped_gpr64_text)
+    *(.cs_x86_scalar64_miss_rodata)
+    *(.cs_x86_escaped_gpr64_rodata)
+    *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
+    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
+    *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
   }
 }
 INSERT AFTER .bss;
