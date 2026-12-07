@@ -565,6 +565,7 @@ if(CAPSTONE_MIPS_SUPPORT)
         ${CSTOOL_SRC}
         cstool/cstool_mips.c)
     set(SOURCES_MIPS
+        arch/Mips/MipsAliasMatch.c
         arch/Mips/MipsDisassembler.c
         arch/Mips/MipsInstPrinter.c
         arch/Mips/MipsMapping.c

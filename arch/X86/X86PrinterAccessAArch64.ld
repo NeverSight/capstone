@@ -28,5 +28,10 @@ SECTIONS
   {
     *(.cs_riscv_alias_match_text)
   }
+  .cs_mips_alias_match :
+  {
+    *(.cs_mips_alias_match_text)
+    *libcapstone.a:MipsAliasMatch.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .eh_frame;

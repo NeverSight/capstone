@@ -92,6 +92,7 @@
 		DC474FA019DE6FDA00BCA449 /* ARMMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23F819DDCD8700EF8EA9 /* ARMMapping.c */; };
 		DC474FA119DE6FDA00BCA449 /* ARMModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FA19DDCD8700EF8EA9 /* ARMModule.c */; };
 		DC474FA219DE6FDA00BCA449 /* MipsDisassembler.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FC19DDCD8700EF8EA9 /* MipsDisassembler.c */; };
+		89599D30F42A1E8D0745D764 /* MipsAliasMatch.c in Sources */ = {isa = PBXBuildFile; fileRef = 642E9E1A8F416D6DD2FA8D4D /* MipsAliasMatch.c */; };
 		DC474FA319DE6FDA00BCA449 /* MipsInstPrinter.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240319DDCD8700EF8EA9 /* MipsInstPrinter.c */; };
 		DC474FA419DE6FDA00BCA449 /* MipsMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240519DDCD8700EF8EA9 /* MipsMapping.c */; };
 		DC474FA519DE6FDA00BCA449 /* MipsModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240719DDCD8700EF8EA9 /* MipsModule.c */; };
@@ -142,6 +143,7 @@
 		DC474FC419DE6FDA00BCA449 /* ARMMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23F819DDCD8700EF8EA9 /* ARMMapping.c */; };
 		DC474FC519DE6FDA00BCA449 /* ARMModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FA19DDCD8700EF8EA9 /* ARMModule.c */; };
 		DC474FC619DE6FDA00BCA449 /* MipsDisassembler.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FC19DDCD8700EF8EA9 /* MipsDisassembler.c */; };
+		C3FD6E3B9CFD4524AD1F0B21 /* MipsAliasMatch.c in Sources */ = {isa = PBXBuildFile; fileRef = 642E9E1A8F416D6DD2FA8D4D /* MipsAliasMatch.c */; };
 		DC474FC719DE6FDA00BCA449 /* MipsInstPrinter.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240319DDCD8700EF8EA9 /* MipsInstPrinter.c */; };
 		DC474FC819DE6FDA00BCA449 /* MipsMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240519DDCD8700EF8EA9 /* MipsMapping.c */; };
 		DC474FC919DE6FDA00BCA449 /* MipsModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240719DDCD8700EF8EA9 /* MipsModule.c */; };
@@ -211,6 +213,7 @@
 		DCFE246119DDCD9900EF8EA9 /* ARMMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23F819DDCD8700EF8EA9 /* ARMMapping.c */; };
 		DCFE246219DDCD9900EF8EA9 /* ARMModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FA19DDCD8700EF8EA9 /* ARMModule.c */; };
 		DCFE246719DDCDA000EF8EA9 /* MipsDisassembler.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE23FC19DDCD8700EF8EA9 /* MipsDisassembler.c */; };
+		378F9155DEA85272830F2D2C /* MipsAliasMatch.c in Sources */ = {isa = PBXBuildFile; fileRef = 642E9E1A8F416D6DD2FA8D4D /* MipsAliasMatch.c */; };
 		DCFE246819DDCDA000EF8EA9 /* MipsInstPrinter.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240319DDCD8700EF8EA9 /* MipsInstPrinter.c */; };
 		DCFE246919DDCDA000EF8EA9 /* MipsMapping.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240519DDCD8700EF8EA9 /* MipsMapping.c */; };
 		DCFE246A19DDCDA000EF8EA9 /* MipsModule.c in Sources */ = {isa = PBXBuildFile; fileRef = DCFE240719DDCD8700EF8EA9 /* MipsModule.c */; };
@@ -478,6 +481,7 @@
 		DCFE240019DDCD8700EF8EA9 /* MipsGenInstrInfo.inc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.pascal; path = MipsGenInstrInfo.inc; sourceTree = "<group>"; };
 		DCFE240119DDCD8700EF8EA9 /* MipsGenRegisterInfo.inc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.pascal; path = MipsGenRegisterInfo.inc; sourceTree = "<group>"; };
 		DCFE240219DDCD8700EF8EA9 /* MipsGenSubtargetInfo.inc */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.pascal; path = MipsGenSubtargetInfo.inc; sourceTree = "<group>"; };
+		642E9E1A8F416D6DD2FA8D4D /* MipsAliasMatch.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MipsAliasMatch.c; sourceTree = "<group>"; };
 		DCFE240319DDCD8700EF8EA9 /* MipsInstPrinter.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MipsInstPrinter.c; sourceTree = "<group>"; };
 		DCFE240419DDCD8700EF8EA9 /* MipsInstPrinter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MipsInstPrinter.h; sourceTree = "<group>"; };
 		DCFE240519DDCD8700EF8EA9 /* MipsMapping.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MipsMapping.c; sourceTree = "<group>"; };
@@ -939,6 +943,7 @@
 				DCFE240019DDCD8700EF8EA9 /* MipsGenInstrInfo.inc */,
 				DCFE240119DDCD8700EF8EA9 /* MipsGenRegisterInfo.inc */,
 				DCFE240219DDCD8700EF8EA9 /* MipsGenSubtargetInfo.inc */,
+				642E9E1A8F416D6DD2FA8D4D /* MipsAliasMatch.c */,
 				DCFE240319DDCD8700EF8EA9 /* MipsInstPrinter.c */,
 				DCFE240419DDCD8700EF8EA9 /* MipsInstPrinter.h */,
 				DCFE240519DDCD8700EF8EA9 /* MipsMapping.c */,
@@ -1691,6 +1696,7 @@
 				84EA56EA2616D916C1E70CF9 /* X86EvexScan.c in Sources */,
 				652E884DFEF2599162749DCD /* X86EvexMemoryOutput.c in Sources */,
 				DC474FC519DE6FDA00BCA449 /* ARMModule.c in Sources */,
+				C3FD6E3B9CFD4524AD1F0B21 /* MipsAliasMatch.c in Sources */,
 				DC474FC719DE6FDA00BCA449 /* MipsInstPrinter.c in Sources */,
 				DC474F9319DE6FCD00BCA449 /* cs.c in Sources */,
 				DC474FCD19DE6FDA00BCA449 /* PPCModule.c in Sources */,
@@ -1777,6 +1783,7 @@
 				FFC7A6DE65253C0D6DEF4F15 /* ARMDisassemblerExtension.c in Sources */,
 				DCFE24A519DDCDEE00EF8EA9 /* MCInst.c in Sources */,
 				DCFE249619DDCDD000EF8EA9 /* XCoreInstPrinter.c in Sources */,
+				378F9155DEA85272830F2D2C /* MipsAliasMatch.c in Sources */,
 				DCFE246819DDCDA000EF8EA9 /* MipsInstPrinter.c in Sources */,
 				DCFE247F19DDCDB700EF8EA9 /* SystemZDisassembler.c in Sources */,
 				16D5D7C3A0D5CFA386BA94F7 /* SystemZDisassemblerExtension.c in Sources */,
@@ -1855,6 +1862,7 @@
 				E33028ACC3DA98FC0470062D /* X86EvexScan.c in Sources */,
 				C2833ED7038B1DE56F26F2D2 /* X86EvexMemoryOutput.c in Sources */,
 				DC474FA119DE6FDA00BCA449 /* ARMModule.c in Sources */,
+				89599D30F42A1E8D0745D764 /* MipsAliasMatch.c in Sources */,
 				DC474FA319DE6FDA00BCA449 /* MipsInstPrinter.c in Sources */,
 				DC474F8D19DE6FCD00BCA449 /* cs.c in Sources */,
 				DC474FA919DE6FDA00BCA449 /* PPCModule.c in Sources */,

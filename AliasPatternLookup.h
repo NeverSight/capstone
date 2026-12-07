@@ -12,6 +12,8 @@ matchAArch64AliasPatterns(MCInst *MI, const AliasMatchingData *data);
 CAPSTONE_INTERNAL const char *
 matchMipsAliasPatterns(MCInst *MI, const AliasMatchingData *data);
 CAPSTONE_INTERNAL const char *
+Mips_matchAliasRow(MCInst *MI, const AliasMatchingData *data);
+CAPSTONE_INTERNAL const char *
 matchARMAliasPatterns(MCInst *MI, const AliasMatchingData *data);
 CAPSTONE_INTERNAL const char *
 matchPPCAliasPatterns(MCInst *MI, const AliasMatchingData *data);

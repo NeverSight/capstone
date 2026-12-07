@@ -144,5 +144,10 @@ SECTIONS
     *(.cs_x86_att_plain32_rodata)
     *libcapstone_x86_printer_access.a:X86ATT32PlainOutput.c.o(.rodata .rodata.*)
   }
+  .cs_mips_alias_match :
+  {
+    *(.cs_mips_alias_match_text)
+    *libcapstone.a:MipsAliasMatch.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .bss;
