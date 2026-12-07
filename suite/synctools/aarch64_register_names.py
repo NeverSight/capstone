@@ -29,6 +29,22 @@ REGISTER_BODY = """	SStream_concat2(OS, markup("<reg:"),
 	SStream_concat0(OS, markup(">"));
 }"""
 
+REGISTER_APPEND_HOOK = """#ifdef AARCH64_ISOLATED_REGISTER_APPEND
+CAPSTONE_INTERNAL void AArch64_appendRegisterName(SStream *OS, const char *prefix,
+						 const char *name);
+#define appendRegisterName AArch64_appendRegisterName
+#else
+#define appendRegisterName SStream_concat2
+#endif
+
+"""
+REGISTER_ALT_BODY = """void printRegNameAlt(SStream *OS, unsigned Reg, unsigned AltIdx)
+{
+	SStream_concat2(OS, markup("<reg:"), getRegisterName(Reg, AltIdx));
+	SStream_concat0(OS, markup(">"));
+}
+
+"""
 
 
 def generate(writer):
@@ -77,14 +93,24 @@ def main():
     args = parser.parse_args()
     printer = ARCH / "AArch64InstPrinter.c"
     source = printer.read_text()
-    # Restore the hook after auto-sync replaces the translated printer.
+    # Restore both hooks after auto-sync replaces the translated printer.
+    append_default = REGISTER_BODY.replace("SStream_concat2(", "appendRegisterName(", 1)
+    append_alt = REGISTER_ALT_BODY.replace("SStream_concat2(", "appendRegisterName(", 1)
+    append_alt += "#undef appendRegisterName\n\n"
+    source = source.replace(REGISTER_APPEND_HOOK + PRINT_REG, PRINT_REG)
     source = source.replace(PRINT_REG + SHORT_REG, PRINT_REG)
-    if source.count(PRINT_REG + REGISTER_BODY) != 1:
-        raise ValueError("The default register printer has changed")
+    source = source.replace(PRINT_REG + append_default, PRINT_REG + REGISTER_BODY)
+    source = source.replace(append_alt, REGISTER_ALT_BODY)
+    if source.count(PRINT_REG + REGISTER_BODY) != 1 or source.count(REGISTER_ALT_BODY) != 1:
+        raise ValueError("The AArch64 register printer has changed")
+    rewritten = source.replace(
+        PRINT_REG + REGISTER_BODY, REGISTER_APPEND_HOOK + PRINT_REG + SHORT_REG + append_default
+    )
+    rewritten = rewritten.replace(REGISTER_ALT_BODY, append_alt)
     writer = (ARCH / "AArch64GenAsmWriter.inc").read_text()
     outputs = {
         ARCH / "AArch64GenShortRegisterNames.inc": generate(writer),
-        printer: source.replace(PRINT_REG, PRINT_REG + SHORT_REG),
+        printer: rewritten,
     }
     for path, text in outputs.items():
         if not path.exists() or path.read_text() != text:

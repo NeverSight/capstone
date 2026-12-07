@@ -1419,6 +1419,14 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+        target_sources(capstone PRIVATE
+            "$<$<CONFIG:Release>:arch/AArch64/AArch64RegisterNameOutput.c>")
+        set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_ISOLATED_REGISTER_APPEND>")
+        # The append helper tail-calls the stream writer without a stack frame.
+        # Keep its unwind entry from moving the x86 and alias text that follows.
+        set_property(SOURCE arch/AArch64/AArch64RegisterNameOutput.c APPEND PROPERTY
+            COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
         add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL
             arch/X86/X86PrinterAccess.c arch/X86/X86PostPrinter.c)
         target_compile_definitions(capstone_x86_printer_access PRIVATE

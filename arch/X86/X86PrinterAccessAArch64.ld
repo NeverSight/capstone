@@ -33,5 +33,9 @@ SECTIONS
     *(.cs_mips_alias_match_text)
     *libcapstone.a:MipsAliasMatch.c.o(.rodata .rodata.*)
   }
+  .cs_aarch64_register_append :
+  {
+    *(.cs_aarch64_register_append_text)
+  }
 }
 INSERT AFTER .eh_frame;

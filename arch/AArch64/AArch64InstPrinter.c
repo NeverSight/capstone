@@ -83,6 +83,14 @@ DECLARE_printComplexRotationOp(90, 0);
 #include "AArch64GenAsmWriter.inc"
 #undef matchAliasPatterns
 
+#ifdef AARCH64_ISOLATED_REGISTER_APPEND
+CAPSTONE_INTERNAL void AArch64_appendRegisterName(SStream *OS, const char *prefix,
+						 const char *name);
+#define appendRegisterName AArch64_appendRegisterName
+#else
+#define appendRegisterName SStream_concat2
+#endif
+
 void printRegName(SStream *OS, unsigned Reg)
 {
 #if (defined(CAPSTONE_AARCH64_SHORT_REGISTER_NAMES) || \
@@ -98,16 +106,18 @@ void printRegName(SStream *OS, unsigned Reg)
 		return;
 	}
 #endif
-	SStream_concat2(OS, markup("<reg:"),
+	appendRegisterName(OS, markup("<reg:"),
 			getRegisterName(Reg, AArch64_NoRegAltName));
 	SStream_concat0(OS, markup(">"));
 }
 
 void printRegNameAlt(SStream *OS, unsigned Reg, unsigned AltIdx)
 {
-	SStream_concat2(OS, markup("<reg:"), getRegisterName(Reg, AltIdx));
+	appendRegisterName(OS, markup("<reg:"), getRegisterName(Reg, AltIdx));
 	SStream_concat0(OS, markup(">"));
 }
+
+#undef appendRegisterName
 
 const char *getRegName(unsigned Reg)
 {

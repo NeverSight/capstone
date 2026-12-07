@@ -179,5 +179,9 @@ SECTIONS
     *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
     *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
   }
+  .cs_aarch64_register_append :
+  {
+    *(.cs_aarch64_register_append_text)
+  }
 }
 INSERT AFTER .bss;
