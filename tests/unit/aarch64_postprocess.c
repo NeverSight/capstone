@@ -184,6 +184,16 @@ static bool check_addressing_details(void)
 	insn = cs_malloc(handle);
 	if (!insn || !check_unused_operand_defaults(handle, insn))
 		goto done;
+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
+		goto done;
+	const uint8_t *text_only = cases[0].bytes;
+	size_t left_without_detail = sizeof(cases[0].bytes);
+	uint64_t text_only_address = 0x1000;
+	if (!cs_disasm_iter(handle, &text_only, &left_without_detail, &text_only_address, insn) ||
+	    insn->id != cases[0].id || left_without_detail ||
+	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK ||
+	    !check_unused_operand_defaults(handle, insn))
+		goto done;
 	for (unsigned i = 0; i < ARR_SIZE(cases); ++i) {
 		const uint8_t *cursor = cases[i].bytes;
 		size_t left = sizeof(cases[i].bytes);
