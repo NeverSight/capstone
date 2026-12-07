@@ -954,8 +954,16 @@ fallback: {
 }
 
 #ifdef __x86_64__
+static const struct X86ATTRegister att32_byte_registers[]
+	__attribute__((section(".cs_x86_att32_lea_rodata"), aligned(1))) = {
+	{ "%al", X86_REG_AL, 1, 3 }, { "%cl", X86_REG_CL, 1, 3 },
+	{ "%dl", X86_REG_DL, 1, 3 }, { "%bl", X86_REG_BL, 1, 3 },
+	{ "%ah", X86_REG_AH, 1, 3 }, { "%ch", X86_REG_CH, 1, 3 },
+	{ "%dh", X86_REG_DH, 1, 3 }, { "%bh", X86_REG_BH, 1, 3 },
+};
+
 __attribute__((section(".cs_x86_att32_lea_text"), noinline))
-static CS_PRESERVE_MOST bool X86_decodeATT32Lea(cs_struct *handle, const uint8_t *code,
+static CS_PRESERVE_MOST bool X86_decodeATT32AddressScalar(cs_struct *handle, const uint8_t *code,
 					      size_t size, cs_insn *insn, uint16_t *length,
 					      cs_record_request request)
 {
@@ -983,15 +991,25 @@ static CS_PRESERVE_MOST bool X86_decodeATT32Lea(cs_struct *handle, const uint8_t
 		memcpy(&disp, code + offset, sizeof(disp));
 	else if (width == 1)
 		disp = (int8_t)code[offset];
-	const unsigned dest = (modrm >> 3) & 7;
+	const unsigned opcode = code[0], number = (modrm >> 3) & 7;
+	const bool lea = opcode == 0x8d;
+	const bool load = lea || (opcode & 2);
+	const struct X86ATTRegister *reg = lea ? &att_registers[16 + number] :
+					        &att32_byte_registers[number];
 
-	insn->id = X86_INS_LEA;
+	insn->id = lea ? X86_INS_LEA : X86_INS_MOV;
 	insn->size = *length = (uint16_t)extent;
 	memcpy(insn->bytes, code, extent);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, "leal", 4);
+	memcpy(insn->mnemonic, lea ? "leal" : "movb", 4);
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
+	if (!load) {
+		memcpy(out, reg->text, sizeof(reg->text));
+		out += reg->length;
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
 	if (disp || absolute)
 		out = write_att32_displacement(out, disp, absolute);
 	if (!absolute) {
@@ -1009,18 +1027,22 @@ static CS_PRESERVE_MOST bool X86_decodeATT32Lea(cs_struct *handle, const uint8_t
 		}
 		*out++ = ')';
 	}
-	memcpy(out, ", ", 2);
-	write_register(out + 2, 16 + dest);
+	if (load) {
+		memcpy(out, ", ", 2);
+		memcpy(out + 2, reg->text, sizeof(reg->text));
+	}
 
 	if (insn->detail) {
 		cs_detail *detail = insn->detail;
 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
 		if (!(handle->detail_opt & CS_OPT_ON))
 			return true;
-		detail->groups_count = 1;
-		detail->groups[0] = X86_GRP_NOT64BITMODE;
+		if (lea) {
+			detail->groups_count = 1;
+			detail->groups[0] = X86_GRP_NOT64BITMODE;
+		}
 		cs_x86 *x86 = &detail->x86;
-		x86->opcode[0] = 0x8d;
+		x86->opcode[0] = opcode;
 		x86->modrm = modrm;
 		x86->addr_size = 4;
 		x86->disp = disp;
@@ -1030,22 +1052,23 @@ static CS_PRESERVE_MOST bool X86_decodeATT32Lea(cs_struct *handle, const uint8_t
 			x86->encoding.disp_size = width;
 		}
 		x86->op_count = 2;
-		cs_x86_op *src = &x86->operands[0], *dst = &x86->operands[1];
-		src->type = X86_OP_MEM;
-		src->size = 4;
-		src->access = CS_AC_READ;
-		src->mem.base = no_base ? X86_REG_INVALID : att_registers[16 + base].reg;
-		src->mem.index = index == 4 ? X86_REG_INVALID : att_registers[16 + index].reg;
-		src->mem.scale = index == 4 ? 1 : 1u << scale;
-		src->mem.disp = disp;
-		dst->type = X86_OP_REG;
-		dst->size = 4;
-		dst->access = CS_AC_WRITE;
-		dst->reg = att_registers[16 + dest].reg;
+		cs_x86_op *mem = &x86->operands[!load];
+		cs_x86_op *gpr = &x86->operands[load];
+		mem->type = X86_OP_MEM;
+		mem->size = reg->size;
+		mem->access = load ? CS_AC_READ : CS_AC_WRITE;
+		mem->mem.base = no_base ? X86_REG_INVALID : att_registers[16 + base].reg;
+		mem->mem.index = index == 4 ? X86_REG_INVALID : att_registers[16 + index].reg;
+		mem->mem.scale = index == 4 ? 1 : 1u << scale;
+		mem->mem.disp = disp;
+		gpr->type = X86_OP_REG;
+		gpr->size = reg->size;
+		gpr->access = load ? CS_AC_WRITE : CS_AC_READ;
+		gpr->reg = reg->reg;
 		if (sib) {
 			x86->sib = addr;
-			x86->sib_base = src->mem.base;
-			x86->sib_index = src->mem.index;
+			x86->sib_base = mem->mem.base;
+			x86->sib_index = mem->mem.index;
 			x86->sib_scale = 1u << scale;
 		}
 	}
@@ -1069,8 +1092,8 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
 				handle, code, size, insn, length, request);
 		}
 #ifdef __x86_64__
-		if (lead == 0x8d) {
-			__attribute__((musttail)) return X86_decodeATT32Lea(
+		if (lead == 0x8d || (lead & 0xfd) == 0x88) {
+			__attribute__((musttail)) return X86_decodeATT32AddressScalar(
 				handle, code, size, insn, length, request);
 		}
 #endif

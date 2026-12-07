@@ -73,6 +73,7 @@ SECTIONS
   .cs_x86_att32_lea :
   {
     *(.cs_x86_att32_lea_text)
+    *(.cs_x86_att32_lea_rodata)
   }
 }
 INSERT AFTER .bss;
