@@ -36,7 +36,6 @@ SECTIONS
     *(.cs_riscv_register_append_text)
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_record_text)
-    *(.cs_x86_att_record_data)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
@@ -85,6 +84,16 @@ SECTIONS
   {
     *(.cs_aarch64_detail_init_text)
     *(.cs_aarch64_detail_init_rodata)
+  }
+  /* Keep indexed decoding and its access rows off the original code page. */
+  .cs_x86_att_access_rows :
+  {
+    *(.cs_x86_att_record_data)
+  }
+  .cs_x86_att32_indexed :
+  {
+    *(.cs_x86_att32_indexed_text)
+    *(.cs_x86_att32_indexed_rodata)
   }
 }
 INSERT AFTER .bss;
