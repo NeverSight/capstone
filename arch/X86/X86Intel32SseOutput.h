@@ -151,6 +151,88 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 #include "X86GenIntel32ScalarRows.inc"
 #undef X86_INTEL32_VECTOR_ROWS
 
+#define X86_SSE32_EXTRA_ROWS __attribute__((section(".cs_x86_intel32_legacy_memory_rodata")))
+#include "X86GenIntel32PlainMemoryRows.inc"
+#include "X86GenIntel32LegacyMemoryRows.inc"
+#undef X86_SSE32_EXTRA_ROWS
+
+/* Reuse the canonical SSE2 rows shared with the AMD64 immediate writer. */
+#pragma clang section rodata = ".cs_x86_intel32_legacy_memory_rodata"
+#include "X86GenLegacyRegisterImmediates.inc"
+#pragma clang section rodata = ".cs_x86_intel32_vector_rodata"
+
+/* The caller checked 66 0F, a register ModR/M and the opcode range. */
+static __attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text"))) bool
+writeIntel32ShiftImmediate(const uint8_t *code, size_t size, cs_insn *insn,
+			   uint16_t *length)
+{
+	if (size < 5)
+		return false;
+	const unsigned opcode = code[2], modrm = code[3];
+	const unsigned plan = legacy_immediate_plans[opcode - 0x70][(modrm >> 3) & 7];
+	if (!plan)
+		return false;
+	const struct VectorOutputRow *row = &legacy_immediate_rows[plan - 1];
+	const unsigned rm = modrm & 7, value = code[4];
+
+	*length = insn->size = 5;
+	insn->id = row->id;
+	memcpy(insn->bytes, code, 5);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	const char reg[4] = { 'x', 'm', 'm', (char)('0' + rm) };
+	memcpy(insn->op_str, reg, sizeof(reg));
+	memcpy(insn->op_str + 4, ", ", 2);
+	writeUnsignedImmediate(insn->op_str + 6, value);
+
+	if (insn->detail) {
+		cs_detail *d = insn->detail;
+		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		d->groups_count = row->group_count;
+		memcpy(d->groups, row->groups, sizeof(row->groups));
+		cs_x86 *x86 = &d->x86;
+		x86->prefix[2] = 0x66;
+		x86->opcode[0] = 0x0f;
+		x86->opcode[1] = (uint8_t)opcode;
+		x86->addr_size = 4;
+		x86->modrm = (uint8_t)modrm;
+		x86->encoding.modrm_offset = 3;
+		x86->encoding.imm_offset = 4;
+		x86->encoding.imm_size = 1;
+		x86->op_count = 2;
+		x86->operands[0].type = X86_OP_REG;
+		x86->operands[0].reg = (x86_reg)(X86_REG_XMM0 + rm);
+		x86->operands[0].size = 16;
+		x86->operands[0].access = (cs_ac_type)row->access[0];
+		x86->operands[1].type = X86_OP_IMM;
+		x86->operands[1].imm = value;
+		x86->operands[1].size = 1;
+		x86->operands[1].access = (cs_ac_type)row->access[1];
+	}
+	return true;
+}
+
+/* The ordinary table missed. Try one of the remaining admitted forms. */
+__attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text")))
+static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *insn,
+				   uint16_t *length, unsigned lead)
+{
+	if (lead != 0x0f && lead != 0x66)
+		return false;
+	const bool plain = lead == 0x0f;
+	const unsigned header = plain ? 3 : 4;
+	const unsigned opcode = code[header - 2];
+	if (code[header - 1] >= 0xc0)
+		return !plain && opcode - 0x71 < 3 &&
+		       writeIntel32ShiftImmediate(code, size, insn, length);
+	const unsigned plan = plain ? intel32_plain_memory_plans[0][opcode] :
+				      intel32_legacy_memory_plans[0][opcode];
+	const struct X86LegacyVectorRow32 (*rows)[2] = plain ?
+		intel32_plain_memory_rows : intel32_legacy_memory_rows;
+	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
+}
+
 /* These map entries validate both the mandatory prefix and the opcode. */
 __attribute__((noinline, section(".cs_x86_intel32_vector_text")))
 static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
@@ -174,7 +256,12 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 		rows = intel32_scalar_rows;
 		plans = intel32_scalar_plans[lead == 0xf3];
 	}
-	return writeLegacy32VectorRecord(code, size, insn, length, header, plans[opcode], rows, false);
+	const unsigned plan = plans[opcode];
+	if (!plan) {
+		__attribute__((musttail)) return writeIntel32LegacyMiss(
+			code, size, insn, length, lead);
+	}
+	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
 }
 
 #endif

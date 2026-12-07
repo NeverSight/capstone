@@ -154,5 +154,10 @@ SECTIONS
     *(.cs_x86_intel32_short_move_text)
     *(.cs_x86_intel32_short_move_rodata)
   }
+  .cs_x86_legacy32_memory :
+  {
+    *(.cs_x86_intel32_legacy_memory_text)
+    *(.cs_x86_intel32_legacy_memory_rodata)
+  }
 }
 INSERT AFTER .bss;
