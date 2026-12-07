@@ -23,6 +23,13 @@
 #include "X86GenATT32LegacyMemoryRows.inc"
 #undef X86_SSE32_EXTRA_ROWS
 
+#include "X86I386MovdRegister.h"
+static __attribute__((noinline, section(".cs_x86_i386_movd_text"))) bool
+writeATT32MovdRegister(const uint8_t *code, cs_insn *insn, uint16_t *length)
+{
+	return writeI386MovdRegister(code, insn, length, true);
+}
+
 /* Only ordinary base, indexed and absolute 32-bit addresses are admitted.
  * All validation finishes before either public record is touched. */
 #if defined(__ELF__) && defined(__clang__)
@@ -38,7 +45,7 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
 	const struct X86ATT32LegacyRow (*rows)[2] = att32_legacy_rows;
 	if (plan & 0x80) {
 		if (code[header - 1] >= 0xc0)
-			return false;
+			return (opcode & 0xef) == 0x6e && writeATT32MovdRegister(code, insn, length);
 		rows = att32_legacy_memory_rows;
 		plan &= 0x7f;
 	}

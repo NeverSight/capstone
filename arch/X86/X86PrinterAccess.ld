@@ -202,5 +202,10 @@ SECTIONS
     *(.cs_x86_att32_mmx_text)
     *(.cs_x86_att32_mmx_rodata)
   }
+  .cs_x86_i386_movd :
+  {
+    *(.cs_x86_i386_movd_text)
+    *(.cs_x86_i386_movd_rodata)
+  }
 }
 INSERT AFTER .bss;

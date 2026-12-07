@@ -236,6 +236,9 @@ def compact_register_plans(source, forms, accesses):
         _, operands, access = forms[first_index]
         flags, permissions = accesses[access]
         count = (word >> 26) & 3
+        recipe = (word >> 20) & 255
+        require(recipe in (0x82, 0xc6),
+                "Compact register forms require r/m, [vvvv], reg order")
         order = tuple(reversed(permissions[:count]))
         require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
                 ((count == 2 and order in ((1, 2), (1, 3))) or

@@ -154,6 +154,10 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
 	memcpy(insn->mnemonic, &head, sizeof(head));
 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+#if !X86_ATT32_INDEXED && defined(__x86_64__)
+	if (!memory)
+		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
+#endif
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 
 	cs_x86 *x86 = NULL;

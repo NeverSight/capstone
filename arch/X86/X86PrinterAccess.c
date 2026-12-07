@@ -540,6 +540,75 @@ fallback: {
 }
 
 #ifdef __x86_64__
+static inline __attribute__((always_inline)) bool
+writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
+			uint32_t header, uint32_t plan, unsigned count, unsigned vvvv)
+{
+	const unsigned first = header & 255;
+	const unsigned flags = (header >> 8) & 255;
+	const unsigned opcode = (header >> 16) & 255;
+	const unsigned modrm = header >> 24;
+	const bool vex = first == 0xc5, wide = vex && (flags & 4);
+	const unsigned bank = wide ? 8 : 0;
+	const struct X86ATTRegister *input = &att_registers[bank + (modrm & 7)];
+	const struct X86ATTRegister *middle = &att_registers[bank + vvvv];
+	const struct X86ATTRegister *destination = &att_registers[bank + ((modrm >> 3) & 7)];
+	const bool three = count == 3;
+	char *out = insn->op_str;
+	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
+	const unsigned text_size = three ? 19 : 12;
+	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
+	memcpy(out, input->text, sizeof(input->text));
+	memcpy(out + 5, ", ", 2);
+	out += 7;
+	if (three) {
+		memcpy(out, middle->text, sizeof(middle->text));
+		memcpy(out + 5, ", ", 2);
+		out += 7;
+	}
+	memcpy(out, destination->text, sizeof(destination->text));
+	if (!insn->detail)
+		return true;
+	cs_detail *detail = insn->detail;
+	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+	if (!(handle->detail_opt & CS_OPT_ON))
+		return true;
+	cs_x86 *x86 = &detail->x86;
+	x86->prefix[2] = first == 0x66 ? 0x66 : 0;
+	x86->opcode[0] = vex ? 0xc5 : 0x0f;
+	x86->opcode[1] = vex ? flags : opcode;
+	x86->addr_size = 4;
+	x86->modrm = modrm;
+	x86->encoding.modrm_offset = 3;
+	x86->op_count = count;
+	detail->groups[0] = !vex ? X86_GRP_SSE2 :
+		wide && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
+	const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
+	if (no_vlx)
+		detail->groups[1] = X86_GRP_NOVLX;
+	detail->groups_count = 1 + no_vlx;
+	cs_x86_op *op = x86->operands;
+	op->type = X86_OP_REG;
+	op->reg = input->reg;
+	op->size = input->size;
+	op->access = CS_AC_READ;
+	op++;
+	if (three) {
+		op->type = X86_OP_REG;
+		op->reg = middle->reg;
+		op->size = middle->size;
+		op->access = CS_AC_READ;
+		op++;
+	}
+	op->type = X86_OP_REG;
+	op->reg = destination->reg;
+	op->size = destination->size;
+	op->access = !three && (plan & X86_VEX_RECORD_READS_DST) ? CS_AC_READ_WRITE : CS_AC_WRITE;
+	return true;
+}
+#endif
+
+#ifdef __x86_64__
 #include "X86VzeroOutput.h"
 
 /* VZERO has no ModR/M, so the ordinary record has already declined it.

@@ -164,6 +164,22 @@ bool decodeIntel32VexRecordMiss(cs_struct *handle, const uint8_t *code, size_t s
 		handle, code, size, insn, length, batch);
 }
 
+#include "X86I386MovdRegister.h"
+
+static CS_PRESERVE_MOST
+__attribute__((noinline, minsize, section(".cs_x86_i386_movd_text"))) bool
+decodeIntel32MovdMiss(cs_struct *handle, const uint8_t *code, size_t size,
+		      cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
+	    (code[2] & 0xef) == 0x6e && code[3] >= 0xc0 &&
+	    !batch && !X86_OUTPUT_UNSUPPORTED(handle, handle->mode != CS_MODE_32) &&
+	    (!insn->detail || (handle->detail_opt & CS_OPT_ON)))
+		return writeI386MovdRegister(code, insn, length, false);
+	__attribute__((musttail)) return X86_decodeRegisterFallback32Direct(
+		handle, code, size, insn, length, batch);
+}
+
 /* A non-VEX miss does not enter the vector writer's stack frame. */
 static CS_PRESERVE_MOST
 __attribute__((noinline, section(".cs_x86_intel32_vex_register_text")))
@@ -174,7 +190,7 @@ bool decodeIntel32AdditionalOutput(cs_struct *handle, const uint8_t *code, size_
 		__attribute__((musttail)) return decodeIntel32VexRecordMiss(
 			handle, code, size, insn, length, batch);
 	}
-	__attribute__((musttail)) return X86_decodeRegisterFallback32Direct(
+	__attribute__((musttail)) return decodeIntel32MovdMiss(
 		handle, code, size, insn, length, batch);
 }
 
