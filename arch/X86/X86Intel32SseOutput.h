@@ -149,14 +149,11 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 
 /* These map entries validate both the mandatory prefix and the opcode. */
 __attribute__((noinline, section(".cs_x86_intel32_vector_text")))
-static bool writeIntel32Vector(cs_struct *handle, const uint8_t *code, size_t size,
-			      cs_insn *insn, uint16_t *length)
+static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+			      uint16_t *length, unsigned lead)
 {
-	const unsigned lead = code[0];
 	const unsigned header = lead == 0x0f ? 3 : 4;
-	if (size < header || (header == 4 && code[1] != 0x0f) ||
-	    X86_OUTPUT_UNSUPPORTED(handle, handle->mode != CS_MODE_32) ||
-	    (insn->detail && !(handle->detail_opt & CS_OPT_ON)))
+	if (size < header || (header == 4 && code[1] != 0x0f))
 		return false;
 
 	const unsigned opcode = code[header - 2];

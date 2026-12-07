@@ -12,13 +12,23 @@ struct X86ATT32LaneRow {
 	uint8_t group_count, groups[4], size[4], access[4];
 };
 
+#ifdef X86_INTEL32_LANE_OUTPUT
+#define X86_ATT32_LANE_DATA __attribute__((section(".cs_x86_intel32_vector_rodata")))
+#else
 #define X86_ATT32_LANE_DATA __attribute__((section(".cs_x86_att_vex3_lanes_rodata")))
+#endif
 #include "X86GenATT32Vex3Lanes.inc"
 #undef X86_ATT32_LANE_DATA
 
+#ifdef X86_INTEL32_LANE_OUTPUT
+__attribute__((section(".cs_x86_intel32_vector_text"), noinline))
+static bool writeIntel32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t size,
+				 cs_insn *insn, uint16_t *length)
+#else
 __attribute__((section(".cs_x86_att_vex3_lanes_text"), noinline))
 static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t size,
 			       cs_insn *insn, uint16_t *length)
+#endif
 {
 	if (size < 5 || (code[2] & 0x83) != 1)
 		return false;
@@ -62,6 +72,43 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
+#ifdef X86_INTEL32_LANE_OUTPUT
+	/* Intel presents the same decoded operands in reverse order. */
+	char *out = writeVectorRegister(insn->op_str, wide, dst);
+	memcpy(out, ", ", 2);
+	out += 2;
+	if (insert) {
+		out = writeVectorRegister(out, wide, src);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	if (memory) {
+		const unsigned width = row->size[insert];
+		const char *kind = width == 16 ? "xmmword ptr [" :
+				   width == 8  ? "qword ptr [" :
+				   width == 4  ? "dword ptr [" :
+				   width == 2  ? "word ptr [" : "byte ptr [";
+		const unsigned kind_len = width == 16 ? 13 : width >= 4 ? 11 : 10;
+		memcpy(out, kind, kind_len);
+		out += kind_len;
+		if (absolute) {
+			out = writeUnsignedImmediate(out, (uint32_t)disp);
+		} else {
+			memcpy(out, base->name, sizeof(base->name));
+			out += base->length;
+			if (index)
+				out = X86_writeScaledIndex(out, index, scale);
+			out = X86_writeDisplacement(out, disp);
+		}
+		*out++ = ']';
+	} else {
+		out = writeVectorRegister(out, 0, rm);
+	}
+	if (insert) {
+		memcpy(out, ", ", 2);
+		writeUnsignedImmediate(out + 2, value);
+	}
+#else
 	char *out = insn->op_str;
 	if (insert) {
 		*out++ = '$';
@@ -88,6 +135,7 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 		out += 3;
 	}
 	writeVectorRegister(out, wide, dst);
+#endif
 
 	if (insn->detail) {
 		cs_detail *detail = insn->detail;
@@ -103,19 +151,33 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 		x86->encoding.modrm_offset = 4;
 		x86->op_count = insert ? 4 : 2;
 		for (unsigned i = 0; i < x86->op_count; ++i) {
-			x86->operands[i].size = row->size[i];
-			x86->operands[i].access = (cs_ac_type)row->access[i];
+#ifdef X86_INTEL32_LANE_OUTPUT
+			const unsigned meta = x86->op_count - i - 1;
+#else
+			const unsigned meta = i;
+#endif
+			x86->operands[i].size = row->size[meta];
+			x86->operands[i].access = (cs_ac_type)row->access[meta];
 		}
 		const unsigned vector = wide ? X86_REG_YMM0 : X86_REG_XMM0;
 		if (insert) {
 			x86->encoding.imm_offset = immediate;
 			x86->encoding.imm_size = 1;
-			x86->operands[0].type = X86_OP_IMM;
-			x86->operands[0].imm = value;
-			x86->operands[2].type = X86_OP_REG;
-			x86->operands[2].reg = (x86_reg)(vector + src);
+#ifdef X86_INTEL32_LANE_OUTPUT
+			cs_x86_op *imm = &x86->operands[3], *src1 = &x86->operands[1];
+#else
+			cs_x86_op *imm = &x86->operands[0], *src1 = &x86->operands[2];
+#endif
+			imm->type = X86_OP_IMM;
+			imm->imm = value;
+			src1->type = X86_OP_REG;
+			src1->reg = (x86_reg)(vector + src);
 		}
+#ifdef X86_INTEL32_LANE_OUTPUT
+		cs_x86_op *source = &x86->operands[1 + insert];
+#else
 		cs_x86_op *source = &x86->operands[insert];
+#endif
 		if (memory) {
 			source->type = X86_OP_MEM;
 			source->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
@@ -136,7 +198,11 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 			source->type = X86_OP_REG;
 			source->reg = (x86_reg)(X86_REG_XMM0 + rm);
 		}
+#ifdef X86_INTEL32_LANE_OUTPUT
+		cs_x86_op *dest = &x86->operands[0];
+#else
 		cs_x86_op *dest = &x86->operands[x86->op_count - 1];
+#endif
 		dest->type = X86_OP_REG;
 		dest->reg = (x86_reg)(vector + dst);
 	}
