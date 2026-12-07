@@ -1,0 +1,87 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -3721,4 +3721,4 @@
+ {	/* X86_EXTRACTPSmr, X86_INS_EXTRACTPS: extractps */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -9106,4 +9106,4 @@
+ {	/* X86_PEXTRBmr, X86_INS_PEXTRB: pextrb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -9116,4 +9116,4 @@
+ {	/* X86_PEXTRDmr, X86_INS_PEXTRD: pextrd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -9126,4 +9126,4 @@
+ {	/* X86_PEXTRQmr, X86_INS_PEXTRQ: pextrq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -9136,4 +9136,4 @@
+ {	/* X86_PEXTRWmr, X86_INS_PEXTRW: pextrw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -23286,4 +23286,4 @@
+ {	/* X86_VEXTRACTF128mr, X86_INS_VEXTRACTF128: vextractf128 */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -23446,4 +23446,4 @@
+ {	/* X86_VEXTRACTI128mr, X86_INS_VEXTRACTI128: vextracti128 */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -23616,4 +23616,4 @@
+ {	/* X86_VEXTRACTPSmr, X86_INS_VEXTRACTPS: vextractps */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -51191,4 +51191,4 @@
+ {	/* X86_VPEXTRBmr, X86_INS_VPEXTRB: vpextrb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -51211,4 +51211,4 @@
+ {	/* X86_VPEXTRDmr, X86_INS_VPEXTRD: vpextrd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -51231,4 +51231,4 @@
+ {	/* X86_VPEXTRQmr, X86_INS_VPEXTRQ: vpextrq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+@@ -51256,4 +51256,4 @@
+ {	/* X86_VPEXTRWmr, X86_INS_VPEXTRW: vpextrw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },

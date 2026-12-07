@@ -187,6 +187,59 @@ static bool check_extrq_selector(csh handle)
 	return true;
 }
 
+static bool check_extract_stores(csh handle, bool wide, bool att)
+{
+	const struct {
+		uint8_t code[6];
+		x86_insn id;
+		uint8_t size;
+		bool wide_only;
+	} cases[] = {
+		{ { 0xc4, 0xe3, 0x7d, 0x39, 0x0b, 1 }, X86_INS_VEXTRACTI128, 16, false },
+		{ { 0xc4, 0xe3, 0x7d, 0x19, 0x0b, 1 }, X86_INS_VEXTRACTF128, 16, false },
+		{ { 0x66, 0x0f, 0x3a, 0x17, 0x0b, 1 }, X86_INS_EXTRACTPS, 4, false },
+		{ { 0xc4, 0xe3, 0x79, 0x17, 0x0b, 1 }, X86_INS_VEXTRACTPS, 4, false },
+		{ { 0x66, 0x0f, 0x3a, 0x14, 0x0b, 1 }, X86_INS_PEXTRB, 1, false },
+		{ { 0x66, 0x0f, 0x3a, 0x15, 0x0b, 1 }, X86_INS_PEXTRW, 2, false },
+		{ { 0x66, 0x0f, 0x3a, 0x16, 0x0b, 1 }, X86_INS_PEXTRD, 4, false },
+		{ { 0x66, 0x48, 0x0f, 0x3a, 0x16, 0x0b }, X86_INS_PEXTRQ, 8, true },
+		{ { 0xc4, 0xe3, 0x79, 0x14, 0x0b, 1 }, X86_INS_VPEXTRB, 1, false },
+		{ { 0xc4, 0xe3, 0x79, 0x15, 0x0b, 1 }, X86_INS_VPEXTRW, 2, false },
+		{ { 0xc4, 0xe3, 0x79, 0x16, 0x0b, 1 }, X86_INS_VPEXTRD, 4, false },
+		{ { 0xc4, 0xe3, 0xf9, 0x16, 0x0b, 1 }, X86_INS_VPEXTRQ, 8, true },
+	};
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		if (cases[i].wide_only && !wide)
+			continue;
+		uint8_t code[7];
+		memcpy(code, cases[i].code, sizeof(cases[i].code));
+		const unsigned modrm = cases[i].id == X86_INS_PEXTRQ ? 5 : 4;
+		const unsigned length = modrm + 2;
+		code[modrm + 1] = 1;
+		for (unsigned mem = 0; mem < 2; ++mem) {
+			code[modrm] = mem ? 0x0b : 0xc8;
+			cs_insn *insn;
+			if (cs_disasm(handle, code, length, 0, 1, &insn) != 1)
+				return false;
+			const cs_x86 *x = &insn->detail->x86;
+			const cs_x86_op *dst = &x->operands[att ? 2 : 0];
+			const cs_x86_op *src = &x->operands[1];
+			bool ok = insn->id == cases[i].id && x->op_count == 3 &&
+				  dst->access == CS_AC_WRITE && src->type == X86_OP_REG &&
+				  src->access == CS_AC_READ &&
+				  (mem ? dst->type == X86_OP_MEM && dst->size == cases[i].size :
+					 dst->type == X86_OP_REG);
+			if (!ok)
+				fprintf(stderr, "extract access: %s %s (destination access %u)\n",
+					insn->mnemonic, insn->op_str, dst->access);
+			cs_free(insn, 1);
+			if (!ok)
+				return false;
+		}
+	}
+	return true;
+}
+
 int main(void)
 {
 	const cs_mode modes[] = { CS_MODE_32, CS_MODE_64 };
@@ -203,7 +256,8 @@ int main(void)
 			if (att && err == CS_ERR_X86_ATT)
 				continue;
 			ok = err == CS_ERR_OK &&
-			     check_moves(handle, i != 0, att != 0);
+			     check_moves(handle, i != 0, att != 0) &&
+			     check_extract_stores(handle, i != 0, att != 0);
 			if (ok && att && i == 0)
 				ok = check_att_ymm_memory(handle);
 		}

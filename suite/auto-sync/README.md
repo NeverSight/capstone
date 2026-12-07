@@ -161,6 +161,10 @@ are maintained by `suite/auto-sync/inc_patches/X86/06_integer_vector_moves.patch
 `unit_x86_integer_vector_access`. Regenerate the legacy packed memory output with
 `x86_simple_output --legacy-packed-memory` after updating these rows.
 
+The SSE4.1 and VEX extraction memory destinations are maintained by
+`suite/auto-sync/inc_patches/X86/07_extract_store_access.patch` and covered by
+`unit_x86_integer_vector_access`.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
