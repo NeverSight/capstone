@@ -636,6 +636,8 @@ bool decodeATT32VzeroMiss(cs_struct *handle, const uint8_t *code, size_t size,
 #ifdef __x86_64__
 static bool writeATT32Vex2Codec(cs_struct *handle, const uint8_t *code,
 			      size_t size, cs_insn *insn, uint16_t *length);
+static bool writeATT32VmovdOrCodec(cs_struct *handle, const uint8_t *code,
+				   size_t size, cs_insn *insn, uint16_t *length);
 static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,
 				 uint16_t *length);
 
@@ -1075,4 +1077,16 @@ bool __wrap_X86_decodeI386Full(cs_struct *handle, const uint8_t *code,
 #include "X86GenSimpleOutput.inc"
 #include "X86VectorRegisterWriter.h"
 #include "X86ATT32LegacyOutput.h"
+
+static __attribute__((noinline, minsize, section(".cs_x86_i386_vmovd_text"))) bool
+writeATT32VmovdOrCodec(cs_struct *handle, const uint8_t *code, size_t size,
+		     cs_insn *insn, uint16_t *length)
+{
+	if (isI386VexMovdRegister(code, size) &&
+	    (!insn->detail || (handle->detail_opt & CS_OPT_ON)) &&
+	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst))
+		return writeATT32MovdRegister(code, insn, length);
+	__attribute__((musttail)) return writeATT32Vex2Codec(
+		handle, code, size, insn, length);
+}
 #endif

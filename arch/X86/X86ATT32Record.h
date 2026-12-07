@@ -258,7 +258,7 @@ uncommon_form:
 #ifdef __x86_64__
 	if (handle->disasm == X86_getInstruction) {
 		if (vex && pp == 1) {
-			if (writeATT32Vex2Codec(handle, code, size, insn, length))
+			if (writeATT32VmovdOrCodec(handle, code, size, insn, length))
 				return true;
 		} else if ((first == 0x66 || (first == 0xf3 && opcode == 0x7e)) &&
 		   !handle->imm_unsigned &&

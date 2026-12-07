@@ -19,10 +19,14 @@
 #define ALIAS_PATTERN_DATA
 #endif
 
-typedef struct {
-	uint16_t first_row;
-	uint16_t mask;
-} AliasOpcodeBlock;
+#ifdef CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT
+/* The compact index shortens this section by 69 bytes in the mixed
+ * Clang 18 x86-64 build. Keep the following backend entry addresses. */
+__asm__(".pushsection .cs_alias_pattern_lookup,\"ax\",@progbits\n"
+    ".subsection 1\n"
+    ".fill 69, 1, 0x90\n"
+    ".popsection");
+#endif
 
 #ifdef CAPSTONE_HAS_RISCV
 extern bool RISCV_getFeatureBits(unsigned int mode, unsigned int feature);
@@ -45,19 +49,19 @@ typedef const char *(*AliasRowMatcher)(MCInst *, const AliasMatchingData *);
 /* The matcher accepts a suffix of its sorted table and owns all operand,
  * feature and alias-printing decisions. */
 static inline const char *matchAliasBlock(MCInst *MI, const AliasMatchingData *data,
-					  unsigned offset, const AliasOpcodeBlock *blocks,
-					  size_t block_count,
+					  unsigned offset, const uint32_t *masks,
+					  const uint16_t *first_rows, size_t block_count,
 					  AliasRowMatcher match)
 {
-	const unsigned index = offset / 16;
+	const unsigned index = offset / 32;
 	if (index >= block_count)
 		return NULL;
-	const unsigned bit = 1u << (offset % 16);
-	const AliasOpcodeBlock block = blocks[index];
-	if (!(block.mask & bit))
+	const uint32_t bit = UINT32_C(1) << (offset % 32);
+	const uint32_t mask = masks[index];
+	if (!(mask & bit))
 		return NULL;
 	AliasMatchingData suffix = *data;
-	suffix.OpToPatterns += block.first_row + CountPopulation_32(block.mask & (bit - 1));
+	suffix.OpToPatterns += first_rows[index] + CountPopulation_32(mask & (bit - 1));
 	return match(MI, &suffix);
 }
 
@@ -67,7 +71,8 @@ ALIAS_PATTERN_CODE
 const char *matchAArch64AliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - AArch64_FIRST_ALIAS_OPCODE,
-			       AArch64_alias_blocks, ARR_SIZE(AArch64_alias_blocks), matchAliasPatterns);
+			       AArch64_alias_masks, AArch64_alias_first_rows,
+			       ARR_SIZE(AArch64_alias_masks), matchAliasPatterns);
 }
 #endif
 
@@ -77,7 +82,8 @@ ALIAS_PATTERN_CODE
 const char *matchMipsAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - Mips_FIRST_ALIAS_OPCODE,
-			       Mips_alias_blocks, ARR_SIZE(Mips_alias_blocks), Mips_matchAliasRow);
+			       Mips_alias_masks, Mips_alias_first_rows,
+			       ARR_SIZE(Mips_alias_masks), Mips_matchAliasRow);
 }
 #endif
 
@@ -87,7 +93,8 @@ ALIAS_PATTERN_CODE
 const char *matchARMAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - ARM_FIRST_ALIAS_OPCODE,
-			       ARM_alias_blocks, ARR_SIZE(ARM_alias_blocks), matchAliasPatterns);
+			       ARM_alias_masks, ARM_alias_first_rows,
+			       ARR_SIZE(ARM_alias_masks), matchAliasPatterns);
 }
 #endif
 
@@ -97,7 +104,8 @@ ALIAS_PATTERN_CODE
 const char *matchPPCAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - PPC_FIRST_ALIAS_OPCODE,
-			       PPC_alias_blocks, ARR_SIZE(PPC_alias_blocks), matchAliasPatterns);
+			       PPC_alias_masks, PPC_alias_first_rows,
+			       ARR_SIZE(PPC_alias_masks), matchAliasPatterns);
 }
 #endif
 
@@ -107,7 +115,8 @@ ALIAS_PATTERN_CODE
 const char *matchRISCVAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - RISCV_FIRST_ALIAS_OPCODE,
-			       RISCV_alias_blocks, ARR_SIZE(RISCV_alias_blocks), matchRISCVAliasRow);
+			       RISCV_alias_masks, RISCV_alias_first_rows,
+			       ARR_SIZE(RISCV_alias_masks), matchRISCVAliasRow);
 }
 #endif
 
@@ -117,7 +126,8 @@ ALIAS_PATTERN_CODE
 const char *matchSparcAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - Sparc_FIRST_ALIAS_OPCODE,
-			       Sparc_alias_blocks, ARR_SIZE(Sparc_alias_blocks), matchAliasPatterns);
+			       Sparc_alias_masks, Sparc_alias_first_rows,
+			       ARR_SIZE(Sparc_alias_masks), matchAliasPatterns);
 }
 #endif
 
@@ -127,7 +137,8 @@ ALIAS_PATTERN_CODE
 const char *matchLoongArchAliasPatterns(MCInst *MI, const AliasMatchingData *data)
 {
 	return matchAliasBlock(MI, data, MI->Opcode - LoongArch_FIRST_ALIAS_OPCODE,
-			       LoongArch_alias_blocks, ARR_SIZE(LoongArch_alias_blocks), matchAliasPatterns);
+			       LoongArch_alias_masks, LoongArch_alias_first_rows,
+			       ARR_SIZE(LoongArch_alias_masks), matchAliasPatterns);
 }
 #endif
 

@@ -171,12 +171,29 @@ __attribute__((noinline, minsize, section(".cs_x86_i386_movd_text"))) bool
 decodeIntel32MovdMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		      cs_insn *insn, uint16_t *length, bool batch)
 {
-	if (size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
-	    (code[2] & 0xef) == 0x6e && code[3] >= 0xc0 &&
-	    !batch && !X86_OUTPUT_UNSUPPORTED(handle, handle->mode != CS_MODE_32) &&
-	    (!insn->detail || (handle->detail_opt & CS_OPT_ON)))
-		return writeI386MovdRegister(code, insn, length, false);
+	if (size >= 4 && (code[2] & 0xef) == 0x6e && code[3] >= 0xc0) {
+		uint16_t prefix;
+		memcpy(&prefix, code, sizeof(prefix));
+		if ((prefix == 0x0f66 || prefix == 0xf9c5) &&
+		    !batch && !X86_OUTPUT_UNSUPPORTED(handle, handle->mode != CS_MODE_32) &&
+		    (!insn->detail || (handle->detail_opt & CS_OPT_ON)))
+			return writeI386MovdRegister(code, insn, length, false, prefix == 0xf9c5);
+	}
 	__attribute__((musttail)) return X86_decodeRegisterFallback32Direct(
+		handle, code, size, insn, length, batch);
+}
+
+/* The old VEX and legacy writers keep their original entry and size. */
+static CS_PRESERVE_MOST
+__attribute__((noinline, minsize, section(".cs_x86_i386_vmovd_text"))) bool
+decodeIntel32VmovdOrVexRecord(cs_struct *handle, const uint8_t *code,
+			     size_t size, cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (isI386VexMovdRegister(code, size)) {
+		__attribute__((musttail)) return decodeIntel32MovdMiss(
+			handle, code, size, insn, length, batch);
+	}
+	__attribute__((musttail)) return decodeIntel32VexRecordMiss(
 		handle, code, size, insn, length, batch);
 }
 
@@ -187,7 +204,7 @@ bool decodeIntel32AdditionalOutput(cs_struct *handle, const uint8_t *code, size_
 				    cs_insn *insn, uint16_t *length, bool batch)
 {
 	if (size >= 3 && (code[0] & 0xfe) == 0xc4) {
-		__attribute__((musttail)) return decodeIntel32VexRecordMiss(
+		__attribute__((musttail)) return decodeIntel32VmovdOrVexRecord(
 			handle, code, size, insn, length, batch);
 	}
 	__attribute__((musttail)) return decodeIntel32MovdMiss(

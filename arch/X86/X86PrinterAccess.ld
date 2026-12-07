@@ -207,6 +207,10 @@ SECTIONS
     *(.cs_x86_i386_movd_text)
     *(.cs_x86_i386_movd_rodata)
   }
+  .cs_x86_i386_vmovd :
+  {
+    *(.cs_x86_i386_vmovd_text)
+  }
   .cs_x86_evex_fma :
   {
     *(.cs_x86_evex_fma_text)

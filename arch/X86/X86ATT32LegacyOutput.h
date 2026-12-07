@@ -27,7 +27,7 @@
 static __attribute__((noinline, section(".cs_x86_i386_movd_text"))) bool
 writeATT32MovdRegister(const uint8_t *code, cs_insn *insn, uint16_t *length)
 {
-	return writeI386MovdRegister(code, insn, length, true);
+	return writeI386MovdRegister(code, insn, length, true, code[0] == 0xc5);
 }
 
 /* Only ordinary base, indexed and absolute 32-bit addresses are admitted.

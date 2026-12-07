@@ -13,12 +13,20 @@ struct X86I386MovdRegisterRow {
 #include "X86GenI386MovdRegister.inc"
 #undef X86_MOVD_REGISTER_DATA
 
-/* The caller checked 66 0F 6E/7E and a complete register ModR/M. */
+/* C5 F9 has the reserved vvvv field set and L=0. The caller still owns
+ * the handle and detail policy. */
+static inline bool isI386VexMovdRegister(const uint8_t *code, size_t size)
+{
+	return size >= 4 && code[0] == 0xc5 && code[1] == 0xf9 &&
+	       (code[2] & 0xef) == 0x6e && code[3] >= 0xc0;
+}
+
+/* The caller checked 6E/7E and a complete register ModR/M. */
 static inline __attribute__((always_inline)) bool
-writeI386MovdRegister(const uint8_t *code, cs_insn *insn, uint16_t *length, bool att)
+writeI386MovdRegister(const uint8_t *code, cs_insn *insn, uint16_t *length, bool att, bool vex)
 {
 	const bool store = code[2] == 0x7e;
-	const struct X86I386MovdRegisterRow *row = &movd_register;
+	const struct X86I386MovdRegisterRow *row = &movd_register[vex];
 	const unsigned modrm = code[3];
 	const unsigned vector = (modrm >> 3) & 7;
 	const struct X86SimpleRegister *integer = &x86_simple_registers[2][modrm & 7];
@@ -53,8 +61,8 @@ writeI386MovdRegister(const uint8_t *code, cs_insn *insn, uint16_t *length, bool
 		detail->groups_count = row->group_count;
 		memcpy(detail->groups, row->groups, sizeof(row->groups));
 		cs_x86 *x86 = &detail->x86;
-		x86->prefix[2] = 0x66;
-		memcpy(x86->opcode, code + 1, 2);
+		x86->prefix[2] = vex ? 0 : 0x66;
+		memcpy(x86->opcode, code + !vex, 2);
 		x86->addr_size = 4;
 		x86->modrm = (uint8_t)modrm;
 		x86->encoding.modrm_offset = 3;
