@@ -22,6 +22,7 @@
 #include "ARMLinkage.h"
 #include "ARMInstPrinter.h"
 #include "ARMMapping.h"
+#include "ARMDecodeMapped.h"
 
 #ifdef CAPSTONE_DIET
 #include "ARMGenCSMappingInsnOpDiet.inc"
@@ -902,13 +903,7 @@ bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 	}
 #endif
 	ARM_init_cs_detail(instr);
-	DecodeStatus Result = ARM_LLVM_getInstruction(
-		handle, code, code_len, instr, size, address, info);
-	ARM_set_instr_map_data(instr);
-	if (Result == MCDisassembler_SoftFail) {
-		MCInst_setSoftFail(instr);
-	}
-	return Result != MCDisassembler_Fail;
+	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
 }
 
 #define GET_REGINFO_MC_DESC
@@ -1047,8 +1042,7 @@ static inline void ARM_set_op_defaults(cs_arm_op *op)
 #ifndef ARM_INIT_CLEARED_OPERANDS
 	op->type = ARM_OP_INVALID;
 #endif
-	op->vector_index = -1;
-	op->neon_lane = -1;
+	ARM_setInvalidLaneIndices(op);
 }
 
 void ARM_setup_op(cs_arm_op *op)

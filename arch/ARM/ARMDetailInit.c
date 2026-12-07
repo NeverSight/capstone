@@ -1,0 +1,36 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+#pragma clang section text = ".cs_arm_detail_init_text" rodata = ".cs_arm_detail_init_rodata"
+
+#include "ARMDecodeMapped.h"
+
+cs_err CAPSTONE_API __real_cs_option(csh, cs_opt_type, size_t);
+
+static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t code_len,
+				     MCInst *instr, uint16_t *size, uint64_t address,
+				     void *info)
+{
+	if (detail_is_set(instr)) {
+		cs_detail *detail = get_detail(instr);
+		memset(detail, 0, offsetof(cs_detail, arm) + sizeof(cs_arm));
+		detail->arm.cc = ARMCC_UNDEF;
+		detail->arm.vcc = ARMVCC_None;
+		for (size_t i = 0; i < ARR_SIZE(detail->arm.operands); ++i)
+			ARM_setInvalidLaneIndices(&detail->arm.operands[i]);
+	}
+	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
+}
+
+CAPSTONE_INTERNAL cs_err CAPSTONE_API
+__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+{
+	cs_err err = __real_cs_option(handle, type, value);
+	if (err == CS_ERR_OK && type == CS_OPT_DETAIL) {
+		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
+		if (ud->arch == CS_ARCH_ARM &&
+		    (ud->disasm == ARM_getInstruction || ud->disasm == ARM_getInstructionDetail))
+			ud->disasm = ud->detail_opt ? ARM_getInstructionDetail : ARM_getInstruction;
+	}
+	return err;
+}

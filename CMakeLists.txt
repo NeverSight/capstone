@@ -1400,6 +1400,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+            target_sources(capstone_x86_printer_access PRIVATE
+                "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>")
+            target_link_options(capstone_static INTERFACE
+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
             target_sources(capstone_x86_native PRIVATE

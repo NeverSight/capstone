@@ -185,6 +185,13 @@ void ARM_set_detail_op_neon_lane(MCInst *MI, unsigned OpNum);
 
 void ARM_check_updates_flags(MCInst *MI);
 
+/* The enclosing detail or the individual operand has already been cleared. */
+static inline void ARM_setInvalidLaneIndices(cs_arm_op *op)
+{
+	op->vector_index = -1;
+	op->neon_lane = -1;
+}
+
 void ARM_setup_op(cs_arm_op *op);
 void ARM_add_vector_data(MCInst *MI, arm_vectordata_type data_type);
 void ARM_add_vector_size(MCInst *MI, unsigned size);

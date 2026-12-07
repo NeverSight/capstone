@@ -64,5 +64,11 @@ SECTIONS
     *(.cs_x86_att_simd_text)
     *(.cs_x86_att_simd_rodata)
   }
+  .cs_arm_detail_init :
+  {
+    *(.cs_arm_detail_init_text)
+    *(.cs_arm_detail_init_rodata)
+    *ARMDetailInit.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .bss;
