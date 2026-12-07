@@ -1874,6 +1874,14 @@ static bool check_att_records(cs_mode mode)
 		{ 3, { 0xc2, 0xff, 0xff } }, /* RETL with unsigned imm16 */
 	};
 	static const struct record_case cases64[] = {
+		{ 2, { 0x88, 0xe0 } }, /* MOVB with AH */
+		{ 3, { 0x40, 0x88, 0xe0 } }, /* REX changes AH to SPL */
+		{ 3, { 0x4d, 0x89, 0xc8 } }, /* MOVQ between extended registers */
+		{ 3, { 0x48, 0x87, 0xc3 } }, /* XCHGQ operand order */
+		{ 7, { 0x48, 0x8d, 0x05, 0, 0, 0, 0x80 } }, /* LEAQ with RIP and disp32 */
+		{ 4, { 0x4a, 0x8b, 0x04, 0x64 } }, /* MOVQ with REX.X SIB index */
+		{ 4, { 0x48, 0x8b, 0x04, 0x20 } }, /* SIB pseudo-index fallback */
+		{ 8, { 0x48, 0x8b, 0x04, 0x25, 0, 0, 0, 0x80 } }, /* Base-less SIB fallback */
 		{ 2, { 0x75, 0x80 } }, /* JNE rel8 */
 		{ 6, { 0x0f, 0x84, 0xe0, 0xff, 0xff, 0xff } }, /* JE rel32 */
 		{ 5, { 0xe8, 0x20, 0, 0, 0 } }, /* CALLQ with RIP wrap */
