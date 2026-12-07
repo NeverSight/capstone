@@ -1,0 +1,19 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+#ifndef CS_X86_ATT64_OUTPUT_PLAN_H
+#define CS_X86_ATT64_OUTPUT_PLAN_H
+
+enum X86ATT64OutputPlan {
+	X86_ATT64_ROW = 0x7f,
+	X86_ATT64_REG_FIRST = 0x80,
+	X86_ATT64_PAIR = 0x100,
+	X86_ATT64_MEMORY = 0x200,
+	X86_ATT64_SCALAR = 0x400,
+	X86_ATT64_RELATIVE = 0x800,
+	X86_ATT64_REX = 0x1000,
+	X86_ATT64_NEAR = 0x2000,
+	X86_ATT64_EVEX = 0x4000,
+};
+
+#endif

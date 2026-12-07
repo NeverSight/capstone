@@ -12,7 +12,9 @@
 #include "X86SimpleOutput.h"
 #include "X86VectorRegisterWriter.h"
 #include "X86UnsignedImmediate.h"
-#include "X86GenATT64Scalar.inc"
+#include "X86GenSimpleOutput.inc"
+#include "X86ATT64OutputPlan.h"
+#include "X86GenATT64Output.inc"
 
 static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 				      uint16_t *length,
@@ -92,27 +94,130 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
 #undef X86_PLAIN_EVEX_UNSUPPORTED
 #undef X86_PLAIN_EVEX_ATT
 
-/* A zero primary plan has no record. Bit seven distinguishes PC-relative
- * immediates from the literal values displayed by PUSH and RET. */
-enum { ATT64_RELATIVE = 0x80, ATT64_ROW_MASK = 0x7f };
+static char *writeATTRegister(char *out, const struct X86SimpleRegister *reg)
+{
+	*out++ = '%';
+	memcpy(out, reg->name, sizeof(reg->name));
+	return out + reg->length;
+}
 
-static bool tryATTScalar64(cs_struct *handle, const uint8_t *code, size_t size,
-			   cs_insn *insn, uint16_t *length)
+static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
+				 size_t size, cs_insn *insn, uint16_t *length,
+				 uint8_t rex, unsigned cls, uint8_t opcode,
+				 uint8_t modrm)
+{
+	const unsigned mod = modrm >> 6, rm = modrm & 7;
+	const bool rip = mod == 0 && rm == 5, has_sib = rm == 4;
+	const unsigned off = (rex != 0) + 2 + has_sib;
+	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
+	const unsigned end = off + disp_size;
+	if (size < end || X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+
+	const unsigned sib = has_sib ? code[off - 1] : 0;
+	const unsigned base_rm = has_sib ? sib & 7 : rm;
+	const unsigned index_num = ((rex & 2) << 2) | ((sib >> 3) & 7);
+	const bool index = has_sib && index_num != 4;
+	const unsigned scale_bits = sib >> 6;
+	/* Leave the no-base and pseudo-index encodings to the full decoder. */
+	if (has_sib && ((!mod && base_rm == 5) || (!index && sib != 0x24)))
+		return false;
+
+	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + off) :
+			     disp_size == 1 ? (int8_t)code[off] :
+					      0;
+	const unsigned reg_num = ((rex & 4) << 1) | ((modrm >> 3) & 7);
+	const struct X86SimpleRegister *regs =
+		x86_simple_registers[(rex & 8) ? 3 : 2];
+	const struct X86SimpleRegister *addr = x86_simple_registers[3];
+	const struct X86SimpleRegister *base =
+		&addr[((rex & 1) << 3) | base_rm];
+	const struct X86SimpleRegister *reg = &regs[reg_num];
+	const bool store = opcode == 0x89;
+	const struct X86SimpleOutput *row =
+		&att64_memory_rows[cls][(opcode - 0x89) >> 1];
+
+	insn->id = row->id;
+	*length = insn->size = (uint16_t)end;
+	memcpy(insn->bytes, code, end);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (store) {
+		out = writeATTRegister(out, reg);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	if (disp) {
+		if (disp < 0)
+			*out++ = '-';
+		const uint32_t value = disp < 0 ? 0u - (uint32_t)disp :
+						  (uint32_t)disp;
+		out = writeUnsignedImmediate(out, value);
+	}
+	*out++ = '(';
+	if (rip) {
+		memcpy(out, "%rip", 4);
+		out += 4;
+	} else {
+		out = writeATTRegister(out, base);
+	}
+	if (index) {
+		memcpy(out, ", ", 2);
+		out = writeATTRegister(out + 2, &addr[index_num]);
+		if (scale_bits) {
+			memcpy(out, ", ", 2);
+			out[2] = (char)('0' + (1u << scale_bits));
+			out += 3;
+		}
+	}
+	*out++ = ')';
+	if (!store) {
+		memcpy(out, ", ", 2);
+		writeATTRegister(out + 2, reg);
+	}
+	if (insn->detail) {
+		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+				      store ? reg->reg : 0,
+				      store ? 0 : reg->reg);
+		cs_x86 *x86 = &insn->detail->x86;
+		cs_x86_op *memory = &x86->operands[store];
+		memory->type = X86_OP_MEM;
+		memory->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+		memory->mem.index = index ? (x86_reg)addr[index_num].reg :
+					    X86_REG_INVALID;
+		memory->mem.scale = 1u << scale_bits;
+		memory->mem.disp = x86->disp = disp;
+		if (disp_size) {
+			x86->encoding.disp_offset = (uint8_t)off;
+			x86->encoding.disp_size = (uint8_t)disp_size;
+		}
+		if (has_sib) {
+			x86->sib = (uint8_t)sib;
+			x86->sib_base = memory->mem.base;
+			x86->sib_scale = (int8_t)memory->mem.scale;
+			x86->sib_index = memory->mem.index;
+		}
+	}
+	return true;
+}
+
+static bool writeATTScalar64(cs_struct *handle, const uint8_t *code,
+			     size_t size, cs_insn *insn, uint16_t *length,
+			     unsigned plan)
 {
 	unsigned opcode = code[0];
-	unsigned plan = att64_scalar_plans[opcode];
 	const struct X86SimpleOutput *row;
-	const bool escaped = opcode == 0x0f;
+	const bool escaped = plan == X86_ATT64_NEAR;
 	if (escaped) {
 		if (size < 6 || (code[1] & 0xf0) != 0x80)
 			return false;
 		opcode = code[1];
 		row = &att64_near_branches[opcode & 15];
-		plan = ATT64_RELATIVE;
+		plan = X86_ATT64_RELATIVE;
 	} else {
-		if (!plan)
-			return false;
-		row = &att64_scalar_rows[plan & ATT64_ROW_MASK];
+		row = &att64_scalar_rows[plan & X86_ATT64_ROW];
 	}
 	const unsigned extent =
 		row->imm_size ? row->imm_offset + row->imm_size : 1;
@@ -136,7 +241,7 @@ static bool tryATTScalar64(cs_struct *handle, const uint8_t *code, size_t size,
 				(int8_t)bytes[0] :
 				(uint16_t)(bytes[0] | (unsigned)bytes[1] << 8);
 		char *out = insn->op_str;
-		if (plan & ATT64_RELATIVE) {
+		if (plan & X86_ATT64_RELATIVE) {
 			immediate = X86_relativeBranchTarget(
 				handle->mode, insn->address, (uint16_t)extent,
 				value, row->imm_size);
@@ -169,12 +274,67 @@ static bool tryATTScalar64(cs_struct *handle, const uint8_t *code, size_t size,
 	return true;
 }
 
+static bool tryATTPair64(cs_struct *handle, const uint8_t *code, size_t size,
+			 cs_insn *insn, uint16_t *length, unsigned plan)
+{
+	const unsigned lead = plan == X86_ATT64_REX;
+	if (size < lead + 2)
+		return false;
+	const uint8_t rex = lead ? code[0] : 0;
+	const unsigned opcode = code[lead];
+	const unsigned cls = lead + ((rex >> 3) & 1);
+	if (lead)
+		plan = att64_plans[cls][opcode];
+	const uint8_t modrm = code[lead + 1];
+	if (modrm < 0xc0) {
+		if (plan & X86_ATT64_MEMORY)
+			return writeATTMoveMemory64(handle, code, size, insn,
+						    length, rex, cls,
+						    (uint8_t)opcode, modrm);
+		return false;
+	}
+	if (!(plan & X86_ATT64_PAIR) || X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+
+	const struct X86SimpleOutput *row =
+		&att64_pair_rows[plan & X86_ATT64_ROW];
+	const unsigned width = (opcode & 1) ? ((rex & 8) ? 3 : 2) : lead;
+	const unsigned reg = ((rex & 4) << 1) | ((modrm >> 3) & 7);
+	const unsigned rm = ((rex & 1) << 3) | (modrm & 7);
+	const bool reg_first = (plan & X86_ATT64_REG_FIRST) != 0;
+	const struct X86SimpleRegister *names = x86_simple_registers[width];
+	const struct X86SimpleRegister *first = &names[reg_first ? reg : rm];
+	const struct X86SimpleRegister *second = &names[reg_first ? rm : reg];
+
+	insn->id = row->id;
+	*length = insn->size = (uint16_t)(lead + 2);
+	insn->bytes[0] = code[0];
+	insn->bytes[1] = code[1];
+	if (lead)
+		insn->bytes[2] = modrm;
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = writeATTRegister(insn->op_str, first);
+	memcpy(out, ", ", 2);
+	writeATTRegister(out + 2, second);
+	if (insn->detail)
+		X86_writeSimpleDetail(insn->detail, row, (uint8_t)opcode, rex,
+				      modrm, first->reg, second->reg);
+	return true;
+}
+
 static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
 			   cs_insn *insn, uint16_t *length)
 {
-	if (code[0] == 0x62)
-		return tryATTEvexRegister(handle, code, size, insn, length);
-	return tryATTScalar64(handle, code, size, insn, length);
+	const unsigned plan = att64_plans[0][code[0]];
+	if (!plan)
+		return false;
+	if (plan & (X86_ATT64_PAIR | X86_ATT64_MEMORY | X86_ATT64_REX))
+		return tryATTPair64(handle, code, size, insn, length, plan);
+	if (plan & (X86_ATT64_SCALAR | X86_ATT64_NEAR))
+		return writeATTScalar64(handle, code, size, insn, length, plan);
+	return tryATTEvexRegister(handle, code, size, insn, length);
 }
 
 #define CS_DECODE_TRY_OUTPUT tryATT64Output

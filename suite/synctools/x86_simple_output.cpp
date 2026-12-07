@@ -8,6 +8,7 @@
 // c++ -std=c++17 -Iinclude suite/synctools/x86_simple_output.cpp /path/to/libcapstone.a -o /tmp/gen-x86-output
 // /tmp/gen-x86-output > arch/X86/X86GenSimpleOutput.inc
 // The exhaustive x86_simple_output unit compares the result to normal decoding.
+#include "../../arch/X86/X86ATT64OutputPlan.h"
 #include "../../arch/X86/X86SimpleOutput.h"
 #include <algorithm>
 #include <cstdio>
@@ -125,7 +126,8 @@ std::string describe(const cs_insn &insn, uint8_t opcode, uint8_t rex,
 		     uint8_t modrm, const X86SimpleRegister *first,
 		     const X86SimpleRegister *second, bool branch = false,
 		     bool lea = false, bool escaped_pair = false,
-		     uint8_t vex_flags = 0, uint8_t mandatory = 0)
+		     uint8_t vex_flags = 0, uint8_t mandatory = 0,
+		     bool att = false)
 {
 	const auto &d = *insn.detail;
 	const auto &x = d.x86;
@@ -140,8 +142,10 @@ std::string describe(const cs_insn &insn, uint8_t opcode, uint8_t rex,
 	row.id = insn.id;
 	strcpy(row.mnemonic, insn.mnemonic);
 	if (first) {
-		if (x.op_count != 2 || (std::string(first->name) + ", " +
-					second->name) != insn.op_str)
+		const char *prefix = att ? "%" : "";
+		if (x.op_count != 2 ||
+		    (std::string(prefix) + first->name + ", " + prefix +
+		     second->name) != insn.op_str)
 			return {};
 	} else if (!branch && !lea)
 		strcpy(row.operands, insn.op_str);
@@ -313,7 +317,8 @@ CheckedRow check_fixed(Decoder &decoder, unsigned opcode)
 }
 
 CheckedRow check_pair(Decoder &decoder, unsigned opcode, unsigned prefix_class,
-		      const RegisterTable &regs, X86SimpleForm &form)
+		      const RegisterTable &regs, X86SimpleForm &form,
+		      bool att = false)
 {
 	const unsigned start = prefix_class == 0 ? 0 :
 			       prefix_class == 1 ? 0x40 :
@@ -333,10 +338,92 @@ CheckedRow check_pair(Decoder &decoder, unsigned opcode, unsigned prefix_class,
 			if (form == X86_SIMPLE_RM_REG)
 				std::swap(reg, rm);
 			row.observe(describe(*decoder.insn, opcode, rex, mr,
-					     &names[reg], &names[rm]));
+					     &names[reg], &names[rm], false,
+					     false, false, 0, 0, att));
 		}
 	}
 	return row;
+}
+
+CheckedRow check_att64_memory(Decoder &decoder, unsigned opcode, unsigned cls)
+{
+	CheckedRow row;
+	const unsigned start = cls == 0 ? 0 : cls == 1 ? 0x40 : 0x48;
+	const unsigned mem = opcode == 0x89;
+	for (unsigned rex = start; rex <= start + (cls ? 7 : 0); ++rex) {
+		for (uint8_t modrm : { 0x03, 0x45, 0x7f }) {
+			const uint8_t bytes[] = { uint8_t(rex), uint8_t(opcode),
+						  modrm, 0xfb };
+			const unsigned lead = rex != 0;
+			const unsigned length = lead + 2 + (modrm >= 0x40);
+			decoder.decode(bytes + !rex, length, length, 0);
+			cs_insn projected = *decoder.insn;
+			cs_detail detail = *projected.detail;
+			projected.detail = &detail;
+			cs_x86 &x = detail.x86;
+			if (x.op_count != 2 ||
+			    x.operands[mem].type != X86_OP_MEM ||
+			    x.operands[!mem].type != X86_OP_REG ||
+			    x.encoding.modrm_offset != lead + 1)
+				throw std::runtime_error(
+					"unexpected AT&T move addressing form");
+			projected.op_str[0] = '\0';
+			x.disp = 0;
+			x.encoding.disp_offset = x.encoding.disp_size = 0;
+			x.operands[mem].type = X86_OP_REG;
+			std::memset(&x.operands[mem].mem, 0,
+				    sizeof(x.operands[mem].mem));
+			x.operands[!mem].reg = X86_REG_INVALID;
+			row.observe(describe(projected, opcode, rex, modrm,
+					     nullptr, nullptr));
+		}
+	}
+	return row;
+}
+
+void emit_att64_pairs(Decoder &decoder, const RegisterTable &regs,
+		      uint16_t plans[3][256])
+{
+	std::vector<std::string> rows{ "{ 0 }" };
+	for (unsigned cls = 0; cls < 3; ++cls) {
+		for (unsigned op = 0; op < 256; ++op) {
+			if (!pair_opcode(op))
+				continue;
+			X86SimpleForm form;
+			const CheckedRow row =
+				check_pair(decoder, op, cls, regs, form, true);
+			const auto where =
+				std::find(rows.begin(), rows.end(), row.fields);
+			const size_t index = size_t(where - rows.begin());
+			if (index > X86_ATT64_ROW)
+				throw std::runtime_error(
+					"too many AT&T register rows");
+			if (where == rows.end())
+				rows.push_back(row.fields);
+			plans[cls][op] = X86_ATT64_PAIR | uint16_t(index);
+			if (form == X86_SIMPLE_REG_RM)
+				plans[cls][op] |= X86_ATT64_REG_FIRST;
+			if (op == 0x89 || op == 0x8b)
+				plans[cls][op] |= X86_ATT64_MEMORY;
+		}
+	}
+	for (auto cls : { 0u, 1u, 2u })
+		plans[cls][0x8d] = X86_ATT64_MEMORY;
+	std::cout
+		<< "static const struct X86SimpleOutput att64_pair_rows[] = {\n";
+	for (const auto &row : rows)
+		std::cout << '\t' << row << ",\n";
+	std::cout
+		<< "};\n\nstatic const struct X86SimpleOutput att64_memory_rows[3][3] = {\n";
+	for (unsigned cls = 0; cls < 3; ++cls) {
+		std::cout << "\t{\n";
+		for (unsigned op : { 0x89, 0x8b, 0x8d })
+			std::cout << "\t\t"
+				  << check_att64_memory(decoder, op, cls).fields
+				  << ",\n";
+		std::cout << "\t},\n";
+	}
+	std::cout << "};\n";
 }
 
 // The register/imm8 form reuses the register row builder. Reconstruct the
@@ -531,16 +618,16 @@ CheckedRow check_relative(Decoder &d, bool wide, unsigned cls, unsigned op)
 	return row;
 }
 
-void emit_att64_scalar(Decoder &d)
+void emit_att64_scalar(Decoder &d, uint16_t plans[256])
 {
 	std::vector<std::string> rows = { "{ 0 }" };
-	uint8_t plans[256] = {};
 	for (unsigned op = 0; op < 256; ++op) {
 		if (relative_opcode(0, op)) {
-			plans[op] = uint8_t(rows.size() | 0x80);
+			plans[op] = X86_ATT64_SCALAR | X86_ATT64_RELATIVE |
+				    uint16_t(rows.size());
 			rows.push_back(check_relative(d, true, 0, op).fields);
 		} else if (op == 0x68 || op == 0x6a) {
-			plans[op] = uint8_t(rows.size());
+			plans[op] = X86_ATT64_SCALAR | uint16_t(rows.size());
 			rows.push_back(check_push_immediate(d, op).fields);
 		} else if (op == 0xc2) {
 			CheckedRow ret;
@@ -554,7 +641,7 @@ void emit_att64_scalar(Decoder &d)
 				ret.observe(describe(*d.insn, uint8_t(op), 0, 0,
 						     nullptr, nullptr, true));
 			}
-			plans[op] = uint8_t(rows.size());
+			plans[op] = X86_ATT64_SCALAR | uint16_t(rows.size());
 			rows.push_back(ret.fields);
 		} else if ((op >= 0x50 && op <= 0x5f) || op == 0xc3) {
 			const uint8_t bytes[] = { uint8_t(op) };
@@ -562,27 +649,44 @@ void emit_att64_scalar(Decoder &d)
 			CheckedRow fixed;
 			fixed.observe(describe(*d.insn, uint8_t(op), 0, 0,
 					       nullptr, nullptr));
-			plans[op] = uint8_t(rows.size());
+			plans[op] = X86_ATT64_SCALAR | uint16_t(rows.size());
 			rows.push_back(fixed.fields);
 		}
 	}
+	if (rows.size() > X86_ATT64_ROW + 1)
+		throw std::runtime_error("too many AT&T branch and stack rows");
 	std::cout
-		<< "/* Generated by suite/synctools/x86_simple_output.cpp --att64-scalar. */\n\n"
-		   "static const struct X86SimpleOutput att64_scalar_rows[] = {\n";
+		<< "static const struct X86SimpleOutput att64_scalar_rows[] = {\n";
 	for (const auto &row : rows)
 		std::cout << '\t' << row << ",\n";
-	std::cout << "};\n\n"
-		     "static const uint8_t att64_scalar_plans[256] = {\n";
-	for (unsigned op = 0; op < 256; ++op)
-		if (plans[op])
-			std::printf("\t[0x%02x] = 0x%02x,\n", op,
-				    unsigned(plans[op]));
 	std::cout
-		<< "};\n\n"
-		   "static const struct X86SimpleOutput att64_near_branches[16] = {\n";
+		<< "};\n\nstatic const struct X86SimpleOutput att64_near_branches[16] = {\n";
 	for (unsigned op = 0x80; op <= 0x8f; ++op)
 		std::cout << '\t' << check_relative(d, true, 3, op).fields
 			  << ",\n";
+	std::cout << "};\n";
+}
+
+void emit_att64_output(Decoder &att, const RegisterTable &regs)
+{
+	uint16_t plans[3][256] = {};
+	std::cout
+		<< "/* Generated by suite/synctools/x86_simple_output.cpp --att64-output. */\n\n";
+	emit_att64_scalar(att, plans[0]);
+	emit_att64_pairs(att, regs, plans);
+	plans[0][0x62] = X86_ATT64_EVEX;
+	plans[0][0x0f] = X86_ATT64_NEAR;
+	for (unsigned rex = 0x40; rex < 0x50; ++rex)
+		plans[0][rex] = X86_ATT64_REX;
+	std::cout << "\nstatic const uint16_t att64_plans[3][256] = {\n";
+	for (const auto &table : plans) {
+		std::cout << "\t{\n";
+		for (unsigned op = 0; op < 256; ++op)
+			if (table[op])
+				std::printf("\t\t[0x%02x] = 0x%04x,\n", op,
+					    unsigned(table[op]));
+		std::cout << "\t},\n";
+	}
 	std::cout << "};\n";
 }
 
@@ -1372,9 +1476,11 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
 
 int main(int argc, char **argv)
 {
-	if (argc == 2 && std::strcmp(argv[1], "--att64-scalar") == 0) {
-		Decoder decoder(CS_MODE_64, CS_OPT_SYNTAX_ATT);
-		emit_att64_scalar(decoder);
+	if (argc == 2 && std::strcmp(argv[1], "--att64-output") == 0) {
+		Decoder intel(CS_MODE_64), att(CS_MODE_64, CS_OPT_SYNTAX_ATT);
+		RegisterTable regs{};
+		describe_registers(intel, regs);
+		emit_att64_output(att, regs);
 		return 0;
 	}
 	if (argc == 2 && std::strcmp(argv[1], "--vex64-packed-memory") == 0) {
