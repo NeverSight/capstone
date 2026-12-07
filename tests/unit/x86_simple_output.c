@@ -1854,6 +1854,9 @@ static bool check_att_records(cs_mode mode)
 		uint8_t bytes[10];
 	};
 	static const struct record_case cases32[] = {
+		{ 2, { 0x8a, 0x00 } }, /* MOVB from a base register */
+		{ 4, { 0x88, 0x7c, 0xcb, 0x80 } }, /* High byte register to indexed memory */
+		{ 7, { 0x8a, 0x34, 0x55, 0xff, 0xff, 0xff, 0xff } }, /* Index without a base */
 		{ 2, { 0x8d, 0xc0 } }, /* LEA rejects a register source */
 		{ 4, { 0x8d, 0x7c, 0xcb, 0x80 } }, /* LEA with base, index and disp8 */
 		{ 7, { 0x8d, 0x34, 0x55, 0xff, 0xff, 0xff, 0xff } }, /* LEA index without a base */
