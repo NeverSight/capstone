@@ -24,5 +24,9 @@ SECTIONS
     *(.cs_x86_att_shift_data)
     *(.cs_x86_att_alu_data)
   }
+  .cs_riscv_alias_match :
+  {
+    *(.cs_riscv_alias_match_text)
+  }
 }
 INSERT AFTER .eh_frame;

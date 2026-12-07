@@ -128,5 +128,9 @@ SECTIONS
     *(.cs_x86_att_miss_rodata)
     *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata)
   }
+  .cs_riscv_alias_match :
+  {
+    *(.cs_riscv_alias_match_text)
+  }
 }
 INSERT AFTER .bss;

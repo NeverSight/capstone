@@ -5,125 +5,7 @@
 #include "cs_priv.h"
 #include <capstone/platform.h>
 
-extern bool ARM_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool PPC_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool Mips_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool AArch64_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool TriCore_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool Sparc_getFeatureBits(unsigned int mode, unsigned int feature);
-extern bool RISCV_getFeatureBits(unsigned int mode, unsigned int feature);
-
-static bool testFeatureBits(const MCInst *MI, uint32_t Value)
-{
-	assert(MI && MI->csh);
-	switch (MI->csh->arch) {
-	default:
-		assert(0 && "Not implemented for current arch.");
-		return false;
-#ifdef CAPSTONE_HAS_ARM
-	case CS_ARCH_ARM:
-		return ARM_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_POWERPC
-	case CS_ARCH_PPC:
-		return PPC_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_MIPS
-	case CS_ARCH_MIPS:
-		return Mips_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_AARCH64
-	case CS_ARCH_AARCH64:
-		return AArch64_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_TRICORE
-	case CS_ARCH_TRICORE:
-		return TriCore_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_SPARC
-	case CS_ARCH_SPARC:
-		return Sparc_getFeatureBits(MI->csh->mode, Value);
-#endif
-#ifdef CAPSTONE_HAS_RISCV
-	case CS_ARCH_RISCV:
-		return RISCV_getFeatureBits(MI->csh->mode, Value);
-#endif
-	}
-}
-
-static bool matchAliasCondition(MCInst *MI, const MCRegisterInfo *MRI,
-				unsigned *OpIdx, const AliasMatchingData *M,
-				const AliasPatternCond *C,
-				bool *OrPredicateResult)
-{
-	// Feature tests are special, they don't consume operands.
-	if (C->Kind == AliasPatternCond_K_Feature)
-		return testFeatureBits(MI, C->Value);
-	if (C->Kind == AliasPatternCond_K_NegFeature)
-		return !testFeatureBits(MI, C->Value);
-	// For feature tests where just one feature is required in a list, set the
-	// predicate result bit to whether the expression will return true, and only
-	// return the real result at the end of list marker.
-	if (C->Kind == AliasPatternCond_K_OrFeature) {
-		*OrPredicateResult |= testFeatureBits(MI, C->Value);
-		return true;
-	}
-	if (C->Kind == AliasPatternCond_K_OrNegFeature) {
-		*OrPredicateResult |= !(testFeatureBits(MI, C->Value));
-		return true;
-	}
-	if (C->Kind == AliasPatternCond_K_EndOrFeatures) {
-		bool Res = *OrPredicateResult;
-		*OrPredicateResult = false;
-		return Res;
-	}
-
-	// Get and consume an operand.
-	MCOperand *Opnd = MCInst_getOperand(MI, *OpIdx);
-	++(*OpIdx);
-
-	// Check the specific condition for the operand.
-	switch (C->Kind) {
-	default:
-		assert(0 && "invalid kind");
-	case AliasPatternCond_K_Imm:
-		// Operand must be a specific immediate.
-		return MCOperand_isImm(Opnd) &&
-		       MCOperand_getImm(Opnd) == (int32_t)C->Value;
-	case AliasPatternCond_K_Reg:
-		// Operand must be a specific register.
-		return MCOperand_isReg(Opnd) &&
-		       MCOperand_getReg(Opnd) == C->Value;
-	case AliasPatternCond_K_TiedReg:
-		// Operand must match the register of another operand.
-		return MCOperand_isReg(Opnd) &&
-		       MCOperand_getReg(Opnd) ==
-			       MCOperand_getReg(
-				       MCInst_getOperand(MI, C->Value));
-	case AliasPatternCond_K_RegClass:
-		// Operand must be a register in this class. Value is a register class
-		// id.
-		return MCOperand_isReg(Opnd) &&
-		       MCRegisterClass_contains(
-			       MCRegisterInfo_getRegClass(MRI, C->Value),
-			       MCOperand_getReg(Opnd));
-	case AliasPatternCond_K_Custom:
-		// Operand must match some custom criteria.
-		assert(M->ValidateMCOperand &&
-		       "A custom validator should be set but isn't.");
-		return M->ValidateMCOperand(Opnd, C->Value);
-	case AliasPatternCond_K_Ignore:
-		// Operand can be anything.
-		return true;
-	case AliasPatternCond_K_Feature:
-	case AliasPatternCond_K_NegFeature:
-	case AliasPatternCond_K_OrFeature:
-	case AliasPatternCond_K_OrNegFeature:
-	case AliasPatternCond_K_EndOrFeatures:
-		assert(0 && "handled earlier");
-	}
-	return false;
-}
+#include "MCInstAliasCondition.h"
 
 /// Check if PatternsForOpcode is all zero.
 static inline bool validOpToPatter(const PatternsForOpcode *P)
@@ -172,43 +54,9 @@ const char *matchAliasPatterns(MCInst *MI, const AliasMatchingData *M)
 	if (i == count || M->OpToPatterns[i].Opcode != MIOpcode)
 		return NULL;
 
-	// // Try all patterns for this opcode.
-	uint32_t AsmStrOffset = ~0U;
-	const AliasPattern *Patterns =
-		M->Patterns + M->OpToPatterns[i].PatternStart;
-	for (const AliasPattern *P = Patterns;
-	     P != Patterns + M->OpToPatterns[i].NumPatterns; ++P) {
-		// Check operand count first.
-		if (MCInst_getNumOperands(MI) != P->NumOperands)
-			return NULL;
-
-		// Test all conditions for this pattern.
-		const AliasPatternCond *Conds =
-			M->PatternConds + P->AliasCondStart;
-		unsigned OpIdx = 0;
-		bool OrPredicateResult = false;
-		bool allMatch = true;
-		for (const AliasPatternCond *C = Conds;
-		     C != Conds + P->NumConds; ++C) {
-			if (!matchAliasCondition(MI, MI->MRI, &OpIdx, M, C,
-						 &OrPredicateResult)) {
-				allMatch = false;
-				break;
-			}
-		}
-		if (allMatch) {
-			AsmStrOffset = P->AsmStrOffset;
-			break;
-		}
-	}
-	// If no alias matched, don't print an alias.
-	if (AsmStrOffset == ~0U)
-		return NULL;
-
-	// Go to offset AsmStrOffset and use the null terminated string there. The
-	// offset should point to the beginning of an alias string, so it should
-	// either be zero or be preceded by a null byte.
-	return M->AsmStrings + AsmStrOffset;
+#define CS_ALIAS_SELECTED_ROW M->OpToPatterns[i]
+#include "MCInstAliasMatch.inc"
+#undef CS_ALIAS_SELECTED_ROW
 }
 
 // TODO Add functionality to toggle the flag.
