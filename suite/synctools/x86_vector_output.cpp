@@ -3403,7 +3403,7 @@ bool observe_evex_rip(Decoder &decoder, unsigned map, unsigned opcode,
 std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
 			unsigned w, unsigned ll, unsigned dst, unsigned src,
 			unsigned xb, bool short_prefix, int32_t displacement,
-			const char *suffix, unsigned address = 5)
+			const char *suffix, unsigned address = 5, unsigned pp = 1)
 {
 	const unsigned prefix = short_prefix ? 2 : 3;
 	const unsigned rxb = ((dst >> 3) << 2) | xb;
@@ -3412,7 +3412,7 @@ std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
 	code[0] = short_prefix ? 0xc5 : 0xc4;
 	code[1] = uint8_t(((~rxb & 7) << 5) | map);
 	code[prefix - 1] = uint8_t((short_prefix ? ((~rxb & 4) << 5) : w << 7) |
-				   ((~src & 15) << 3) | (ll << 2) | 1);
+				   ((~src & 15) << 3) | (ll << 2) | pp);
 	code[prefix] = uint8_t(opcode);
 	const unsigned mod = address >> 6, rm = address & 7;
 	const bool rip = mod == 0 && rm == 5;
@@ -3449,6 +3449,44 @@ std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
 	return "{ " + decoder.symbol(id) + ", \"" + row.mnemonic + "\", " +
 	       std::to_string(row.group_count) + ", " + fields(row.groups) +
 	       ", " + fields(row.access) + ", 0 }";
+}
+
+void emit_vex_plain_float_memory(Decoder &decoder)
+{
+	std::puts("#ifdef X86_PLAIN_VEX_FLOAT_MEMORY");
+	std::puts("static const struct VectorOutputRow vex_plain_float_memory[12]");
+	std::puts("\t__attribute__((section(\".cs_x86_vex_extra_transfer_data\"))) = {");
+	for (unsigned opcode = 0x54; opcode <= 0x5f; ++opcode) {
+		// 5A and 5B are conversion forms, with operand widths or
+		// reserved fields that differ from three packed-float operands.
+		if (opcode == 0x5a || opcode == 0x5b) {
+			std::puts("\t{ 0 },");
+			continue;
+		}
+		const auto row = vex_base_memory_row(decoder, 1, opcode, 0, 0,
+						    9, 13, 0, true, 0, "", 5, 0);
+		if (row.empty())
+			throw std::runtime_error("missing plain VEX packed-float row");
+		for (unsigned w = 0; w < 2; ++w)
+			for (unsigned l = 0; l < 2; ++l)
+				for (unsigned mod = 0; mod < 3; ++mod)
+					for (unsigned rm = 0; rm < 8; ++rm) {
+						if (rm == 4)
+							continue;
+						const unsigned address = (mod << 6) | rm;
+						const int32_t disp = mod == 2 || (!mod && rm == 5) ?
+								     0x1234 : mod ? -9 : 0;
+						const char *suffix = disp == 0x1234 ? " + 0x1234" :
+								     disp != 0 ? " - 9" : "";
+						if (vex_base_memory_row(decoder, 1, opcode, w, l, 9,
+							    13, 1, false, disp, suffix, address, 0) != row ||
+						    (!w && vex_base_memory_row(decoder, 1, opcode, 0, l, 15,
+							    8, 0, true, disp, suffix, address, 0) != row))
+							throw std::runtime_error("nonuniform plain VEX packed-float row");
+					}
+		std::printf("\t%s,\n", row.c_str());
+	}
+	std::puts("};\n#endif");
 }
 
 void emit_vex_base_memory(Decoder &decoder)
@@ -3549,6 +3587,7 @@ void emit_vex_base_memory(Decoder &decoder)
 	if (plans[0][0x28])
 		throw std::runtime_error("overlapping VEX aligned-load memory plan");
 	emit_vex_indexed(decoder, true);
+	emit_vex_plain_float_memory(decoder);
 	std::fprintf(stderr, "%u VEX memory forms, %zu rows and %zu prefix plans\n",
 		     admitted, rows.size(), widths.size() - 1);
 }

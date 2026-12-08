@@ -423,3 +423,20 @@ static const struct VectorOutputRow vex_aligned_load_rows[2][2] = {
 		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
 	},
 };
+#ifdef X86_PLAIN_VEX_FLOAT_MEMORY
+static const struct VectorOutputRow vex_plain_float_memory[12]
+	__attribute__((section(".cs_x86_vex_extra_transfer_data"))) = {
+	{ X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ 0 },
+	{ 0 },
+	{ X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+};
+#endif

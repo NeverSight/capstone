@@ -10,12 +10,13 @@
 /* Keep the compiled extents of the other architecture readers. */
 __asm__(".pushsection .cs_x86_vex3_memory_text,\"ax\",@progbits\n"
         ".subsection 1\n"
-        ".fill 32, 1, 0x90\n"
+        ".fill 80, 1, 0x90\n"
         ".popsection");
 #endif
 #define X86_VEX_HEX_BYTE_PAIRS
 #ifdef X86_MIXED_SIB_TRANSFERS
 #define X86_VEX_MEMORY_REGISTER_NAMES
+#define X86_PLAIN_VEX_FLOAT_MEMORY
 #endif
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
@@ -43,8 +44,7 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
 	if ((code[3] & 7) == 4)
 		return size >= 5 && writeVexSibTransfer(code, size, 2, insn,
 						       insn_size, regs);
-	return (code[1] & 3) == 1 &&
-	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+	return writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
 #else
 	return size >= 4 && code[3] < 0xc0 &&
 	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
