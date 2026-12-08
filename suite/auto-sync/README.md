@@ -186,6 +186,10 @@ The EVEX ADD, SUB, MUL and DIV instructions with a writemask use
 `suite/auto-sync/inc_patches/X86/12_evex_float_mask_access.patch`.
 `unit_x86_reg_access` covers both mask modes and all four embedded rounding controls.
 
+The packed EVEX ADD, SUB, MUL and DIV unmasked embedded-rounding forms use
+`suite/auto-sync/inc_patches/X86/13_evex_float_unmasked_rounding_access.patch`.
+`unit_x86_reg_access` covers the four rounding controls and both output paths.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

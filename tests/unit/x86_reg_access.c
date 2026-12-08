@@ -1256,6 +1256,69 @@ done:
 }
 #endif
 
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_arithmetic_rounding(csh handle, cs_mode mode, bool att)
+{
+	const unsigned opcodes[] = { 0x58, 0x5c, 0x59, 0x5e };
+	const unsigned ids[][2] = {
+		{ X86_INS_VADDPS, X86_INS_VADDPD },
+		{ X86_INS_VSUBPS, X86_INS_VSUBPD },
+		{ X86_INS_VMULPS, X86_INS_VMULPD },
+		{ X86_INS_VDIVPS, X86_INS_VDIVPD },
+	};
+	const x86_avx_rm rounding[] = {
+		X86_AVX_RM_RN, X86_AVX_RM_RD, X86_AVX_RM_RU, X86_AVX_RM_RZ,
+	};
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned op = 0; op < sizeof(opcodes) / sizeof(opcodes[0]); ++op) {
+		for (unsigned pd = 0; pd < 2; ++pd) {
+			for (unsigned rc = 0; rc < 4; ++rc) {
+				const uint8_t bytes[] = {
+					0x62, 0xf1, 0x64 | (pd << 7) | pd,
+					0x18 | (rc << 5), opcodes[op], 0xd4,
+				};
+				const uint8_t *code = bytes;
+				size_t size = sizeof(bytes);
+				uint64_t address = 0x1000;
+				if (cs_disasm_iter(handle, &code, &size, &address, insn) &&
+				    !size && insn->id == ids[op][pd]) {
+					const cs_x86 *x = &insn->detail->x86;
+					const cs_x86_op *dst = &x->operands[att ? 2 : 0];
+					const cs_x86_op *src = &x->operands[1];
+					const cs_x86_op *rm = &x->operands[att ? 0 : 2];
+					cs_regs reads, writes;
+					uint8_t nr, nw;
+					if (x->op_count == 3 && x->avx_sae &&
+					    x->avx_rm == rounding[rc] &&
+					    dst->type == X86_OP_REG && dst->reg == X86_REG_ZMM2 &&
+					    dst->access == CS_AC_WRITE &&
+					    src->type == X86_OP_REG && src->reg == X86_REG_ZMM3 &&
+					    src->access == CS_AC_READ &&
+					    rm->type == X86_OP_REG && rm->reg == X86_REG_ZMM4 &&
+					    rm->access == CS_AC_READ &&
+					    cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+					    nr == 2 && nw == 1 && writes[0] == X86_REG_ZMM2 &&
+					    reads[0] == (att ? X86_REG_ZMM4 : X86_REG_ZMM3) &&
+					    reads[1] == (att ? X86_REG_ZMM3 : X86_REG_ZMM4))
+						continue;
+				}
+				fprintf(stderr,
+					"EVEX unmasked rounding access width=%u AT&T=%u bytes=62f1%02x%02x%02x%02x\n",
+					mode, att, bytes[2], bytes[3], bytes[4], bytes[5]);
+				goto done;
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+#endif
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1284,12 +1347,14 @@ int main(void)
 		success &= check_evex_test_mask(handle, mode, false);
 		success &= check_evex_logical_access(handle, mode, false);
 		success &= check_evex_float_arithmetic(handle, mode, false);
+		success &= check_evex_arithmetic_rounding(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
 		success &= check_evex_test_mask(handle, mode, true);
 		success &= check_evex_logical_access(handle, mode, true);
 		success &= check_evex_float_arithmetic(handle, mode, true);
+		success &= check_evex_arithmetic_rounding(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}

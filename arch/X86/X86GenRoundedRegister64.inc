@@ -52,12 +52,12 @@ static const uint16_t evex_rounded_ids[] = {
 #else
 static const struct VectorOutputRow evex_rounded_rows[] = {
 	{ 0 },
-	{ X86_INS_VADDPS, "vaddps", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
-	{ X86_INS_VADDPD, "vaddpd", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
-	{ X86_INS_VMULPS, "vmulps", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
-	{ X86_INS_VMULPD, "vmulpd", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
-	{ X86_INS_VSUBPS, "vsubps", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
-	{ X86_INS_VSUBPD, "vsubpd", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 },
+	{ X86_INS_VADDPS, "vaddps", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VADDPD, "vaddpd", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VMULPS, "vmulps", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VMULPD, "vmulpd", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VSUBPS, "vsubps", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+	{ X86_INS_VSUBPD, "vsubpd", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
 	{ X86_INS_VDIVPS, "vdivps", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
 	{ X86_INS_VDIVPD, "vdivpd", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
 	{ X86_INS_VSCALEFPS, "vscalefps", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },

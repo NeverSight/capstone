@@ -13930,7 +13930,7 @@
 
 {	/* X86_VADDPDZrrb, X86_INS_VADDPD: vaddpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VADDPDZrrbk, X86_INS_VADDPD: vaddpd */
@@ -14100,7 +14100,7 @@
 
 {	/* X86_VADDPSZrrb, X86_INS_VADDPS: vaddps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VADDPSZrrbk, X86_INS_VADDPS: vaddps */
@@ -39735,7 +39735,7 @@
 
 {	/* X86_VMULPDZrrb, X86_INS_VMULPD: vmulpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMULPDZrrbk, X86_INS_VMULPD: vmulpd */
@@ -39905,7 +39905,7 @@
 
 {	/* X86_VMULPSZrrb, X86_INS_VMULPS: vmulps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMULPSZrrbk, X86_INS_VMULPS: vmulps */
@@ -73760,7 +73760,7 @@
 
 {	/* X86_VSUBPDZrrb, X86_INS_VSUBPD: vsubpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VSUBPDZrrbk, X86_INS_VSUBPD: vsubpd */
@@ -73930,7 +73930,7 @@
 
 {	/* X86_VSUBPSZrrb, X86_INS_VSUBPS: vsubps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VSUBPSZrrbk, X86_INS_VSUBPS: vsubps */
