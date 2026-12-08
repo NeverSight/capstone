@@ -139,6 +139,10 @@ SECTIONS
   }
   .cs_x86_intel32_vector :
   {
+    *(.cs_x86_intel32_dispatch_text)
+    *(.cs_x86_i386_sse_leaf_text)
+    /* Keep the following VEX readers at their established offset. */
+    . = DEFINED(__wrap_X86_decodeRegisterFallback32) ? MAX(., 3760) : .;
     *(.cs_x86_intel32_vector_text)
     *(.cs_x86_intel32_vector_rodata)
     *libcapstone.a:X86Intel32VectorOutput.c.o(.rodata .rodata.*)

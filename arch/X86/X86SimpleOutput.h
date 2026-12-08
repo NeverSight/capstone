@@ -157,7 +157,8 @@ static inline char *X86_writeDisp8(char *out, int displacement)
 	return out;
 }
 
-#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX)
+#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX) || \
+	defined(X86_SSE32_PADDED_HEX)
 #include <emmintrin.h>
 #include "../../MathExtras.h"
 

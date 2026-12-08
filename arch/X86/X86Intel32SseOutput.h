@@ -15,7 +15,7 @@ static inline __attribute__((always_inline)) bool
 writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
 				 uint16_t *length, unsigned header, unsigned plan,
 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
-				 unsigned bank)
+				 unsigned bank, bool primary)
 {
 	const unsigned opcode = code[header - 2];
 	if (!plan)
@@ -50,44 +50,74 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
 
 	insn->id = row->id;
 	*length = insn->size = (uint16_t)extent;
-	memcpy(insn->bytes, code, extent);
+	if (primary) {
+		if (extent >= 8) {
+			memcpy(insn->bytes, code, 8);
+			memcpy(insn->bytes + extent - 8, code + extent - 8, 8);
+		} else if (extent >= 4) {
+			memcpy(insn->bytes, code, 4);
+			memcpy(insn->bytes + extent - 4, code + extent - 4, 4);
+		} else {
+			memcpy(insn->bytes, code, 2);
+			insn->bytes[2] = code[2];
+		}
+	} else {
+		memcpy(insn->bytes, code, extent);
+	}
+
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
-	for (unsigned i = 0; i < 2; ++i) {
-		if (i) {
-			memcpy(out, ", ", 2);
-			out += 2;
-		}
-		if (!memory || i != memory_operand) {
-			if (bank == X86_REG_MM0) {
-				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
-				memcpy(out, name, sizeof(name));
-				out += sizeof(name);
-			} else {
-				out = writeVectorRegister(out, 0, regs[i]);
+	if (primary && !memory) {
+		/* Two legacy XMM operands always have single-digit names. */
+		static const char operands[] = "xmm0, xmm0";
+		uint64_t first;
+		uint16_t last;
+		memcpy(&first, operands, sizeof(first));
+		memcpy(&last, operands + sizeof(first), sizeof(last));
+		first |= (uint64_t)regs[0] << 24;
+		last |= (uint16_t)(regs[1] << 8);
+		memcpy(out, &first, sizeof(first));
+		memcpy(out + sizeof(first), &last, sizeof(last));
+		out += sizeof(first) + sizeof(last);
+		memset(out, 0, sizeof(insn->op_str) - sizeof(first) - sizeof(last));
+	} else {
+		memset(out, 0, sizeof(insn->op_str));
+		for (unsigned i = 0; i < 2; ++i) {
+			if (i) {
+				memcpy(out, ", ", 2);
+				out += 2;
 			}
-			continue;
+			if (!memory || i != memory_operand) {
+				if (bank == X86_REG_MM0) {
+					const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
+					memcpy(out, name, sizeof(name));
+					out += sizeof(name);
+				} else {
+					out = writeVectorRegister(out, 0, regs[i]);
+				}
+				continue;
+			}
+			const unsigned bytes = row->sizes[i];
+			if (bytes == 16) {
+				memcpy(out, "xmmword ptr [", 13);
+				out += 13;
+			} else {
+				memcpy(out, bytes == 8 ? "qword ptr [" : "dword ptr [", 11);
+				out += 11;
+			}
+			if (absolute) {
+				out = writeUnsignedImmediate(out, (uint32_t)disp);
+			} else {
+				memcpy(out, base->name, sizeof(base->name));
+				out += base->length;
+				if (index)
+					out = X86_writeScaledIndex(out, index, scale);
+				out = primary ? X86_writePaddedDisplacement(out, disp) :
+						X86_writeDisplacement(out, disp);
+			}
+			*out++ = ']';
 		}
-		const unsigned bytes = row->sizes[i];
-		if (bytes == 16) {
-			memcpy(out, "xmmword ptr [", 13);
-			out += 13;
-		} else {
-			memcpy(out, bytes == 8 ? "qword ptr [" : "dword ptr [", 11);
-			out += 11;
-		}
-		if (absolute) {
-			out = writeUnsignedImmediate(out, (uint32_t)disp);
-		} else {
-			memcpy(out, base->name, sizeof(base->name));
-			out += base->length;
-			if (index)
-				out = X86_writeScaledIndex(out, index, scale);
-			out = X86_writeDisplacement(out, disp);
-		}
-		*out++ = ']';
 	}
 	if (row->immediate) {
 		memcpy(out, ", ", 2);
@@ -158,7 +188,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
 {
 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
-						rows, vex, X86_REG_XMM0);
+						rows, vex, X86_REG_XMM0, false);
 }
 
 #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
@@ -235,7 +265,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
 		unsigned plan)
 {
 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
-						intel32_mmx_rows, false, X86_REG_MM0);
+						intel32_mmx_rows, false, X86_REG_MM0, false);
 }
 
 #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
@@ -286,7 +316,7 @@ CAPSTONE_INTERNAL bool X86_writeIntel32LegacyMissBase(const uint8_t *code, size_
 }
 
 /* These map entries validate both the mandatory prefix and the opcode. */
-__attribute__((noinline, section(".cs_x86_intel32_vector_text")))
+__attribute__((noinline, section(".cs_x86_i386_sse_leaf_text")))
 static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 			      uint16_t *length, unsigned lead)
 {
@@ -313,7 +343,8 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
 			code, size, insn, length, lead);
 	}
-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
+	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
+						plan, rows, false, X86_REG_XMM0, true);
 }
 
 #endif

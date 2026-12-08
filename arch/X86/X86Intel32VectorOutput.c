@@ -7,7 +7,11 @@
 #define GET_INSTRINFO_ENUM
 #include "X86GenInstrInfo.inc"
 #include "X86VzeroOutput.h"
+#define X86_SSE32_PADDED_HEX
+#define X86_AMD64_OUTLINE_PACKED_HEX
 #include "X86SimpleOutput.h"
+#undef X86_AMD64_OUTLINE_PACKED_HEX
+#undef X86_SSE32_PADDED_HEX
 #include "X86GenSimpleOutput.inc"
 #include "X86VectorRegisterWriter.h"
 #include "X86UnsignedImmediate.h"
@@ -229,7 +233,7 @@ static const uint8_t intel32_vector_miss[256] = {
 
 /* The fixed-width reader already tried the ordinary register and memory forms. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST
-__attribute__((section(".cs_x86_intel32_vector_text")))
+__attribute__((section(".cs_x86_intel32_dispatch_text")))
 bool __wrap_X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 					 size_t size, cs_insn *insn, uint16_t *length,
 					 bool batch)
