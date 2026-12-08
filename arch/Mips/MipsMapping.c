@@ -795,6 +795,24 @@ static void Mips_set_detail_op_reg(MCInst *MI, unsigned OpNum, mips_reg Reg,
 
 static void Mips_set_detail_op_operand(MCInst *MI, unsigned OpNum)
 {
+#if defined(CAPSTONE_MIPS_LOCAL_DETAIL_SLOT) && defined(__aarch64__)
+	/* The same descriptor supplies the type and access of an untied
+	 * register outside a memory operand. */
+	if (!(MI->csh->mode & CS_MODE_MIPS16) && !MI->tied_op_idx_size &&
+	    !doing_mem(MI)) {
+		const unsigned index = Mips_map_op_index(MI, OpNum);
+		const mapping_op *mapping = map_indexed_operand(MI, index);
+		if ((mapping->type & ~CS_OP_MEM) == CS_OP_REG) {
+			cs_mips_op *op = Mips_get_detail_op(MI, 0);
+			op->type = MIPS_OP_REG;
+			op->reg = (mips_reg)MCInst_getOpVal(MI, OpNum);
+			op->is_reglist = false;
+			op->access = (cs_ac_type)mapping->access;
+			Mips_inc_op_count(MI);
+			return;
+		}
+	}
+#endif
 	cs_op_type op_type = Mips_map_op_type(MI, OpNum) & ~CS_OP_MEM;
 	int64_t value = MCInst_getOpVal(MI, OpNum);
 	if (op_type == CS_OP_IMM) {
@@ -1060,7 +1078,7 @@ void Mips_selectScanDecoder(cs_struct *handle)
 }
 #endif
 
-#ifdef CAPSTONE_MIPS_LOCAL_DETAIL_SLOT
+#if defined(CAPSTONE_MIPS_LOCAL_DETAIL_SLOT) && !defined(__aarch64__)
 /* Keep later decoder entries at their existing offsets in the mixed link.
  * Place the alignment bytes after the MIPS decode entry as well. */
 static __attribute__((used, naked, aligned(1))) void Mips_mapping_padding(void)
