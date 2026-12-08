@@ -68,7 +68,13 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)length;
 #ifdef X86_VEX32_INDEXED_OUTPUT
-	memcpy(insn->bytes, code, length);
+	memcpy(insn->bytes, code, 4);
+	if (sib)
+		insn->bytes[4] = (uint8_t)address;
+	if (disp_size == 4)
+		memcpy(insn->bytes + offset, &disp, 4);
+	else if (disp_size)
+		insn->bytes[offset] = (uint8_t)disp;
 #else
 	memcpy(insn->bytes, code, 4);
 	if (disp_size == 4)
@@ -95,7 +101,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
 	out += 13;
 #ifdef X86_VEX32_INDEXED_OUTPUT
 	if (absolute) {
+#ifdef X86_VEX32_ABSOLUTE
+		out = X86_VEX32_ABSOLUTE(out, (uint32_t)disp);
+#else
 		out = writeUnsignedImmediate(out, (uint32_t)disp);
+#endif
 	} else {
 #endif
 		memcpy(out, base->name, sizeof(base->name));
@@ -104,7 +114,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
 		if (index)
 			out = X86_writeScaledIndex(out, index, scale);
 #endif
+#ifdef X86_VEX32_DISPLACEMENT
+		out = X86_VEX32_DISPLACEMENT(out, disp);
+#else
 		out = X86_writeDisplacement(out, disp);
+#endif
 #ifdef X86_VEX32_INDEXED_OUTPUT
 	}
 #endif

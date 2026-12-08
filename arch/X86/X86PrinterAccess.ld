@@ -282,5 +282,9 @@ SECTIONS
     *(.cs_x86_i386_movaps_text)
     *(.cs_x86_i386_movaps_rodata)
   }
+  .cs_x86_i386_vex_abs :
+  {
+    *(.cs_x86_i386_vex_abs_text)
+  }
 }
 INSERT AFTER .bss;
