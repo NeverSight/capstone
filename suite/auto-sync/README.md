@@ -174,6 +174,10 @@ The EVEX packed and scalar floating-point comparison access rows are
 maintained by `suite/auto-sync/inc_patches/X86/09_evex_float_compare_access.patch`
 and covered by `unit_x86_reg_access` in Intel and AT&T syntax.
 
+The EVEX VPTESTM and VPTESTNM operand access rows are maintained by
+`suite/auto-sync/inc_patches/X86/10_evex_test_mask_access.patch`.
+`unit_x86_reg_access` covers the destination, writemask and data sources.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

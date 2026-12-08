@@ -1002,6 +1002,75 @@ done:
 	return success;
 }
 #endif
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_test_mask(csh handle, cs_mode mode, bool att)
+{
+	static const x86_reg src[] = { X86_REG_XMM3, X86_REG_YMM3, X86_REG_ZMM3 };
+	static const x86_reg rm[] = { X86_REG_XMM4, X86_REG_YMM4, X86_REG_ZMM4 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RBX : X86_REG_EBX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned opcode = 0x26; opcode <= 0x27; ++opcode) {
+		for (unsigned w = 0; w < 2; ++w) {
+			for (unsigned negative = 0; negative < 2; ++negative) {
+				for (unsigned ll = 0; ll < 3; ++ll) {
+					for (unsigned form = 0; form < 6; ++form) {
+						const bool memory = form >= 2;
+						const bool broadcast = form >= 4;
+						const bool masked = form & 1;
+						if (broadcast && opcode == 0x26)
+							continue;
+						const uint8_t bytes[] = {
+							0x62, 0xf2, (negative ? 0x66 : 0x65) | (w << 7),
+							0x08 | (ll << 5) | (broadcast << 4) | masked,
+							opcode, memory ? 0x13 : 0xd4,
+						};
+						const uint8_t *code = bytes;
+						size_t left = sizeof(bytes);
+						uint64_t address = 0x1000;
+						if (!cs_disasm_iter(handle, &code, &left, &address, insn) || left)
+							goto failure;
+						const cs_x86 *x = &insn->detail->x86;
+						const cs_x86_op *dst = &x->operands[att ? 2 : 0];
+						const cs_x86_op *mask = &x->operands[att ? 3 : 1];
+						const cs_x86_op *first = &x->operands[1 + (!att && masked)];
+						const cs_x86_op *second = &x->operands[att ? 0 : 2 + masked];
+						cs_regs reads, writes;
+						uint8_t nr, nw;
+						if (x->op_count == 3 + masked && !x->eflags &&
+						    dst->type == X86_OP_REG && dst->reg == X86_REG_K2 &&
+						    dst->access == CS_AC_WRITE &&
+						    (!masked || (mask->type == X86_OP_REG &&
+								 mask->reg == X86_REG_K1 && mask->access == CS_AC_READ)) &&
+						    first->type == X86_OP_REG && first->reg == src[ll] &&
+						    first->access == CS_AC_READ && second->access == CS_AC_READ &&
+						    (memory ? second->type == X86_OP_MEM && second->mem.base == base
+							    : second->type == X86_OP_REG && second->reg == rm[ll]) &&
+						    cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+						    nr == 2 + masked && nw == 1 && writes[0] == X86_REG_K2 &&
+						    reads[0] == (att ? (memory ? base : rm[ll]) : (masked ? X86_REG_K1 : src[ll])) &&
+						    reads[1] == (att || masked ? src[ll] : (memory ? base : rm[ll])) &&
+						    (!masked || reads[2] == (att ? X86_REG_K1 : (memory ? base : rm[ll]))))
+							continue;
+					failure:
+						fprintf(stderr, "EVEX mask test access mode=%u AT&T=%u bytes=62f2%02x%02x%02x%02x\n",
+							mode, att, bytes[2], bytes[3], bytes[4], bytes[5]);
+						goto done;
+					}
+				}
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+#endif
+
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1027,9 +1096,11 @@ int main(void)
 			return 1;
 		cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
 		success &= check_evex_float_compare(handle, mode, false);
+		success &= check_evex_test_mask(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
+		success &= check_evex_test_mask(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}

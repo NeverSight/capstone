@@ -1,0 +1,787 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -67571,4 +67571,4 @@
+ {	/* X86_VPTESTMBZ128rm, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67576,4 +67576,4 @@
+ {	/* X86_VPTESTMBZ128rmk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67581,4 +67581,4 @@
+ {	/* X86_VPTESTMBZ128rr, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67586,4 +67586,4 @@
+ {	/* X86_VPTESTMBZ128rrk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67591,4 +67591,4 @@
+ {	/* X86_VPTESTMBZ256rm, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67596,4 +67596,4 @@
+ {	/* X86_VPTESTMBZ256rmk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67601,4 +67601,4 @@
+ {	/* X86_VPTESTMBZ256rr, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67606,4 +67606,4 @@
+ {	/* X86_VPTESTMBZ256rrk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67611,4 +67611,4 @@
+ {	/* X86_VPTESTMBZrm, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67616,4 +67616,4 @@
+ {	/* X86_VPTESTMBZrmk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67621,4 +67621,4 @@
+ {	/* X86_VPTESTMBZrr, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67626,4 +67626,4 @@
+ {	/* X86_VPTESTMBZrrk, X86_INS_VPTESTMB: vptestmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67631,4 +67631,4 @@
+ {	/* X86_VPTESTMDZ128rm, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67636,4 +67636,4 @@
+ {	/* X86_VPTESTMDZ128rmb, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67641,4 +67641,4 @@
+ {	/* X86_VPTESTMDZ128rmbk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67646,4 +67646,4 @@
+ {	/* X86_VPTESTMDZ128rmk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67651,4 +67651,4 @@
+ {	/* X86_VPTESTMDZ128rr, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67656,4 +67656,4 @@
+ {	/* X86_VPTESTMDZ128rrk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67661,4 +67661,4 @@
+ {	/* X86_VPTESTMDZ256rm, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67666,4 +67666,4 @@
+ {	/* X86_VPTESTMDZ256rmb, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67671,4 +67671,4 @@
+ {	/* X86_VPTESTMDZ256rmbk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67676,4 +67676,4 @@
+ {	/* X86_VPTESTMDZ256rmk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67681,4 +67681,4 @@
+ {	/* X86_VPTESTMDZ256rr, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67686,4 +67686,4 @@
+ {	/* X86_VPTESTMDZ256rrk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67696,4 +67696,4 @@
+ {	/* X86_VPTESTMDZrmb, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67701,4 +67701,4 @@
+ {	/* X86_VPTESTMDZrmbk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67706,4 +67706,4 @@
+ {	/* X86_VPTESTMDZrmk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67716,4 +67716,4 @@
+ {	/* X86_VPTESTMDZrrk, X86_INS_VPTESTMD: vptestmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67721,4 +67721,4 @@
+ {	/* X86_VPTESTMQZ128rm, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67726,4 +67726,4 @@
+ {	/* X86_VPTESTMQZ128rmb, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67731,4 +67731,4 @@
+ {	/* X86_VPTESTMQZ128rmbk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67736,4 +67736,4 @@
+ {	/* X86_VPTESTMQZ128rmk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67741,4 +67741,4 @@
+ {	/* X86_VPTESTMQZ128rr, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67746,4 +67746,4 @@
+ {	/* X86_VPTESTMQZ128rrk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67751,4 +67751,4 @@
+ {	/* X86_VPTESTMQZ256rm, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67756,4 +67756,4 @@
+ {	/* X86_VPTESTMQZ256rmb, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67761,4 +67761,4 @@
+ {	/* X86_VPTESTMQZ256rmbk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67766,4 +67766,4 @@
+ {	/* X86_VPTESTMQZ256rmk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67771,4 +67771,4 @@
+ {	/* X86_VPTESTMQZ256rr, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67776,4 +67776,4 @@
+ {	/* X86_VPTESTMQZ256rrk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67786,4 +67786,4 @@
+ {	/* X86_VPTESTMQZrmb, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67791,4 +67791,4 @@
+ {	/* X86_VPTESTMQZrmbk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67796,4 +67796,4 @@
+ {	/* X86_VPTESTMQZrmk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67806,4 +67806,4 @@
+ {	/* X86_VPTESTMQZrrk, X86_INS_VPTESTMQ: vptestmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67811,4 +67811,4 @@
+ {	/* X86_VPTESTMWZ128rm, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67816,4 +67816,4 @@
+ {	/* X86_VPTESTMWZ128rmk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67821,4 +67821,4 @@
+ {	/* X86_VPTESTMWZ128rr, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67826,4 +67826,4 @@
+ {	/* X86_VPTESTMWZ128rrk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67831,4 +67831,4 @@
+ {	/* X86_VPTESTMWZ256rm, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67836,4 +67836,4 @@
+ {	/* X86_VPTESTMWZ256rmk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67841,4 +67841,4 @@
+ {	/* X86_VPTESTMWZ256rr, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67846,4 +67846,4 @@
+ {	/* X86_VPTESTMWZ256rrk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67851,4 +67851,4 @@
+ {	/* X86_VPTESTMWZrm, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67856,4 +67856,4 @@
+ {	/* X86_VPTESTMWZrmk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67861,4 +67861,4 @@
+ {	/* X86_VPTESTMWZrr, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67866,4 +67866,4 @@
+ {	/* X86_VPTESTMWZrrk, X86_INS_VPTESTMW: vptestmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67871,4 +67871,4 @@
+ {	/* X86_VPTESTNMBZ128rm, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67876,4 +67876,4 @@
+ {	/* X86_VPTESTNMBZ128rmk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67881,4 +67881,4 @@
+ {	/* X86_VPTESTNMBZ128rr, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67886,4 +67886,4 @@
+ {	/* X86_VPTESTNMBZ128rrk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67891,4 +67891,4 @@
+ {	/* X86_VPTESTNMBZ256rm, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67896,4 +67896,4 @@
+ {	/* X86_VPTESTNMBZ256rmk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67901,4 +67901,4 @@
+ {	/* X86_VPTESTNMBZ256rr, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67906,4 +67906,4 @@
+ {	/* X86_VPTESTNMBZ256rrk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67911,4 +67911,4 @@
+ {	/* X86_VPTESTNMBZrm, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67916,4 +67916,4 @@
+ {	/* X86_VPTESTNMBZrmk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67921,4 +67921,4 @@
+ {	/* X86_VPTESTNMBZrr, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67926,4 +67926,4 @@
+ {	/* X86_VPTESTNMBZrrk, X86_INS_VPTESTNMB: vptestnmb */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67931,4 +67931,4 @@
+ {	/* X86_VPTESTNMDZ128rm, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67936,4 +67936,4 @@
+ {	/* X86_VPTESTNMDZ128rmb, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67941,4 +67941,4 @@
+ {	/* X86_VPTESTNMDZ128rmbk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67946,4 +67946,4 @@
+ {	/* X86_VPTESTNMDZ128rmk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67951,4 +67951,4 @@
+ {	/* X86_VPTESTNMDZ128rr, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67956,4 +67956,4 @@
+ {	/* X86_VPTESTNMDZ128rrk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67961,4 +67961,4 @@
+ {	/* X86_VPTESTNMDZ256rm, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67966,4 +67966,4 @@
+ {	/* X86_VPTESTNMDZ256rmb, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67971,4 +67971,4 @@
+ {	/* X86_VPTESTNMDZ256rmbk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67976,4 +67976,4 @@
+ {	/* X86_VPTESTNMDZ256rmk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67981,4 +67981,4 @@
+ {	/* X86_VPTESTNMDZ256rr, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67986,4 +67986,4 @@
+ {	/* X86_VPTESTNMDZ256rrk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -67996,4 +67996,4 @@
+ {	/* X86_VPTESTNMDZrmb, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68001,4 +68001,4 @@
+ {	/* X86_VPTESTNMDZrmbk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68006,4 +68006,4 @@
+ {	/* X86_VPTESTNMDZrmk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68016,4 +68016,4 @@
+ {	/* X86_VPTESTNMDZrrk, X86_INS_VPTESTNMD: vptestnmd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68021,4 +68021,4 @@
+ {	/* X86_VPTESTNMQZ128rm, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68026,4 +68026,4 @@
+ {	/* X86_VPTESTNMQZ128rmb, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68031,4 +68031,4 @@
+ {	/* X86_VPTESTNMQZ128rmbk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68036,4 +68036,4 @@
+ {	/* X86_VPTESTNMQZ128rmk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68041,4 +68041,4 @@
+ {	/* X86_VPTESTNMQZ128rr, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68046,4 +68046,4 @@
+ {	/* X86_VPTESTNMQZ128rrk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68051,4 +68051,4 @@
+ {	/* X86_VPTESTNMQZ256rm, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68056,4 +68056,4 @@
+ {	/* X86_VPTESTNMQZ256rmb, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68061,4 +68061,4 @@
+ {	/* X86_VPTESTNMQZ256rmbk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68066,4 +68066,4 @@
+ {	/* X86_VPTESTNMQZ256rmk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68071,4 +68071,4 @@
+ {	/* X86_VPTESTNMQZ256rr, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68076,4 +68076,4 @@
+ {	/* X86_VPTESTNMQZ256rrk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68086,4 +68086,4 @@
+ {	/* X86_VPTESTNMQZrmb, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68091,4 +68091,4 @@
+ {	/* X86_VPTESTNMQZrmbk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68096,4 +68096,4 @@
+ {	/* X86_VPTESTNMQZrmk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68106,4 +68106,4 @@
+ {	/* X86_VPTESTNMQZrrk, X86_INS_VPTESTNMQ: vptestnmq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68111,4 +68111,4 @@
+ {	/* X86_VPTESTNMWZ128rm, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68116,4 +68116,4 @@
+ {	/* X86_VPTESTNMWZ128rmk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68121,4 +68121,4 @@
+ {	/* X86_VPTESTNMWZ128rr, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68126,4 +68126,4 @@
+ {	/* X86_VPTESTNMWZ128rrk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68131,4 +68131,4 @@
+ {	/* X86_VPTESTNMWZ256rm, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68136,4 +68136,4 @@
+ {	/* X86_VPTESTNMWZ256rmk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68141,4 +68141,4 @@
+ {	/* X86_VPTESTNMWZ256rr, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68146,4 +68146,4 @@
+ {	/* X86_VPTESTNMWZ256rrk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68151,4 +68151,4 @@
+ {	/* X86_VPTESTNMWZrm, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68156,4 +68156,4 @@
+ {	/* X86_VPTESTNMWZrmk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68161,4 +68161,4 @@
+ {	/* X86_VPTESTNMWZrr, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -68166,4 +68166,4 @@
+ {	/* X86_VPTESTNMWZrrk, X86_INS_VPTESTNMW: vptestnmw */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
+ },
