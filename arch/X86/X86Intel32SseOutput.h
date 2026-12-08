@@ -4,12 +4,7 @@
 #ifndef CS_X86_INTEL32_SSE_OUTPUT_H
 #define CS_X86_INTEL32_SSE_OUTPUT_H
 
-struct X86LegacyVectorRow32 {
-	uint16_t id;
-	char mnemonic[12];
-	uint8_t group_count, groups[4], sizes[3], access[3];
-	bool immediate, store;
-};
+#include "X86LegacyVectorRow32.h"
 
 static inline __attribute__((always_inline)) bool
 writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
@@ -339,6 +334,10 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 		plans = intel32_scalar_plans[lead == 0xf3];
 	}
 	const unsigned plan = plans[opcode];
+	const unsigned modrm = code[header - 1];
+	if (lead == 0x0f && opcode == 0x28 && modrm < 0xc0 &&
+	    (modrm & 7) != 4 && (modrm & 0xc7) != 5)
+		return X86_writeMovapsBase32(code, size, insn, length, &rows[plan][1]);
 	if (!plan) {
 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
 			code, size, insn, length, lead);

@@ -1460,6 +1460,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             target_sources(capstone_x86_native PRIVATE
                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86Intel32Movaps.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86Intel32Prefetch.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86ATT64ScalarMiss.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86Intel64ScalarMiss.c>"
@@ -1467,6 +1468,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
             # The pure C prefetch writer has no callbacks. Keep its unwind
             # records out of the shared decoder's established ELF layout.
+            set_property(SOURCE arch/X86/X86Intel32Movaps.c APPEND PROPERTY
+                COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
             set_property(SOURCE arch/X86/X86Intel32Prefetch.c APPEND PROPERTY
                 COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
             # The pure C gather writer requires no unwinding.

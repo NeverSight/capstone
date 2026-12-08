@@ -277,5 +277,10 @@ SECTIONS
     *(.cs_x86_amd64_gather_text)
     *(.cs_x86_amd64_gather_rodata)
   }
+  .cs_x86_i386_movaps :
+  {
+    *(.cs_x86_i386_movaps_text)
+    *(.cs_x86_i386_movaps_rodata)
+  }
 }
 INSERT AFTER .bss;
