@@ -501,12 +501,22 @@ void emit_legacy_registers(Decoder &wide, bool map38 = false)
 			     rows.size(), static_cast<unsigned long long>(wide.probes + narrow.probes));
 }
 
-/* Derive the unmasked EVEX.66.0F38 1A memory forms from the canonical
- * decoder, including the disp8 tuple multiplier and both operand sizes. */
-void emit_broadcast_rows(Decoder &decoder)
+/* The EVEX.66.0F38 1A and 5A memory forms use the same 16-byte tuple.
+ * Derive their validity and all metadata from the canonical decoder. */
+void emit_broadcast_rows(Decoder &decoder, bool integer)
 {
-	std::puts(
-		"static const struct VectorOutputRow broadcast_rows[2][3] = {");
+	const unsigned opcode = integer ? 0x5a : 0x1a;
+	const char *const mnemonics[2][2] = {
+		{ "vbroadcastf32x4", "vbroadcastf64x2" },
+		{ "vbroadcasti32x4", "vbroadcasti64x2" },
+	};
+	if (integer) {
+		std::puts("#ifdef X86_EVEX_INT_BROADCAST");
+		std::puts("static const struct VectorOutputRow integer_broadcast_rows[2][3]");
+		std::puts("\t__attribute__((section(\".cs_x86_amd64_simd_miss_rodata\"))) = {");
+	} else {
+		std::puts("static const struct VectorOutputRow broadcast_rows[2][3] = {");
+	}
 	for (unsigned w = 0; w != 2; ++w) {
 		std::puts("\t{");
 		for (unsigned ll = 0; ll != 3; ++ll) {
@@ -514,7 +524,7 @@ void emit_broadcast_rows(Decoder &decoder)
 					    0xf2,
 					    uint8_t(0x7d | w << 7),
 					    uint8_t(8 | ll << 5),
-					    0x1a,
+					    uint8_t(opcode),
 					    0x58,
 					    1 };
 			unsigned id = decoder.decode(bytes, sizeof(bytes));
@@ -525,8 +535,7 @@ void emit_broadcast_rows(Decoder &decoder)
 			const cs_insn &insn = *decoder.insn;
 			const cs_detail &detail = *insn.detail;
 			const cs_x86 &x = detail.x86;
-			const char *mnemonic = w ? "vbroadcastf64x2" :
-						   "vbroadcastf32x4";
+			const char *mnemonic = mnemonics[integer][w];
 			const std::string dest = std::string(ll == 2 ? "zmm" :
 							     ll == 1 ? "ymm" :
 								       "xmm") +
@@ -580,6 +589,8 @@ void emit_broadcast_rows(Decoder &decoder)
 		std::puts("\t},");
 	}
 	std::puts("};");
+	if (integer)
+		std::puts("#endif");
 }
 
 template <class T, size_t N> void emit_array(std::ostream &out, const T (&v)[N])
@@ -3884,7 +3895,8 @@ void emit_output(Decoder &decoder, bool scan_only)
 	emit_vex_registers(decoder);
 	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
 	emit_vex_shifts(decoder);
-	emit_broadcast_rows(decoder);
+	emit_broadcast_rows(decoder, false);
+	emit_broadcast_rows(decoder, true);
 	emit_vex_rip_loads(decoder);
 	Decoder padding32(CS_MODE_32);
 	emit_padding_rows(padding32, decoder);
@@ -4066,6 +4078,12 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--evex-fma-memory64")) {
 		Decoder decoder;
 		emit_evex_fma_memory64(decoder);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--evex-broadcast-memory")) {
+		Decoder decoder;
+		emit_broadcast_rows(decoder, false);
+		emit_broadcast_rows(decoder, true);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--evex-memory")) {

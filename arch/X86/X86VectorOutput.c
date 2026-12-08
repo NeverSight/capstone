@@ -14,7 +14,7 @@
 /* Preserve the following backends' offsets after shrinking register output. */
 __asm__(".pushsection .text,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 48, 1, 0x90\n"
+	".fill 64, 1, 0x90\n"
 	".popsection");
 #endif
 
@@ -376,18 +376,36 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
 		size < 6 ||
 #endif
 		(code[1] & 15) != 2 || (code[2] & 0x7f) != 0x7d ||
-		(code[3] & 0x9f) != 8 || code[4] != 0x1a)
+		(code[3] & 0x9f) != 8 ||
+#ifdef X86_EVEX_INT_BROADCAST
+		(code[4] & 0xbf) != 0x1a)
+#else
+		code[4] != 0x1a)
+#endif
 		return false;
 	const unsigned ll = code[3] >> 5, w = code[2] >> 7;
 	const uint8_t modrm = code[5];
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+#ifdef X86_EVEX_INT_BROADCAST
+	/* These 128-bit tuples broadcast only to YMM or ZMM. */
+	if (ll - 1 >= 2 || mod > 1 || (!mod && rm == 5))
+#else
 	if (ll >= 3 || mod > 1 || (!mod && rm == 5))
+#endif
 		return false;
 	const struct VectorOutputRow *row = &broadcast_rows[w][ll];
+#ifdef X86_EVEX_INT_BROADCAST
+	if (code[4] == 0x5a)
+		row = &integer_broadcast_rows[w][ll];
+#endif
 	const bool sib = rm == 4;
 	const unsigned offset = 6 + sib, length = offset + mod;
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
-	if (!row->id || size < length ||
+	if (
+#ifndef X86_EVEX_INT_BROADCAST
+	    !row->id ||
+#endif
+	    size < length ||
 	    (sib && ((rxb & 2) || code[6] != 0x24)))
 		return false;
 	const unsigned dst = ((modrm >> 3) & 7) | ((rxb & 4) << 1) |
@@ -396,7 +414,13 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
 	const int displacement = mod ? (int8_t)code[offset] * 16 : 0;
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)length;
+#ifdef X86_EVEX_INT_BROADCAST
+	/* The complete 6- to 8-byte encoding was checked above. */
+	memcpy(insn->bytes, code, 4);
+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
+#else
 	memcpy(insn->bytes, code, length);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));

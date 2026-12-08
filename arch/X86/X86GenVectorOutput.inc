@@ -645,6 +645,21 @@ static const struct VectorOutputRow broadcast_rows[2][3] = {
 		{ X86_INS_VBROADCASTF64X2, "vbroadcastf64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
 	},
 };
+#ifdef X86_EVEX_INT_BROADCAST
+static const struct VectorOutputRow integer_broadcast_rows[2][3]
+	__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+	{
+		{ 0 },
+		{ X86_INS_VBROADCASTI32X4, "vbroadcasti32x4", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+		{ X86_INS_VBROADCASTI32X4, "vbroadcasti32x4", 1, { 134, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+	},
+	{
+		{ 0 },
+		{ X86_INS_VBROADCASTI64X2, "vbroadcasti64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+		{ X86_INS_VBROADCASTI64X2, "vbroadcasti64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+	},
+};
+#endif
 struct VexRipLoad {
 	unsigned id; char mnemonic[12], address[20];
 	uint8_t address_length, length_code, reg_size, mem_size, reg_access, mem_access, group_count, groups[4];

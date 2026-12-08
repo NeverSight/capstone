@@ -1465,6 +1465,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
             target_sources(capstone PRIVATE
                 "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
+            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EVEX_INT_BROADCAST>")
             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY;X86_AMD64_PACKED_HEX;X86_AMD64_OUTLINE_PACKED_HEX>")
             set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
