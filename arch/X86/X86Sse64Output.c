@@ -12,7 +12,7 @@
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
 #ifdef X86_AMD64_PACKED_HEX
-    ".fill 56, 1, 0x90\n"
+    ".fill 17, 1, 0x90\n"
 #else
     ".fill 128, 1, 0x90\n"
 #endif
@@ -48,6 +48,8 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
 #define X86_FIXED_VEX2 writeVex2Output64
 #include "X86SimpleOutput.h"
 #include "X86GenSimpleOutput.inc"
+#define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
+#define X86_AMD64_PACKED_MEMORY_VECTOR_NAME_ONLY
 #include "X86VectorRegisterOutput.h"
 #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
 #define X86_IMMEDIATE_WIDE 1

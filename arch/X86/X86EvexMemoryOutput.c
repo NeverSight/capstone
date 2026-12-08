@@ -27,9 +27,16 @@ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
 /* Keep the next reader at its released address. */
 __asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 272, 1, 0x90\n"
+	".fill 288, 1, 0x90\n"
 	".popsection");
 #endif
+#ifdef X86_AMD64_PACKED_HEX
+CAPSTONE_INTERNAL const char x86_vector_register_digits[64]
+	__attribute__((section(".cs_x86_amd64_names_late"))) =
+	"0\0" "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8\0" "9\0"
+	"10111213141516171819202122232425262728293031";
+#endif
+#define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
 #include "X86SimpleOutput.h"
 #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
 #include "X86EvexMemoryTables.h"

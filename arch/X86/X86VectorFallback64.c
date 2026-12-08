@@ -12,7 +12,7 @@
 /* Preserve the neighboring readers after specializing the displacement writer. */
 __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 229, 1, 0x90\n"
+	".fill 261, 1, 0x90\n"
 	".popsection");
 #endif
 #include "../../cs_priv.h"
@@ -22,6 +22,7 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	!defined(_WIN32_WCE)
 #include "X86OutputOptions.h"
 #include "X86EvexAdmission.h"
+#define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
 #include "X86SimpleOutput.h"
 #include "X86VectorRegisterOutput.h"
 #include "X86GenEvexShiftOutput.inc"

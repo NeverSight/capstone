@@ -38,6 +38,12 @@ static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
 	}
 }
 #endif
+#if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
+#define X86_WRITE_PACKED_VECTOR_REGISTER writePackedVectorRegister
+#else
+#define X86_WRITE_PACKED_VECTOR_REGISTER writeVectorRegister
+#endif
+
 static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 			      uint16_t *insn_size,
 			      const struct X86SseRegisterOutput *entry,
@@ -99,7 +105,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	const unsigned ll = vex && (code[1] & 4);
 	char *out = insn->op_str;
 	if (!entry->reverse) {
-		out = writeVectorRegister(out, ll, number);
+		out = X86_WRITE_PACKED_VECTOR_REGISTER(out, ll, number);
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
@@ -144,7 +150,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	*out++ = ']';
 	if (entry->reverse) {
 		memcpy(out, ", ", 2);
-		writeVectorRegister(out + 2, ll, number);
+		X86_WRITE_PACKED_VECTOR_REGISTER(out + 2, ll, number);
 	}
 	if (insn->detail) {
 		const uint16_t reg =
@@ -194,6 +200,8 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	}
 	return true;
 }
+
+#undef X86_WRITE_PACKED_VECTOR_REGISTER
 
 #endif
 

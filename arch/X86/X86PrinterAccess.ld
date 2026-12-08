@@ -250,5 +250,9 @@ SECTIONS
   {
     *(.cs_x86_amd64_vector_entry)
   }
+  .cs_x86_amd64_names_late :
+  {
+    *(.cs_x86_amd64_names_late)
+  }
 }
 INSERT AFTER .bss;
