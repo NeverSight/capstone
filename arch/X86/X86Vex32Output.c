@@ -130,7 +130,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
 #undef X86_OUTPUT_MISS
 #undef X86_FIXED_WIDE
 #undef X86_FIXED_OUTPUT
+#if defined(X86_I386_MODRM_PLANS) && defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS)
+#define X86_I386_ROUTE_PRINTER
+#else
 #define CS_DECODE_TRY_OUTPUT tryOutput32
+#endif
 #ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
@@ -335,12 +339,16 @@ bool decodeATT32EscapeMiss(cs_struct *handle, const uint8_t *code, size_t size,
 }
 #endif
 
+/* Keep the Intel entry small by outlining the alternate printer selection. */
+#if defined(X86_I386_ROUTE_PRINTER)
+static CS_PRESERVE_MOST
+__attribute__((noinline, minsize)) bool
+#else
 static inline __attribute__((always_inline)) bool
-decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-		   cs_insn *insn, uint16_t *length, bool batch)
+#endif
+decodeOtherPrinter32(cs_struct *handle, const uint8_t *code, size_t size,
+		     cs_insn *insn, uint16_t *length, bool batch)
 {
-	if (handle->printer == X86_Intel_printInst)
-		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
 	const unsigned opcode = code[0];
 	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xf0) == 0x80 &&
 	    X86_decodeATT32Scalar)
@@ -354,6 +362,20 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 #else
 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
 #endif
+}
+
+static inline __attribute__((always_inline)) bool
+decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (handle->printer == X86_Intel_printInst) {
+#ifdef X86_I386_ROUTE_PRINTER
+		if (tryOutput32(handle, code, size, insn, length))
+			return true;
+#endif
+		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
+	}
+	return decodeOtherPrinter32(handle, code, size, insn, length, batch);
 }
 #define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
 #else
@@ -375,7 +397,7 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
 					size_t *size, uint64_t *address,
 					cs_insn *insn)
 {
-#ifdef CS_DECODE_TRY_OUTPUT
+#if defined(CS_DECODE_TRY_OUTPUT) || defined(X86_I386_ROUTE_PRINTER)
 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
 	if (handle && handle->arch == CS_ARCH_X86 &&
 	    handle->mode == CS_MODE_32 && !handle->no_text)
