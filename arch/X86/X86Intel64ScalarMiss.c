@@ -9,10 +9,13 @@
 #include "X86GenSimpleOutput.inc"
 #include "X86ExtendRegisterOutput.h"
 #include "X86EscapedGpr64Output.h"
+#include "X86RegisterImmediateOutput.h"
 
 #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
 #define X86_IMMEDIATE_WIDE 1
+#define X86_AMD64_BYTE_MEMORY_IMMEDIATE
 #include "X86MemoryOutputImpl.h"
+#undef X86_AMD64_BYTE_MEMORY_IMMEDIATE
 #undef X86_IMMEDIATE_WIDE
 #undef X86_MEMORY_IMMEDIATE
 
@@ -29,6 +32,37 @@ static const struct X86SimpleOutput test64_byte_memory = {
 	.modrm_offset = 1,
 	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
 };
+
+#define CMP64_FLAGS (X86_EFLAGS_MODIFY_AF | X86_EFLAGS_MODIFY_CF | \
+		     X86_EFLAGS_MODIFY_OF | X86_EFLAGS_MODIFY_PF | \
+		     X86_EFLAGS_MODIFY_SF | X86_EFLAGS_MODIFY_ZF)
+#define CMP64_ROW(width) { \
+	.id = X86_INS_CMP, .mnemonic = "cmp", .flags = CMP64_FLAGS, \
+	.writes = { X86_REG_EFLAGS }, .write_count = 1, .operand_count = 2, \
+	.address_size = 8, .ops = { { 0, width, CS_AC_READ }, { 0, width, 0 } }, \
+}
+static const struct X86SimpleOutput compare64_immediate[] = {
+	CMP64_ROW(1), CMP64_ROW(4), CMP64_ROW(8),
+};
+#undef CMP64_ROW
+#undef CMP64_FLAGS
+
+static bool writeCompareImmediate64(const uint8_t *code, size_t size,
+				    cs_insn *insn, uint16_t *length,
+				    uint8_t rex, uint8_t opcode, uint8_t modrm)
+{
+	const unsigned width = opcode == 0x80 ? 0 : 1 + ((rex >> 3) & 1);
+	const struct X86SimpleOutput *row = &compare64_immediate[width];
+	if (modrm < 0xc0)
+		return writeMemoryImmediate64(code, size, insn, length, row,
+					      x86_simple_registers);
+	const unsigned lead = rex != 0;
+	const unsigned reg_number = ((rex & 1) << 3) | (modrm & 7);
+	const struct X86SimpleRegister *reg = &x86_simple_registers[lead][reg_number];
+	writeUnsignedRegisterImmediate(insn, row, reg, code, rex, modrm,
+				       2 + lead, 1, length);
+	return true;
+}
 
 static CS_PRESERVE_MOST __attribute__((noinline)) bool
 decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
@@ -54,6 +88,15 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		if ((lead == 0x0f || (lead & 0xf0) == 0x40) &&
 		    writeEscapedGpr64Miss(handle, code, size, insn, length))
 			return true;
+		const bool has_rex = (lead & 0xf0) == 0x40;
+		if (size >= 3u + has_rex) {
+			const uint8_t opcode = code[has_rex], modrm = code[1 + has_rex];
+			if ((opcode == 0x80 || (opcode == 0x83 && modrm < 0xc0)) &&
+			    (modrm & 0x38) == 0x38 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+			    writeCompareImmediate64(code, size, insn, length,
+						    has_rex ? code[0] : 0, opcode, modrm))
+				return true;
+		}
 	}
 	__attribute__((musttail)) return decodeIntel64RegisterMiss(
 		handle, code, size, insn, length, request);

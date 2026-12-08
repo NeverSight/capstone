@@ -45,7 +45,9 @@ bool X86_writeMemoryOutput(
 	const unsigned offset = lead + 2 + sib;
 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
 #ifdef X86_MEMORY_IMMEDIATE
-#ifdef X86_GROUP1_IMMEDIATE
+#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
+	const unsigned imm_size = 1;
+#elif defined(X86_GROUP1_IMMEDIATE)
 	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
 #else
 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
@@ -195,7 +197,14 @@ bool X86_writeMemoryOutput(
 	const uint32_t encoded =
 		imm_size == 1 ? code[imm_offset] :
 				(uint32_t)X86_readDisp32(code + imm_offset);
-#ifdef X86_GROUP1_IMMEDIATE
+#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
+	const int64_t value = opcode == 0x83 ? (int8_t)encoded : (int64_t)encoded;
+	memcpy(out, ", ", 2);
+	out += 2;
+	if (value < 0)
+		*out++ = '-';
+	writeUnsignedImmediate(out, (uint64_t)(value < 0 ? -value : value));
+#elif defined(X86_GROUP1_IMMEDIATE)
 	int64_t value = encoded;
 	if (opcode == 0x83) {
 		/* The Intel printer renders logical masks at destination width. */
@@ -246,6 +255,9 @@ bool X86_writeMemoryOutput(
 		x->opcode[1] = opcode;
 #endif
 #ifdef X86_MEMORY_IMMEDIATE
+#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
+		x->encoding.modrm_offset = (uint8_t)(lead + 1);
+#endif
 		x->operands[1].type = X86_OP_IMM;
 		x->operands[1].imm = (int64_t)value;
 		x->operands[1].access = 0;
