@@ -55,6 +55,7 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 	const unsigned store = form == 6 ? (opcode >> 4) & 1 :
 			       form == 7 ? opcode == 0xd6 : opcode & 1;
 	const unsigned scale_bits = sib >> 6;
+	const bool half_load = form >= X86_VEX_SIB_HALF_FIRST && !store;
 	const struct VexSibTransfer *row = form < X86_VEX_SIB_EXTRA_FIRST ?
 						     &vex_sib_transfers[form] :
 						     &vex_extra_sib_transfers[form - X86_VEX_SIB_EXTRA_FIRST];
@@ -69,6 +70,11 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 		out = writeTransferRegister(out, mask, number);
 		memcpy(out, ", ", 2);
 		out += 2;
+		if (half_load) {
+			out = writeVectorRegister(out, 0, (~flags >> 3) & 15);
+			memcpy(out, ", ", 2);
+			out += 2;
+		}
 	}
 	memcpy(out, row->memory, sizeof(row->memory));
 	out += row->memory_length;
@@ -103,8 +109,16 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 			x->encoding.disp_offset = (uint8_t)offset;
 			x->encoding.disp_size = (uint8_t)disp_size;
 		}
-		x->op_count = 2;
-		cs_x86_op *reg = &x->operands[store], *mem = &x->operands[!store];
+		x->op_count = (uint8_t)(2 + half_load);
+		cs_x86_op *reg = &x->operands[store];
+		cs_x86_op *mem = &x->operands[!store + half_load];
+		if (half_load) {
+			cs_x86_op *src = &x->operands[1];
+			src->type = X86_OP_REG;
+			src->reg = (x86_reg)(X86_REG_XMM0 + ((~flags >> 3) & 15));
+			src->size = row->reg_size;
+			src->access = (cs_ac_type)row->access[0][1];
+		}
 		reg->type = X86_OP_REG;
 		reg->reg = (x86_reg)((mask ? X86_REG_K0 : X86_REG_XMM0) + number);
 		reg->size = row->reg_size;
@@ -128,6 +142,15 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
 	const bool short_prefix = prefix == 2;
 	const unsigned flags = code[prefix - 1] & (short_prefix ? 0x7f : 0xff);
 	const unsigned opcode = code[prefix];
+	/* Map 0F half-vector moves have a merge source on loads. Stores
+	 * reserve vvvv and the unused width bits stay on the full decoder. */
+	if ((opcode & 0xfa) == 0x12 && !(flags & 0x86) &&
+	    (!(opcode & 1) || (flags & 0x78) == 0x78)) {
+		const unsigned form = X86_VEX_SIB_HALF_FIRST +
+				      ((opcode & 4) >> 1) + (flags & 1);
+		return writeVexSibTransferRecord(code, size, prefix, insn,
+						 insn_size, regs, form);
+	}
 	if ((flags & 0x7c) != 0x78)
 		return false;
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
