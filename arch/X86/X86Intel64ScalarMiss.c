@@ -288,6 +288,10 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
 		const unsigned lead = code[0];
 		if (lead == 0x62) {
+			if (size >= 7 && (code[1] & 15) == 3 &&
+			    code[4] == 0x38 && code[5] < 0xc0 &&
+			    writeLatePackedOutput(handle, code, size, insn, length))
+				return true;
 			if (size >= 7 && code[4] == 0xc2 && code[5] >= 0xc0 &&
 			    writeEvexCompareRegisters(handle, code, insn, length))
 				return true;
@@ -627,6 +631,48 @@ writeVexPackedRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					  row->width == VEX_PACKED_SOURCE_XMM ? 0 : ll);
 }
 
+#pragma clang section text = ".cs_x86_amd64_legacy_compare_text"
+#define X86_VECTOR_MEMORY_INSERT
+#include "X86VectorMemoryOutput.h"
+#undef X86_VECTOR_MEMORY_INSERT
+#pragma clang section text = ".cs_x86_amd64_compare_text"
+
+/* The dispatcher checked a bare EVEX 0F3A insert and its memory ModR/M.
+ * Use the lane-width tuple even when the destination is wider. */
+static const struct VectorOutputRow insertions[]
+	__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+	{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
+	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
+	{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
+	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
+};
+
+static inline __attribute__((always_inline)) bool
+writeEvexInsertMemory(cs_struct *handle, const uint8_t *code, size_t size,
+		      cs_insn *insn, uint16_t *length)
+{
+	const unsigned mod = code[5] >> 6, rm = code[5] & 7;
+	const unsigned ll = code[3] >> 5, flags = code[2];
+	if ((flags & 0x87) != 0x85 || (code[3] & 0x97) || ll < 1 || ll > 2 ||
+	    rm == 4 || (!mod && rm == 5) ||
+	    X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const unsigned disp_size = mod == 2 ? 4 : mod;
+	if (size < 7 + disp_size)
+		return false;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+	const unsigned dst = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+			     (~(unsigned)code[1] & 16);
+	const unsigned src = ((~flags >> 3) & 15) | ((~(unsigned)code[3] & 8) << 1);
+	const unsigned tuple = 16;
+	const int32_t disp = disp_size == 1 ? (int8_t)code[6] * (int)tuple :
+			    disp_size == 4 ? X86_readDisp32(code + 6) : 0;
+	const struct X86SimpleRegister *base = &x86_simple_registers[3][rm | ((rxb & 1) << 3)];
+	return writeVectorInsertMemory(code, insn, length, &insertions[0],
+				       4, ll, 0x48 | rxb, dst, src, base,
+				       disp_size, disp, tuple);
+}
+
 /* The miss dispatcher checked the packed opcode and shortest extent.
  * Legacy packed comparisons accept eight aliases and keep a two-operand
  * read/modify/write destination. Encodings with additional prefixes use
@@ -635,6 +681,8 @@ static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) b
 writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length)
 {
+	if (code[0] == 0x62)
+		return writeEvexInsertMemory(handle, code, size, insn, length);
 	if ((code[0] & 0xfe) == 0xc4)
 		return writeVexPackedRegisters(handle, code, size, code[0] == 0xc5 ? 2 : 3,
 					      insn, length);

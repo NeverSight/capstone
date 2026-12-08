@@ -1,22 +1,45 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
-#ifndef CS_X86_VECTOR_MEMORY_OUTPUT_H
+#if !defined(CS_X86_VECTOR_MEMORY_OUTPUT_H) || defined(X86_VECTOR_MEMORY_INSERT)
 #define CS_X86_VECTOR_MEMORY_OUTPUT_H
 
 /* Two vector registers followed by a full-width memory source.
  * The encoding reader has checked the full extent and the semantic row. */
-static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+#ifdef X86_VECTOR_MEMORY_INSERT
+static inline __attribute__((always_inline)) bool writeVectorInsertMemory(
+#else
+static bool writeVectorMemory(
+#endif
+				 const uint8_t *code, cs_insn *insn,
 				 uint16_t *insn_size,
 				 const struct VectorOutputRow *row,
 				 unsigned prefix, unsigned ll, unsigned rex,
 				 unsigned dst, unsigned src,
 				 const struct X86SimpleRegister *base,
-				 unsigned disp_size, int32_t displacement)
+				 unsigned disp_size, int32_t displacement
+#ifdef X86_VECTOR_MEMORY_INSERT
+			 , unsigned tuple
+#endif
+			 )
 {
-	const unsigned length = prefix + 2 + disp_size;
+	const unsigned offset = prefix + 2 + disp_size;
+#ifdef X86_VECTOR_MEMORY_INSERT
+	const unsigned length = offset + 1;
+#else
+	const unsigned length = offset;
+#endif
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)length;
-#ifdef X86_VECTOR_MEMORY_EVEX
+#if defined(X86_VECTOR_MEMORY_INSERT)
+	/* Displacement and immediate are separate fields following the header.
+	 * Copy all three even when the disp32 leaves a gap between the ends. */
+	memcpy(insn->bytes, code, 6);
+	if (disp_size == 4)
+		memcpy(insn->bytes + 6, code + 6, 4);
+	else if (disp_size == 1)
+		insn->bytes[6] = code[6];
+	insn->bytes[offset] = code[offset];
+#elif defined(X86_VECTOR_MEMORY_EVEX)
 	/* The EVEX header is six bytes and only its displacement varies. */
 	memcpy(insn->bytes, code, 6);
 	if (disp_size == 4)
@@ -33,10 +56,24 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 	memcpy(out, ", ", 2);
 	out = writeVectorRegister(out + 2, ll, src);
 	memcpy(out, ", xmmword ptr [", 15);
+#ifdef X86_VECTOR_MEMORY_INSERT
+	out[2] = "xy"[tuple >> 5];
+#else
 	out[2] = "xyz"[ll];
+#endif
 	out += 15;
 	memcpy(out, base->name, sizeof(base->name));
-	*X86_writeDisplacement(out + base->length, displacement) = ']';
+	out =
+#ifdef X86_VECTOR_MEMORY_INSERT
+		X86_writeCommonDisplacement(out + base->length, displacement);
+#else
+		X86_writeDisplacement(out + base->length, displacement);
+#endif
+	*out++ = ']';
+#ifdef X86_VECTOR_MEMORY_INSERT
+	if (row->immediate)
+		appendVectorImmediate(out, code[offset]);
+#endif
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
 #ifdef X86_VECTOR_MEMORY_EVEX
@@ -50,9 +87,13 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 #ifdef X86_VECTOR_MEMORY_EVEX
 		memcpy(x->opcode, code, 4);
 #else
+#ifdef X86_VECTOR_MEMORY_INSERT
+		memcpy(x->opcode, code, 4);
+#else
 		/* VEX has two or three prefix bytes. */
 		memcpy(x->opcode, code, 2);
 		x->opcode[prefix - 1] = code[prefix - 1];
+#endif
 #endif
 		x->rex = (uint8_t)rex;
 		x->addr_size = 8;
@@ -64,6 +105,18 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 		}
 		x->disp = displacement;
 		x->op_count = 3;
+#ifdef X86_VECTOR_MEMORY_INSERT
+		x->op_count += row->immediate;
+		x->encoding.imm_offset = (uint8_t)offset;
+		x->encoding.imm_size = 1;
+		if (row->immediate) {
+			cs_x86_op *imm = &x->operands[3];
+			imm->type = X86_OP_IMM;
+			imm->size = 1;
+			imm->imm = code[offset];
+			imm->access = (cs_ac_type)row->access[3];
+		}
+#endif
 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
 						 X86_REG_ZMM0 };
 		for (unsigned i = 0; i < 2; ++i) {
@@ -78,7 +131,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
 		mem->mem.base = (x86_reg)base->reg;
 		mem->mem.scale = 1;
 		mem->mem.disp = displacement;
+#ifdef X86_VECTOR_MEMORY_INSERT
+		mem->size = (uint8_t)tuple;
+#else
 		mem->size = (uint8_t)(16 << ll);
+#endif
 		mem->access = (cs_ac_type)row->access[2];
 	}
 	return true;
