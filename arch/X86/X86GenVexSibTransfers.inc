@@ -8,3 +8,9 @@ static const struct VexSibTransfer vex_sib_transfers[] = {
 	{ X86_INS_VMOVSD, "vmovsd", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
 	{ X86_INS_VMOVD, "vmovd", "dword ptr [", 11, 16, 4, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
 };
+enum { X86_VEX_SIB_EXTRA_FIRST = 7 };
+static const struct VexSibTransfer vex_extra_sib_transfers[] X86_VEX_EXTRA_TRANSFER_DATA = {
+	{ X86_INS_VMOVQ, "vmovq", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+	{ X86_INS_VMOVUPS, "vmovups", "xmmword ptr ", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+	{ X86_INS_VMOVUPD, "vmovupd", "xmmword ptr ", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+};

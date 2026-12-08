@@ -11,7 +11,10 @@ struct VexSibTransfer {
 	uint8_t memory_length, reg_size, mem_size, group_count, groups[4];
 	uint8_t access[2][2];
 };
+/* Keep the new transfer rows after the established PE32 tables. */
+#define X86_VEX_EXTRA_TRANSFER_DATA 	__attribute__((section(".cs_x86_vex_extra_transfer_data")))
 #include "X86GenVexSibTransfers.inc"
+#undef X86_VEX_EXTRA_TRANSFER_DATA
 
 static char *writeTransferRegister(char *out, bool mask, unsigned number)
 {
@@ -49,9 +52,12 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 			     disp_size == 1 ? (int8_t)code[offset] : 0;
 	const struct X86SimpleRegister *base = &regs[base_number];
 	const unsigned number = ((mr >> 3) & 7) | ((rxb & 4) << 1);
-	const unsigned store = form == 6 ? (opcode >> 4) & 1 : opcode & 1;
+	const unsigned store = form == 6 ? (opcode >> 4) & 1 :
+			       form == 7 ? opcode == 0xd6 : opcode & 1;
 	const unsigned scale_bits = sib >> 6;
-	const struct VexSibTransfer *row = &vex_sib_transfers[form];
+	const struct VexSibTransfer *row = form < X86_VEX_SIB_EXTRA_FIRST ?
+						     &vex_sib_transfers[form] :
+						     &vex_extra_sib_transfers[form - X86_VEX_SIB_EXTRA_FIRST];
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)(offset + disp_size);
 	memcpy(insn->bytes, code, insn->size);
@@ -66,6 +72,7 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 	}
 	memcpy(out, row->memory, sizeof(row->memory));
 	out += row->memory_length;
+	out[-1] = '[';
 	memcpy(out, base->name, sizeof(base->name));
 	out += base->length;
 	if (index_number != 4)
@@ -112,7 +119,7 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
 	}
 	return true;
 }
-static inline bool
+static __attribute__((noinline, section(".cs_x86_vex_extra_transfer_text"))) bool
 writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
 		    cs_insn *insn, uint16_t *insn_size,
 		    const struct X86SimpleRegister *regs)
@@ -133,6 +140,11 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
 		form = ((flags >> 6) & 2) | (flags & 1);
 	} else if ((opcode & 0xef) == 0x6e && (flags & 0x83) == 1) {
 		form = 6;
+	} else if ((opcode == 0x7e && (flags & 3) == 2) ||
+		   (opcode == 0xd6 && (flags & 3) == 1)) {
+		form = 7;
+	} else if ((opcode & 0xfe) == 0x10 && (flags & 3) <= 1) {
+		form = 8 + (flags & 1);
 	} else {
 		if ((opcode & 0xfe) != 0x10 || (flags & 0x82) != 2)
 			return false;

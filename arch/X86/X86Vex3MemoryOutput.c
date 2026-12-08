@@ -6,6 +6,13 @@
 #pragma clang section text = ".cs_x86_vex3_memory_text" rodata = \
 	".cs_x86_vex3_memory_rodata"
 #endif
+#ifdef X86_MIXED_SIB_TRANSFERS
+/* Keep the compiled extents of the other architecture readers. */
+__asm__(".pushsection .cs_x86_vex3_memory_text,\"ax\",@progbits\n"
+        ".subsection 1\n"
+        ".fill 176, 1, 0x90\n"
+        ".popsection");
+#endif
 #define X86_VEX_HEX_BYTE_PAIRS
 #ifdef X86_MIXED_SIB_TRANSFERS
 #define X86_VEX_MEMORY_REGISTER_NAMES

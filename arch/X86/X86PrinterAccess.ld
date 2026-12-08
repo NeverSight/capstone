@@ -231,5 +231,10 @@ SECTIONS
   {
     *(.cs_x86_legacy_transfer_data)
   }
+  .cs_x86_vex_extra_transfer :
+  {
+    *(.cs_x86_vex_extra_transfer_text)
+    *(.cs_x86_vex_extra_transfer_data)
+  }
 }
 INSERT AFTER .bss;
