@@ -227,5 +227,9 @@ SECTIONS
     *(.cs_x86_scalar64_register_miss_text)
     *(.cs_x86_scalar64_register_miss_rodata)
   }
+  .cs_x86_legacy_transfer :
+  {
+    *(.cs_x86_legacy_transfer_data)
+  }
 }
 INSERT AFTER .bss;

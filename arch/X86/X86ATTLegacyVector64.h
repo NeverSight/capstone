@@ -25,7 +25,7 @@ static bool writeATTLegacyVector64(cs_struct *handle, const uint8_t *code, size_
 	const struct X86SseRegisterOutput *entry;
 	if (mandatory) {
 		const unsigned plan = legacy_packed_plans[prefix == 0x66 ? 0 : prefix - 0xf1][opcode];
-		if (!plan)
+		if (!plan || plan >= X86_LEGACY_TRANSFER_FIRST)
 			return false;
 		/* Only admit register forms whose canonical SSE2 records have
 		 * the same effects as the corresponding memory form. */

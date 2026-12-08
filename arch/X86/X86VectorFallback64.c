@@ -12,7 +12,7 @@
 /* Preserve the neighboring readers after specializing the displacement writer. */
 __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 277, 1, 0x90\n"
+	".fill 229, 1, 0x90\n"
 	".popsection");
 #endif
 #include "../../cs_priv.h"
@@ -48,7 +48,15 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 #include "X86PackedMemoryOutput.h"
 #undef X86_LEGACY_INDEXED_MEMORY
 #undef X86_LEGACY_PACKED_MEMORY
+#ifdef X86_AMD64_PACKED_HEX
+/* Append the additional records after the established decoder tables. */
+#define X86_LEGACY_TRANSFER_DATA \
+	__attribute__((section(".cs_x86_legacy_transfer_data")))
+#else
+#define X86_LEGACY_TRANSFER_DATA
+#endif
 #include "X86GenLegacyPackedMemory.inc"
+#undef X86_LEGACY_TRANSFER_DATA
 
 #include "X86GenLegacyRegisterImmediates.inc"
 #include "X86GenLegacyMap38Registers.inc"
@@ -268,12 +276,20 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 					code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
 				const unsigned row =
 					legacy_packed_plans[bank][opcode];
-				if (row &&
-				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-				    writePackedMemory(code, insn, insn_size,
-						      &legacy_packed_rows[row],
-						      rex, offset, size, false))
-					return true;
+				if (row && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+					const struct X86SseRegisterOutput *record;
+					if (row < X86_LEGACY_TRANSFER_FIRST) {
+						record = &legacy_packed_rows[row];
+					} else {
+						const unsigned width = row >= X86_LEGACY_TRANSFER_WIDTH ?
+								       (rex >> 3) & 1 : 0;
+						record = &legacy_transfer_rows[
+							row - X86_LEGACY_TRANSFER_FIRST + width];
+					}
+					if (writePackedMemory(code, insn, insn_size, record,
+							      rex, offset, size, false))
+						return true;
+				}
 			} else if (code[0] == 0x66 && opcode >= 0x70 &&
 				   opcode <= 0x73 && size > offset &&
 				   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
