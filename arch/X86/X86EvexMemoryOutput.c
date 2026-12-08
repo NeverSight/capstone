@@ -19,8 +19,17 @@
 #endif
 /* Clang may outline the shared inline formatter. Give that same helper
  * the writer's section before including its canonical definition. */
+#ifndef X86_AMD64_PACKED_HEX
 static inline char *
 X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
+#endif
+#ifdef X86_AMD64_PACKED_HEX
+/* Keep the next reader at its released address. */
+__asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill 272, 1, 0x90\n"
+	".popsection");
+#endif
 #include "X86SimpleOutput.h"
 #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
 #include "X86EvexMemoryTables.h"

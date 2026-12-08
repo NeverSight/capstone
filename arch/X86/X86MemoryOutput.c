@@ -48,6 +48,13 @@ static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
 	}
 }
 
+/* Static clients can link the core object library directly. */
+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_common_displacement_text"))) char *
+X86_writeCommonDisplacement(char *out, int32_t disp)
+{
+	return X86_writePaddedDisplacement(out, disp);
+}
+
 #define X86_WRITE_MEMORY_DISPLACEMENT X86_writePaddedDisplacement
 #define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
 	copyScalarMemoryBytes(out, code, length)

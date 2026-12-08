@@ -12,9 +12,9 @@
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
 #ifdef X86_AMD64_PACKED_HEX
-    ".fill 72, 1, 0x90\n"
+    ".fill 104, 1, 0x90\n"
 #else
-    ".fill 96, 1, 0x90\n"
+    ".fill 128, 1, 0x90\n"
 #endif
     ".popsection");
 #endif
@@ -25,6 +25,24 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 	!defined(_WIN32_WCE)
 #include "X86OutputOptions.h"
+
+#if defined(X86_AMD64_MODRM_PLANS) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
+	!defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+/* The AMD64 text entry checked no_text. Callers can replace the callbacks
+ * on an open handle, so check every callback when entering a fixed writer. */
+static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+{
+	return (handle->disasm != X86_getInstruction) |
+	       (handle->insn_id != X86_get_insn_id) |
+	       (handle->printer != X86_Intel_printInst) |
+	       (handle->post_printer != X86_postprinter);
+}
+
+#undef X86_OUTPUT_UNSUPPORTED
+#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+	((mode_mismatch) || X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || \
+	 hasCustomOutputCallbacks(handle) || cs_vsnprintf != cs_default_vsnprintf)
+#endif
 #define GET_INSTRINFO_ENUM
 #include "X86GenInstrInfo.inc"
 #define X86_FIXED_VEX2 writeVex2Output64

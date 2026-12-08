@@ -37,11 +37,14 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 
 /* Keep the mode, option and callback checks in a single short-circuit chain
  * in both instantiations of the scalar writer. */
-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
-	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
+#define X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) \
+	 ((handle)->imm_unsigned || \
 	 (handle)->mnem_list || (handle)->doing_mem || \
 	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
-	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
+	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT))
+
+#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+	((mode_mismatch) || (handle)->no_text || X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || \
 	 (handle)->disasm != X86_getInstruction || \
 	 (handle)->insn_id != X86_get_insn_id || \
 	 (handle)->printer != X86_Intel_printInst || \

@@ -12,7 +12,7 @@
 /* Preserve the neighboring readers after specializing the displacement writer. */
 __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 301, 1, 0x90\n"
+	".fill 597, 1, 0x90\n"
 	".popsection");
 #endif
 #include "../../cs_priv.h"

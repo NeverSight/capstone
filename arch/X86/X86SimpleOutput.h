@@ -165,12 +165,12 @@ extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
 
 /* The caller has cleared the buffer and left room for eight digits.
  * Padding after the significant digits stays zero until the suffix is written. */
+CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
+
 #ifdef X86_AMD64_OUTLINE_PACKED_HEX
-static __attribute__((noinline))
+#define X86_writePaddedDisplacement X86_writeCommonDisplacement
 #else
-static inline
-#endif
-char *X86_writePaddedDisplacement(char *out, int32_t disp)
+static inline char *X86_writePaddedDisplacement(char *out, int32_t disp)
 {
 	if (disp >= -128 && disp <= 127)
 		return X86_writeDisp8(out, disp);
@@ -194,6 +194,7 @@ char *X86_writePaddedDisplacement(char *out, int32_t disp)
 	memcpy(out, &digits, sizeof(digits));
 	return out + 8 - leading;
 }
+#endif
 #endif
 
 /* The caller owns index admission, including the public EIZ/RIZ spelling. */

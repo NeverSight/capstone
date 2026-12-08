@@ -218,5 +218,9 @@ SECTIONS
     *(.cs_x86_evex_fma_rodata)
     *libcapstone.a:X86EvexFmaMemory64.c.o(.rodata .rodata.*)
   }
+  .cs_x86_common_displacement :
+  {
+    *(.cs_x86_common_displacement_text)
+  }
 }
 INSERT AFTER .bss;
