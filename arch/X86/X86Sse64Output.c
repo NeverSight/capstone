@@ -11,7 +11,11 @@
 /* Preserve the following backend entries after compacting AMD64 dispatch. */
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
+#ifdef X86_AMD64_PACKED_HEX
+    ".fill 73, 1, 0x90\n"
+#else
     ".fill 96, 1, 0x90\n"
+#endif
     ".popsection");
 #endif
 #include "../../cs_priv.h"

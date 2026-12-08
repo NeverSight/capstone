@@ -157,6 +157,45 @@ static inline char *X86_writeDisp8(char *out, int displacement)
 	return out;
 }
 
+#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX)
+#include <emmintrin.h>
+#include "../../MathExtras.h"
+
+extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
+
+/* The caller has cleared the buffer and left room for eight digits.
+ * Padding after the significant digits stays zero until the suffix is written. */
+#ifdef X86_AMD64_OUTLINE_PACKED_HEX
+static __attribute__((noinline))
+#else
+static inline
+#endif
+char *X86_writePaddedDisplacement(char *out, int32_t disp)
+{
+	if (disp >= -128 && disp <= 127)
+		return X86_writeDisp8(out, disp);
+
+	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
+	out += 5;
+	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
+						   (uint32_t)disp;
+	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
+	const __m128i masks = x86_memory_hex_masks;
+	const __m128i nibbles = _mm_and_si128(
+		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
+		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
+	const __m128i letters = _mm_cmpgt_epi8(
+		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
+	const __m128i ascii = _mm_add_epi8(
+		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
+		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
+	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
+	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
+	memcpy(out, &digits, sizeof(digits));
+	return out + 8 - leading;
+}
+#endif
+
 /* The caller owns index admission, including the public EIZ/RIZ spelling. */
 static inline char *X86_writeScaledIndex(char *out,
 					 const struct X86SimpleRegister *index,

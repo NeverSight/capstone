@@ -158,7 +158,11 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
 	}
 	if (index)
 		out = X86_writeScaledIndex(out, index, scale_bits);
+#ifdef X86_AMD64_PACKED_HEX
+	out = X86_writePaddedDisplacement(out, displacement);
+#else
 	out = X86_writeDisplacement(out, displacement);
+#endif
 	*out++ = ']';
 	if (store) {
 		memcpy(out, ", ", 2);

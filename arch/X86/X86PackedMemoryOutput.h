@@ -69,7 +69,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 		memcpy(out, base->name, base->length);
 		out += base->length;
 	}
+#ifdef X86_AMD64_PACKED_HEX
+	out = X86_writePaddedDisplacement(out, disp);
+#else
 	out = X86_writeDisplacement(out, disp);
+#endif
 	*out++ = ']';
 	if (entry->reverse) {
 		memcpy(out, ", ", 2);
