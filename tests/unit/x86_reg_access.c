@@ -1165,6 +1165,97 @@ done:
 #endif
 
 
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_float_arithmetic(csh handle, cs_mode mode, bool att)
+{
+	const unsigned opcodes[] = { 0x58, 0x5c, 0x59, 0x5e };
+	const unsigned ids[][4] = {
+		{ X86_INS_VADDPS, X86_INS_VADDPD, X86_INS_VADDSS, X86_INS_VADDSD },
+		{ X86_INS_VSUBPS, X86_INS_VSUBPD, X86_INS_VSUBSS, X86_INS_VSUBSD },
+		{ X86_INS_VMULPS, X86_INS_VMULPD, X86_INS_VMULSS, X86_INS_VMULSD },
+		{ X86_INS_VDIVPS, X86_INS_VDIVPD, X86_INS_VDIVSS, X86_INS_VDIVSD },
+	};
+	const x86_reg vectors[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RBX : X86_REG_EBX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned op = 0; op < sizeof(opcodes) / sizeof(opcodes[0]); ++op) {
+		for (unsigned pp = 0; pp < 4; ++pp) {
+			const bool scalar = pp >= 2;
+			const unsigned widths = scalar ? 1 : 3;
+			for (unsigned shape = 0; shape < 3 * widths + 4; ++shape) {
+				const bool rounded = shape >= 3 * widths;
+				const unsigned form = shape / widths;
+				const bool memory = !rounded && form != 0;
+				const bool broadcast = memory && form == 2;
+				if (scalar && broadcast)
+					continue;
+				const unsigned rc = rounded ? shape - 3 * widths : shape % widths;
+				const unsigned width = rounded ? (scalar ? 0 : 2) : rc;
+				const x86_reg dst = vectors[width] + 2;
+				const x86_reg src = vectors[width] + 3;
+				const x86_reg rm = vectors[width] + 4;
+				for (unsigned zero = 0; zero < 2; ++zero) {
+					const uint8_t bytes[] = {
+						0x62, 0xf1, 0x64 | ((pp & 1) << 7) | pp,
+						0x09 | (rc << 5) | ((rounded || broadcast) << 4) | (zero << 7),
+						opcodes[op], memory ? 0x13 : 0xd4,
+					};
+					const uint8_t *code = bytes;
+					size_t left = sizeof(bytes);
+					uint64_t address = 0x1000;
+					if (!cs_disasm_iter(handle, &code, &left, &address, insn) ||
+					    left || insn->id != ids[op][pp])
+						goto mismatch;
+					const cs_x86 *x = &insn->detail->x86;
+					const cs_x86_op *out = &x->operands[att ? 2 : 0];
+					const cs_x86_op *mask = &x->operands[att ? 3 : 1];
+					const cs_x86_op *first = &x->operands[att ? 1 : 2];
+					const cs_x86_op *last = &x->operands[att ? 0 : 3];
+					cs_regs reads, writes;
+					uint8_t nr, nw;
+					if (x->op_count == 4 && !x->eflags && x->avx_sae == rounded &&
+					    out->type == X86_OP_REG && out->reg == dst &&
+					    out->access == (zero ? CS_AC_WRITE : CS_AC_READ_WRITE) &&
+					    mask->type == X86_OP_REG && mask->reg == X86_REG_K1 &&
+					    mask->avx_zero_opmask == zero && mask->access == CS_AC_READ &&
+					    first->type == X86_OP_REG && first->reg == src && first->access == CS_AC_READ &&
+					    last->access == CS_AC_READ &&
+					    (memory ? last->type == X86_OP_MEM && last->mem.base == base
+						    : last->type == X86_OP_REG && last->reg == rm) &&
+					    cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+					    nr == 4 - zero && nw == 1 && writes[0] == dst) {
+						unsigned at = 0;
+						const x86_reg last_reg = memory ? base : rm;
+						if (att) {
+							if (reads[at++] != last_reg || reads[at++] != src ||
+							    (!zero && reads[at++] != dst) || reads[at] != X86_REG_K1)
+								goto mismatch;
+						} else {
+							if ((!zero && reads[at++] != dst) || reads[at++] != X86_REG_K1 ||
+							    reads[at++] != src || reads[at] != last_reg)
+								goto mismatch;
+						}
+						continue;
+					}
+				mismatch:
+					fprintf(stderr,
+						"EVEX floating arithmetic access mode=%u AT&T=%u bytes=62f1%02x%02x%02x%02x\n",
+						mode, att, bytes[2], bytes[3], bytes[4], bytes[5]);
+					goto done;
+				}
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+#endif
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1192,11 +1283,13 @@ int main(void)
 		success &= check_evex_float_compare(handle, mode, false);
 		success &= check_evex_test_mask(handle, mode, false);
 		success &= check_evex_logical_access(handle, mode, false);
+		success &= check_evex_float_arithmetic(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
 		success &= check_evex_test_mask(handle, mode, true);
 		success &= check_evex_logical_access(handle, mode, true);
+		success &= check_evex_float_arithmetic(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}

@@ -182,6 +182,10 @@ The EVEX packed integer logical instructions with a writemask use
 `suite/auto-sync/inc_patches/X86/11_evex_logical_mask_access.patch`.
 `unit_x86_reg_access` covers register, memory and broadcast operands for both mask modes.
 
+The EVEX ADD, SUB, MUL and DIV instructions with a writemask use
+`suite/auto-sync/inc_patches/X86/12_evex_float_mask_access.patch`.
+`unit_x86_reg_access` covers both mask modes and all four embedded rounding controls.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
