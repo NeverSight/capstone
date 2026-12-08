@@ -27,7 +27,7 @@ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
 /* Keep the next reader at its released address. */
 __asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 285, 1, 0x90\n"
+	".fill 265, 1, 0x90\n"
 	".popsection");
 #endif
 #ifdef X86_AMD64_PACKED_HEX
@@ -47,6 +47,10 @@ CAPSTONE_INTERNAL const char x86_vector_register_digits[64]
 CAPSTONE_INTERNAL bool
 X86_writePackedFpMemory64(const uint8_t *code, size_t size, cs_insn *insn,
 			    uint16_t *length, const struct X86SimpleRegister *regs);
+
+CAPSTONE_INTERNAL bool
+X86_writeEvexIfmaMemory64(const uint8_t *code, size_t size, cs_insn *insn,
+			     uint16_t *length, const struct X86SimpleRegister *regs);
 
 __attribute__((noinline))
 bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
@@ -68,6 +72,9 @@ bool X86_writeEvexMemoryDispatch(const uint8_t *code, size_t size,
 	if ((code[1] & 15) == 2) {
 		if ((code[4] & 0x88) == 0x88)
 			__attribute__((musttail)) return X86_writeEvexFmaMemory64(
+				code, size, insn, insn_size, regs);
+		if ((code[4] & 0xfe) == 0xb4)
+			__attribute__((musttail)) return X86_writeEvexIfmaMemory64(
 				code, size, insn, insn_size, regs);
 		__attribute__((musttail)) return X86_writeEvexBroadcastPrechecked(
 			code, size, insn, insn_size, regs);
