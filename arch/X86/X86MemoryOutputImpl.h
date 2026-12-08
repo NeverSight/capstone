@@ -185,7 +185,11 @@ bool X86_writeMemoryOutput(
 #ifdef X86_MEMORY32_OUTPUT
 	if (!disp32_only)
 #endif
+#ifdef X86_WRITE_MEMORY_DISPLACEMENT
+		out = X86_WRITE_MEMORY_DISPLACEMENT(out, displacement);
+#else
 		out = X86_writeDisplacement(out, displacement);
+#endif
 	*out++ = ']';
 #ifdef X86_MEMORY_IMMEDIATE
 	const uint32_t encoded =
