@@ -7,6 +7,8 @@
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #include "X86GenSimpleOutput.inc"
+
+CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
 #include "X86ExtendRegisterOutput.h"
 #include "X86EscapedGpr64Output.h"
 #include "X86RegisterImmediateOutput.h"
@@ -265,6 +267,9 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 }
 
+static bool writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+				     cs_insn *insn, uint16_t *length);
+
 static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
 				       cs_insn *insn, uint16_t *length);
 
@@ -287,6 +292,10 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				return true;
 		}
 		const bool has_rex = (lead & 0xf0) == 0x40;
+		if (size >= 4u + has_rex && code[has_rex] == 0x0f &&
+		    code[1 + has_rex] == 0xc2 &&
+		    writeLegacyPackedCompare(handle, code, size, insn, length))
+			return true;
 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
 			const uint8_t modrm = code[1 + has_rex];
 			if ((modrm & 0xf0) == 0xc0 &&
@@ -305,11 +314,16 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		if (lead == 0x66 && size >= 4) {
 			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
 			const unsigned end = 4 + (rex != 0);
-			if (size >= end && code[end - 3] == 0x0f &&
-			    (code[end - 2] & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
-			    !X86_OUTPUT_UNSUPPORTED(handle, false))
-				return writeXmmGprRegister64(code, insn, length, rex,
-						code[end - 2], code[end - 1], end);
+			if (size >= end && code[end - 3] == 0x0f) {
+				const unsigned op = code[end - 2];
+				if (op == 0xc2 && size > end &&
+				    writeLegacyPackedCompare(handle, code, size, insn, length))
+					return true;
+				if ((op & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
+				    !X86_OUTPUT_UNSUPPORTED(handle, false))
+					return writeXmmGprRegister64(code, insn, length, rex,
+								    op, code[end - 1], end);
+			}
 		}
 	}
 	__attribute__((musttail)) return cs_decode_full_insn(
@@ -468,3 +482,104 @@ writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code, cs_insn *insn,
 	}
 	return true;
 }
+
+
+/* The miss dispatcher checked the packed opcode and shortest extent.
+ * Legacy packed comparisons accept eight aliases and keep a two-operand
+ * read/modify/write destination. Encodings with additional prefixes use
+ * the canonical decoder, as do explicit immediate and memory-SIB forms. */
+static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) bool
+writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+			 cs_insn *insn, uint16_t *length)
+{
+	const bool packed_double = code[0] == 0x66;
+	const unsigned lead = packed_double;
+	const uint8_t rex = (code[lead] & 0xf0) == 0x40 ? code[lead] : 0;
+	const unsigned opcode = lead + (rex != 0);
+	const unsigned header = opcode + 3;
+	const uint8_t modrm = code[header - 1];
+	const unsigned mod = modrm >> 6, rm = modrm & 7;
+	const bool memory = mod != 3, rip = !mod && rm == 5;
+	if (memory && rm == 4)
+		return false;
+	const unsigned disp_size = mod == 2 || rip ? 4 : memory ? mod : 0;
+	const unsigned imm = header + disp_size;
+	if (size <= imm || code[imm] >= 8 || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	const unsigned predicate = code[imm];
+	const struct VectorOutputRow *row = &vex_compare[packed_double][predicate].output;
+	const unsigned dst = ((modrm >> 3) & 7) | ((rex & 4) << 1);
+	const unsigned src = rm | ((rex & 1) << 3);
+	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + header) :
+			     disp_size == 1 ? (int8_t)code[header] : 0;
+	const struct X86SimpleRegister *base = &x86_simple_registers[3][src];
+
+	insn->id = packed_double ? X86_INS_CMPPD : X86_INS_CMPPS;
+	*length = insn->size = (uint16_t)(imm + 1);
+	memcpy(insn->bytes, code, insn->size);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	/* The two spellings have a shared predicate table and differ by a
+	 * leading 'v'. Every admitted mnemonic fits in the fixed field. */
+	memcpy(insn->mnemonic, row->mnemonic + 1, sizeof(row->mnemonic) - 1);
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = writeVectorRegister(insn->op_str, 0, dst);
+	if (!memory) {
+		memcpy(out, ", ", 2);
+		writeVectorRegister(out + 2, 0, src);
+	} else {
+		memcpy(out, ", xmmword ptr [", 15);
+		out += 15;
+		const char *name = rip ? "rip" : base->name;
+		const unsigned name_size = rip ? 3 : base->length;
+		memcpy(out, name, name_size);
+		out = X86_writeCommonDisplacement(out + name_size, disp);
+		*out = ']';
+	}
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		detail->groups[0] = packed_double ? X86_GRP_SSE2 : X86_GRP_SSE1;
+		detail->groups_count = 1;
+		cs_x86 *x86 = &detail->x86;
+		x86->prefix[2] = packed_double ? 0x66 : 0;
+		x86->opcode[0] = 0x0f;
+		x86->opcode[1] = 0xc2;
+		x86->rex = rex;
+		x86->addr_size = 8;
+		x86->modrm = modrm;
+		x86->encoding.modrm_offset = (uint8_t)(header - 1);
+		x86->encoding.imm_offset = (uint8_t)imm;
+		x86->encoding.imm_size = 1;
+		x86->sse_cc = (x86_sse_cc)(X86_SSE_CC_EQ + predicate);
+		x86->op_count = 2;
+		cs_x86_op *out = &x86->operands[0];
+		out->type = X86_OP_REG;
+		out->reg = (x86_reg)(X86_REG_XMM0 + dst);
+		out->size = 16;
+		out->access = CS_AC_READ_WRITE;
+		cs_x86_op *in = &x86->operands[1];
+		in->size = 16;
+		in->access = CS_AC_READ;
+		if (memory) {
+			in->type = X86_OP_MEM;
+			in->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+			in->mem.scale = 1;
+			in->mem.disp = x86->disp = disp;
+			if (disp_size) {
+				x86->encoding.disp_size = (uint8_t)disp_size;
+				x86->encoding.disp_offset = (uint8_t)header;
+			}
+		} else {
+			in->type = X86_OP_REG;
+			in->reg = (x86_reg)(X86_REG_XMM0 + src);
+		}
+	}
+	return true;
+}
+
+__asm__(".pushsection .cs_x86_scalar64_register_reserve,\"ax\",@progbits\n"
+	".p2align 4\n"
+	".fill 4476, 1, 0x90\n"
+	".popsection");

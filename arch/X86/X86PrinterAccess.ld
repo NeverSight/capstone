@@ -224,7 +224,7 @@ SECTIONS
   }
   .cs_x86_scalar64_register_miss :
   {
-    *(.cs_x86_scalar64_register_miss_text)
+    *(.cs_x86_scalar64_register_reserve)
     *(.cs_x86_scalar64_register_miss_rodata)
   }
   .cs_x86_legacy_transfer :
@@ -253,6 +253,11 @@ SECTIONS
   .cs_x86_amd64_names_late :
   {
     *(.cs_x86_amd64_names_late)
+  }
+  .cs_x86_amd64_legacy_compare :
+  {
+    *(.cs_x86_scalar64_register_miss_text)
+    *(.cs_x86_amd64_legacy_compare_text)
   }
 }
 INSERT AFTER .bss;
