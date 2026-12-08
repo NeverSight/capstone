@@ -222,5 +222,10 @@ SECTIONS
   {
     *(.cs_x86_common_displacement_text)
   }
+  .cs_x86_scalar64_register_miss :
+  {
+    *(.cs_x86_scalar64_register_miss_text)
+    *(.cs_x86_scalar64_register_miss_rodata)
+  }
 }
 INSERT AFTER .bss;

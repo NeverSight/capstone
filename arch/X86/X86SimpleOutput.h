@@ -272,13 +272,15 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
 #endif
 }
 
-static inline void X86_writeSimpleDetail(cs_detail *detail,
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline void X86_fillSimpleDetail(cs_detail *detail,
 					 const struct X86SimpleOutput *row,
 					 uint8_t opcode, uint8_t rex,
 					 uint8_t modrm, uint16_t first,
 					 uint16_t second)
 {
-	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
 	memcpy(detail->groups, row->groups, sizeof(row->groups));
@@ -302,6 +304,16 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
 		op->size = row->ops[i].size;
 		op->access = (cs_ac_type)row->ops[i].access;
 	}
+}
+
+static inline void X86_writeSimpleDetail(cs_detail *detail,
+					 const struct X86SimpleOutput *row,
+					 uint8_t opcode, uint8_t rex,
+					 uint8_t modrm, uint16_t first,
+					 uint16_t second)
+{
+	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
 }
 
 #endif
