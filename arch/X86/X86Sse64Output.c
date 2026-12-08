@@ -12,7 +12,7 @@
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
 #ifdef X86_AMD64_PACKED_HEX
-    ".fill 24, 1, 0x90\n"
+    ".fill 104, 1, 0x90\n"
 #else
     ".fill 128, 1, 0x90\n"
 #endif
@@ -283,14 +283,44 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
 	return true;
 }
 
-#define X86_FIXED_ROUNDED writeRoundedRegisters
+#if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
+#define X86_DIRECT_VECTOR_ENTRY
+#define X86_FIXED_OUTPUT tryScalarOutput64
+#else
 #define X86_FIXED_OUTPUT tryOutput64
+#endif
+#define X86_FIXED_ROUNDED writeRoundedRegisters
 #define X86_FIXED_WIDE true
 #define X86_OUTPUT_MISS writeExtraOutput64
 #include "X86SimpleOutputImpl.h"
 #undef X86_OUTPUT_MISS
 #undef X86_FIXED_WIDE
 #undef X86_FIXED_OUTPUT
+
+#ifdef X86_DIRECT_VECTOR_ENTRY
+static __attribute__((noinline, section(".cs_x86_amd64_vector_entry"))) bool
+tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+	    cs_insn *insn, uint16_t *insn_size)
+{
+	const unsigned lead = code[0];
+	if (lead != 0x62 && (lead & 0xfe) != 0xc4) {
+		__attribute__((musttail)) return tryScalarOutput64(
+			handle, code, size, insn, insn_size);
+	}
+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	if (lead == 0xc5) {
+		__attribute__((musttail)) return writeVex2Output64(
+			handle, code, size, insn, insn_size);
+	}
+	if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
+		return writeRoundedRegisters(code, insn, insn_size);
+	return X86_writeVectorOutput(code, size, insn, insn_size,
+				     x86_simple_registers[3], true);
+}
+#undef X86_DIRECT_VECTOR_ENTRY
+#endif
+
 #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
 #define CS_DECODE_TRY_OUTPUT tryOutput64
 #include "../../cs_disasm_internal.h"

@@ -246,5 +246,9 @@ SECTIONS
     *(.cs_x86_amd64_compare_rodata)
     *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata.*)
   }
+  .cs_x86_amd64_vector_entry :
+  {
+    *(.cs_x86_amd64_vector_entry)
+  }
 }
 INSERT AFTER .bss;

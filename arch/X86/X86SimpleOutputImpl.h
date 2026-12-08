@@ -48,6 +48,9 @@ static void writeRelativeHex(char *out, uint64_t value)
 #include "X86GenIndirectMemory.inc"
 #endif
 #ifdef X86_FIXED_OUTPUT
+#ifdef X86_DIRECT_VECTOR_ENTRY
+__attribute__((noinline))
+#endif
 static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
 			     size_t size, cs_insn *insn, uint16_t *insn_size)
 #else
@@ -163,12 +166,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 
 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
 		if (plan == X86_PLAN_VECTOR) {
-#ifdef X86_FIXED_VEX2
+#if defined(X86_FIXED_VEX2) && !defined(X86_DIRECT_VECTOR_ENTRY)
 			if (code[0] == 0xc5)
 				return X86_FIXED_VEX2(handle, code, size, insn,
 						      insn_size);
 #endif
-#ifdef X86_FIXED_ROUNDED
+#if defined(X86_FIXED_ROUNDED) && !defined(X86_DIRECT_VECTOR_ENTRY)
 			if (code[0] == 0x62 && size >= 6 && code[5] >= 0xc0 &&
 			    (code[3] & 0x10))
 				return X86_FIXED_ROUNDED(code, insn, insn_size);
