@@ -265,6 +265,10 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 }
 
+static bool writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
+			    unsigned prefix, cs_insn *insn, uint16_t *length,
+			    const struct X86SimpleRegister *address_regs);
+
 static CS_PRESERVE_MOST __attribute__((noinline)) bool
 decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			 cs_insn *insn, uint16_t *length, cs_record_request request)
@@ -282,6 +286,14 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				return writeIncDecRegister64(code, insn, length,
 							     has_rex, modrm);
 		}
+		if ((lead & 0xfe) == 0xc4) {
+			const unsigned prefix = lead == 0xc5 ? 2 : 3;
+			if (size >= prefix + 2 && code[prefix] == 0xc2 &&
+			    (prefix == 2 || (code[1] & 31) == 1) &&
+			    writeVexCompare(handle, code, size, prefix, insn, length,
+					    x86_simple_registers[3]))
+				return true;
+		}
 		if (lead == 0x66 && size >= 4) {
 			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
 			const unsigned end = 4 + (rex != 0);
@@ -294,4 +306,86 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 	__attribute__((musttail)) return cs_decode_full_insn(
 		handle, code, size, insn, length, request);
+}
+
+#pragma clang section text = ".cs_x86_amd64_compare_text" rodata = ".cs_x86_amd64_compare_rodata"
+#include "X86VectorMemoryOutput.h"
+
+struct VexComparePredicate {
+	struct VectorOutputRow output;
+	x86_avx_cc condition;
+};
+
+#define X86_VEX_COMPARE_ROW(index, condition, spelling, suffix) \
+	[index] = { { X86_INS_VCMP, "vcmp" spelling suffix, 1, \
+		      { X86_GRP_AVX }, { CS_AC_WRITE, CS_AC_READ, CS_AC_READ }, 0 }, \
+		    condition },
+
+static const struct VexComparePredicate vex_compare[2][32]
+	__attribute__((section(".cs_x86_amd64_compare_rodata"))) = {
+	{
+#define X86_COMPARE_PREDICATE(index, condition, spelling) \
+	X86_VEX_COMPARE_ROW(index, condition, spelling, "ps")
+#include "X86ComparePredicate.inc"
+#undef X86_COMPARE_PREDICATE
+	},
+	{
+#define X86_COMPARE_PREDICATE(index, condition, spelling) \
+	X86_VEX_COMPARE_ROW(index, condition, spelling, "pd")
+#include "X86ComparePredicate.inc"
+#undef X86_COMPARE_PREDICATE
+	},
+};
+#undef X86_VEX_COMPARE_ROW
+
+/* The miss dispatcher checked map 0F and the complete ModR/M header. */
+static __attribute__((noinline)) bool
+writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
+		unsigned prefix, cs_insn *insn, uint16_t *length,
+		const struct X86SimpleRegister *address_regs)
+{
+	const unsigned flags = code[prefix - 1], mr = code[prefix + 1];
+	if ((flags & 2) || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	const bool short_prefix = prefix == 2;
+	const unsigned ll = (flags >> 2) & 1;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
+	const uint8_t rex = (uint8_t)(0x40 | (short_prefix ? 0 : (flags >> 4) & 8) | rxb);
+	const unsigned regs[] = {
+		((mr >> 3) & 7) | ((rxb & 4) << 1),
+		(~flags >> 3) & 15,
+		(mr & 7) | ((rxb & 1) << 3),
+	};
+	const unsigned header = prefix + 2, mod = mr >> 6, rm = mr & 7;
+	const bool memory = mod != 3, rip = mod == 0 && rm == 5;
+	if (memory && rm == 4)
+		return false;
+	const unsigned disp_size = mod == 2 || rip ? 4 : memory ? mod : 0;
+	const unsigned immediate = header + disp_size;
+	/* A larger predicate takes the full printer's explicit imm8 form. */
+	if (size <= immediate || code[immediate] >= 32)
+		return false;
+	const struct VexComparePredicate *record =
+		&vex_compare[flags & 1][code[immediate]];
+	if (memory) {
+		static const struct X86SimpleRegister rip_reg = { X86_REG_RIP, 3, "rip" };
+		const struct X86SimpleRegister *base = rip ? &rip_reg : &address_regs[regs[2]];
+		const int32_t disp = disp_size == 4 ? X86_readDisp32(code + header) :
+				     disp_size == 1 ? (int8_t)code[header] : 0;
+		writeVectorMemory(code, insn, length, &record->output, prefix, ll,
+				  rex, regs[0], regs[1], base, disp_size, disp);
+	} else {
+		writeVectorRegisterWidths(code, insn, length, &record->output, prefix,
+					  ll, rex, ll, regs, 3, ll);
+	}
+	*length = insn->size = (uint16_t)(immediate + 1);
+	insn->bytes[immediate] = code[immediate];
+	if (insn->detail) {
+		cs_x86 *x86 = &insn->detail->x86;
+		x86->avx_cc = record->condition;
+		x86->encoding.imm_offset = (uint8_t)immediate;
+		x86->encoding.imm_size = 1;
+	}
+	return true;
 }

@@ -177,7 +177,7 @@ SECTIONS
     *(.cs_x86_scalar64_miss_rodata)
     *(.cs_x86_escaped_gpr64_rodata)
     *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
-    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
+    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata)
     *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
   }
   .cs_aarch64_register_append :
@@ -239,6 +239,12 @@ SECTIONS
   .cs_x86_att32_register_add :
   {
     *(.cs_x86_att32_register_add)
+  }
+  .cs_x86_amd64_compare :
+  {
+    *(.cs_x86_amd64_compare_text)
+    *(.cs_x86_amd64_compare_rodata)
+    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata.*)
   }
 }
 INSERT AFTER .bss;
