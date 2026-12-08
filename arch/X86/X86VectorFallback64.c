@@ -12,7 +12,7 @@
 /* Preserve the neighboring readers after specializing the displacement writer. */
 __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	".subsection 1\n"
-	".fill 597, 1, 0x90\n"
+	".fill 277, 1, 0x90\n"
 	".popsection");
 #endif
 #include "../../cs_priv.h"
@@ -42,7 +42,11 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 #include "X86VexBaseMemory.h"
 #endif
 #define X86_LEGACY_PACKED_MEMORY
+#ifdef X86_AMD64_PACKED_HEX
+#define X86_LEGACY_INDEXED_MEMORY
+#endif
 #include "X86PackedMemoryOutput.h"
+#undef X86_LEGACY_INDEXED_MEMORY
 #undef X86_LEGACY_PACKED_MEMORY
 #include "X86GenLegacyPackedMemory.inc"
 

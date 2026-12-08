@@ -51,14 +51,40 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
 	const unsigned disp_offset = offset + sib,
 		       length = disp_offset + disp_size;
+#ifdef X86_LEGACY_INDEXED_MEMORY
+	if (size < length)
+		return false;
+	unsigned base_number = rm, scale_bits = 0;
+	const struct X86SimpleRegister *index = NULL;
+	if (sib) {
+		const uint8_t encoding = code[offset];
+		const unsigned index_number = ((rex & 2) << 2) |
+					      ((encoding >> 3) & 7);
+		base_number = encoding & 7;
+		/* The ordinary decoder prints base-less SIB and explicit RIZ. */
+		if ((!mod && base_number == 5) ||
+		    (index_number == 4 && encoding != 0x24))
+			return false;
+		if (index_number != 4) {
+			index = &x86_simple_registers[3][index_number];
+			scale_bits = encoding >> 6;
+		}
+	}
+#else
 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
 		return false;
+#endif
 	const int32_t disp = disp_size == 4 ?
 				     X86_readDisp32(code + disp_offset) :
 			     disp_size == 1 ? (int8_t)code[disp_offset] :
 					      0;
+#ifdef X86_LEGACY_INDEXED_MEMORY
+	const struct X86SimpleRegister *base =
+		&x86_simple_registers[3][((rex & 1) << 3) | base_number];
+#else
 	const struct X86SimpleRegister *base =
 		&x86_simple_registers[3][((rex & 1) << 3) | rm];
+#endif
 	const struct X86SimpleOutput *row = &entry->output;
 	insn->size = *insn_size = (uint16_t)length;
 	insn->id = row->id;
@@ -106,6 +132,10 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 #endif
 		out += base->length;
 	}
+#ifdef X86_LEGACY_INDEXED_MEMORY
+	if (index)
+		out = X86_writeScaledIndex(out, index, scale_bits);
+#endif
 #ifdef X86_AMD64_PACKED_HEX
 	out = X86_writePaddedDisplacement(out, disp);
 #else
@@ -138,15 +168,28 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 			x->encoding.disp_size = (uint8_t)disp_size;
 		}
 		if (sib) {
+#ifdef X86_LEGACY_INDEXED_MEMORY
+			x->sib = code[offset];
+			x->sib_base = (x86_reg)base->reg;
+			x->sib_scale = (int8_t)(1u << scale_bits);
+			if (index)
+				x->sib_index = (x86_reg)index->reg;
+#else
 			x->sib = 0x24;
 			x->sib_base = (x86_reg)base->reg;
 			x->sib_scale = 1;
+#endif
 		}
 		x->disp = disp;
 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
 		op->type = X86_OP_MEM;
 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+#ifdef X86_LEGACY_INDEXED_MEMORY
+		op->mem.scale = 1 << scale_bits;
+		op->mem.index = x->sib_index;
+#else
 		op->mem.scale = 1;
+#endif
 		op->mem.disp = disp;
 	}
 	return true;
