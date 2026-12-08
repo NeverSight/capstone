@@ -210,6 +210,14 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
 }
 #undef CS_DECODE_SCAN
 
+CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
+					      uint64_t *address, uint16_t length)
+{
+	*code += length;
+	*size -= length;
+	*address += length;
+}
+
 CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 					  const uint8_t **code, size_t *size,
 					  uint64_t *address, cs_insn *insn)
@@ -248,9 +256,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
 #endif
 	if (CS_DECODE_LIKELY(r)) {
-		*code += insn_size;
-		*size -= insn_size;
-		*address += insn_size;
+		cs_disasm_iter_advance(code, size, address, insn_size);
 	} else {
 		return cs_disasm_iter_skipdata(handle, code, size, address,
 					       insn);
@@ -275,9 +281,32 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
 	// whether that pointer is set, so a decode without detail hides it, as
 	// cs_disasm() never allocates it then; the detail is left as it was.
 	detail = insn->detail;
+#ifdef CS_DECODE_FIXED_TEXT_ITERATOR
+	/* The fixed writers use the live detail pointer and leave it intact.
+	 * Fall back with the original iterator behavior for custom callbacks. */
+	const bool hide_detail = detail && !handle->detail_opt;
+	if (CS_DECODE_UNLIKELY(hide_detail))
+		insn->detail = NULL;
+	handle->errnum = CS_ERR_OK;
+	insn->address = *address;
+	if (CS_DECODE_LIKELY(CS_DECODE_TRY_OUTPUT(handle, *code, *size, insn,
+						 &insn->size))) {
+		cs_disasm_iter_advance(code, size, address, insn->size);
+		if (CS_DECODE_UNLIKELY(hide_detail))
+			insn->detail = detail;
+		return true;
+	}
+	uint16_t insn_size;
+	r = CS_DECODE_OUTPUT_MISS(handle, *code, *size, insn, &insn_size, false);
+	if (CS_DECODE_LIKELY(r))
+		cs_disasm_iter_advance(code, size, address, insn_size);
+	else
+		r = cs_disasm_iter_skipdata(handle, code, size, address, insn);
+#else
 	if (CS_DECODE_LIKELY(!handle->detail_opt))
 		insn->detail = NULL;
 	r = cs_disasm_iter_body(handle, code, size, address, insn);
+#endif
 	insn->detail = detail;
 	return r;
 }

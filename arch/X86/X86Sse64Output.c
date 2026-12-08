@@ -12,7 +12,7 @@
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
 #ifdef X86_AMD64_PACKED_HEX
-    ".fill 104, 1, 0x90\n"
+    ".fill 56, 1, 0x90\n"
 #else
     ".fill 128, 1, 0x90\n"
 #endif
@@ -321,10 +321,14 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
 #undef X86_DIRECT_VECTOR_ENTRY
 #endif
 
+#if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
+#define CS_DECODE_FIXED_TEXT_ITERATOR
+#endif
 #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
 #define CS_DECODE_TRY_OUTPUT tryOutput64
 #include "../../cs_disasm_internal.h"
 #undef CS_DECODE_OUTPUT_MISS
+#undef CS_DECODE_FIXED_TEXT_ITERATOR
 
 #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
 X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
