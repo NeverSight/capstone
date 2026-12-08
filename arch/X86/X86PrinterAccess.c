@@ -8,6 +8,10 @@
 #include "X86InstPrinter.h"
 #include "X86InstPrinterCommon.h"
 
+#ifdef __x86_64__
+#include <emmintrin.h>
+#endif
+
 #define GET_REGINFO_ENUM
 #include "X86GenRegisterInfo.inc"
 
@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
 	const bool three = count == 3;
 	char *out = insn->op_str;
 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
-	const unsigned text_size = three ? 19 : 12;
-	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
+	/* The third register overwrites the beginning of the zero tail. */
+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
 	memcpy(out, input->text, sizeof(input->text));
 	memcpy(out + 5, ", ", 2);
 	out += 7;
@@ -650,6 +654,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
 #undef X86_ATT32_RECORD_STORAGE
 #undef X86_ATT32_INDEXED
 #pragma clang section rodata = ""
+#endif
+
+#ifdef __x86_64__
+static const uint8_t att32_mnemonic_mask[32]
+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+};
+#endif
+
+#ifdef __x86_64__
+/* The mixed image keeps the surrounding backend entries at these offsets. */
+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill 50, 1, 0x90\n"
+	".popsection");
 #endif
 
 #define X86_ATT32_INDEXED 0

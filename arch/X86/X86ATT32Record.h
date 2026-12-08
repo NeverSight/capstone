@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
 X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length, cs_record_request request)
 {
+#if defined(__x86_64__) && !X86_ATT32_INDEXED
+	/* Preserve the original frame-record extent with DW_CFA_nop. */
+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
+#endif
 #if X86_ATT32_INDEXED
 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
 	if (size < X86_ATT32_HEADER_END)
@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 	memcpy(insn->bytes, &header, sizeof(header));
 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
 	const unsigned name_size = (form->mnemonic & 31) - 1;
+#if defined(__x86_64__) && !X86_ATT32_INDEXED
+	/* The pool permits a 16-byte read at every mnemonic. The sliding
+	 * mask keeps the name and clears its tab and any following bytes. */
+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
+	const __m128i mask = _mm_loadu_si128(
+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+#else
 	/* The generated pool permits a 16-byte read from every name. Clear
 	 * the tab and following bytes in the last word before storing it. */
 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
 	memcpy(insn->mnemonic, &head, sizeof(head));
 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+#endif
 #if !X86_ATT32_INDEXED && defined(__x86_64__)
 	if (!memory)
 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);

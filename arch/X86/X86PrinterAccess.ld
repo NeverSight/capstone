@@ -36,6 +36,7 @@ SECTIONS
     *(.cs_riscv_register_append_text)
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_record_text)
+    *(.cs_x86_att_record_mask_rodata)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
