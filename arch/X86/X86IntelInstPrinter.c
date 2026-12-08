@@ -17,6 +17,20 @@
 
 #ifdef CAPSTONE_HAS_X86
 
+/* Keep the following backends at the same addresses in the mixed static ELF. */
+#ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+#ifdef CAPSTONE_SSTREAM_PRECHECKED
+#define X86_INTEL_OPERAND_PADDING "64"
+#else
+#define X86_INTEL_OPERAND_PADDING "64"
+#endif
+__asm__(".pushsection .text,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill " X86_INTEL_OPERAND_PADDING ", 1, 0x90\n"
+	".popsection");
+#undef X86_INTEL_OPERAND_PADDING
+#endif
+
 #ifdef _MSC_VER
 // disable MSVC's warning on strncpy()
 #pragma warning(disable : 4996)
@@ -984,6 +998,31 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		unsigned int reg = MCOperand_getReg(Op);
 
 		printRegName(O, reg);
+#ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+		if (detail_is_set(MI)) {
+			const unsigned public_reg = X86_register_map(reg);
+			cs_x86 *x86 = &MI->flat_insn->detail->x86;
+			cs_x86_op *operand = &x86->operands[x86->op_count];
+			if (MI->csh->doing_mem) {
+				operand->mem.base = public_reg;
+			} else {
+				operand->type = X86_OP_REG;
+				operand->reg = public_reg;
+				operand->size = MI->csh->regsize_map[public_reg];
+
+#ifndef CAPSTONE_DIET
+				set_early_operand_access(MI);
+#endif
+
+				x86->op_count++;
+			}
+			if (MI->op1_size == 0)
+				MI->op1_size = MI->csh->regsize_map[public_reg];
+		} else if (MI->op1_size == 0) {
+			MI->op1_size =
+				MI->csh->regsize_map[X86_register_map(reg)];
+		}
+#else
 		if (detail_is_set(MI)) {
 			if (MI->csh->doing_mem) {
 				MI->flat_insn->detail->x86
@@ -1017,6 +1056,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		if (MI->op1_size == 0)
 			MI->op1_size =
 				MI->csh->regsize_map[X86_register_map(reg)];
+#endif
 	} else if (MCOperand_isImm(Op)) {
 		uint8_t encsize = 0;
 		int64_t imm = MCOperand_getImm(Op);
