@@ -236,5 +236,9 @@ SECTIONS
     *(.cs_x86_vex_extra_transfer_text)
     *(.cs_x86_vex_extra_transfer_data)
   }
+  .cs_x86_att32_register_add :
+  {
+    *(.cs_x86_att32_register_add)
+  }
 }
 INSERT AFTER .bss;

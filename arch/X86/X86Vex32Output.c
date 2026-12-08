@@ -318,6 +318,53 @@ fallback: {
 
 #ifdef __x86_64__
 #include "X86ATT32Options.h"
+#include "X86ATTMemoryOutput.h"
+
+CAPSTONE_INTERNAL __attribute__((weak)) void
+X86_printATT32Vector(MCInst *mi, SStream *stream, void *info);
+
+static CS_PRESERVE_MOST
+__attribute__((section(".cs_x86_att32_register_add"), noinline, minsize))
+bool decodeATT32RegisterAdd(cs_struct *handle, const uint8_t *code, size_t size,
+                            cs_insn *insn, uint16_t *length, bool batch)
+{
+	if (size < 2 || code[0] != 0x01 || code[1] < 0xc0) {
+		__attribute__((musttail)) return decodeATTExtra32(
+			handle, code, size, insn, length, batch);
+	}
+	if (X86_ATT32_EXTRA_UNSUPPORTED(handle, batch) ||
+	    (handle->printer != X86_ATT_printInst && handle->printer != X86_printATT32Vector)) {
+		__attribute__((musttail)) return cs_decode_full_insn(
+			handle, code, size, insn, length, batch);
+	}
+
+	const unsigned modrm = code[1];
+	const struct X86SimpleRegister *src = &x86_simple_registers[2][(modrm >> 3) & 7];
+	const struct X86SimpleRegister *dst = &x86_simple_registers[2][modrm & 7];
+	const struct X86SimpleOutput *row = &x86_simple_outputs[x86_simple_plans[0][0][0x01] >> 2];
+
+	insn->id = row->id;
+	insn->size = *length = 2;
+	memcpy(insn->bytes, code, 2);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, "addl", 4);
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = writeATTRegister(insn->op_str, src);
+	memcpy(out, ", ", 2);
+	writeATTRegister(out + 2, dst);
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (handle->detail_opt & CS_OPT_ON) {
+			X86_fillSimpleDetail(detail, row, code[0], 0, modrm, src->reg, dst->reg);
+			/* AT&T reverses the encoding's source and destination. */
+			detail->x86.operands[0].access = (cs_ac_type)row->ops[1].access;
+			detail->x86.operands[1].access = (cs_ac_type)row->ops[0].access;
+		}
+	}
+	return true;
+}
 
 /* Keep the existing scalar and lane output together with their original tables. */
 static CS_PRESERVE_MOST
@@ -334,7 +381,7 @@ bool decodeATT32EscapeMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				handle, code, size, insn, length, batch);
 		}
 	}
-	__attribute__((musttail)) return decodeATTExtra32(
+	__attribute__((musttail)) return decodeATT32RegisterAdd(
 		handle, code, size, insn, length, batch);
 }
 #endif
