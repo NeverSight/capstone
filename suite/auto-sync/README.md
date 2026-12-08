@@ -178,6 +178,10 @@ The EVEX VPTESTM and VPTESTNM operand access rows are maintained by
 `suite/auto-sync/inc_patches/X86/10_evex_test_mask_access.patch`.
 `unit_x86_reg_access` covers the destination, writemask and data sources.
 
+The EVEX packed integer logical instructions with a writemask use
+`suite/auto-sync/inc_patches/X86/11_evex_logical_mask_access.patch`.
+`unit_x86_reg_access` covers register, memory and broadcast operands for both mask modes.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

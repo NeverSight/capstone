@@ -1071,6 +1071,100 @@ done:
 #endif
 
 
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_logical_access(csh handle, cs_mode mode, bool att)
+{
+	const unsigned opcodes[] = { 0xdb, 0xdf, 0xeb, 0xef };
+	const unsigned ids[][2] = {
+		{ X86_INS_VPANDD, X86_INS_VPANDQ },
+		{ X86_INS_VPANDND, X86_INS_VPANDNQ },
+		{ X86_INS_VPORD, X86_INS_VPORQ },
+		{ X86_INS_VPXORD, X86_INS_VPXORQ },
+	};
+	const x86_reg vectors[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RBX : X86_REG_EBX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned op = 0; op < sizeof(opcodes) / sizeof(opcodes[0]); ++op) {
+		for (unsigned w = 0; w < 2; ++w) {
+			for (unsigned ll = 0; ll < 3; ++ll) {
+				const x86_reg dst_reg = vectors[ll] + 2;
+				const x86_reg src_reg = vectors[ll] + 3;
+				const x86_reg rm_reg = vectors[ll] + 4;
+				for (unsigned form = 0; form < 3; ++form) {
+					const bool memory = form != 0;
+					const bool broadcast = form == 2;
+					for (unsigned decorator = 0; decorator < 3; ++decorator) {
+						const bool masked = decorator != 0;
+						const bool merge = decorator == 1;
+						const bool zero = decorator == 2;
+						const uint8_t bytes[] = {
+							0x62, 0xf1, 0x65 | (w << 7),
+							0x08 | (ll << 5) | (broadcast << 4) |
+								(zero << 7) | masked,
+							opcodes[op], memory ? 0x13 : 0xd4,
+						};
+						const uint8_t *code = bytes;
+						size_t left = sizeof(bytes);
+						uint64_t address = 0x1000;
+						if (!cs_disasm_iter(handle, &code, &left, &address, insn) ||
+						    left || insn->id != ids[op][w])
+							goto failure;
+						const cs_x86 *x = &insn->detail->x86;
+						const cs_x86_op *dst = &x->operands[att ? 2 : 0];
+						const cs_x86_op *mask = &x->operands[att ? 3 : 1];
+						const cs_x86_op *src = &x->operands[1 + (!att && masked)];
+						const cs_x86_op *rm = &x->operands[att ? 0 : 2 + masked];
+						const x86_reg last = memory ? base : rm_reg;
+						cs_regs reads, writes;
+						uint8_t nr, nw;
+						if (x->op_count == 3 + masked && !x->eflags &&
+						    dst->type == X86_OP_REG && dst->reg == dst_reg &&
+						    dst->access == (CS_AC_WRITE | (merge ? CS_AC_READ : 0)) &&
+						    (!masked || (mask->type == X86_OP_REG &&
+								 mask->reg == X86_REG_K1 &&
+								 mask->access == CS_AC_READ &&
+								 mask->avx_zero_opmask == zero)) &&
+						    src->type == X86_OP_REG && src->reg == src_reg &&
+						    src->access == CS_AC_READ && rm->access == CS_AC_READ &&
+						    (memory ? rm->type == X86_OP_MEM && rm->mem.base == base
+							    : rm->type == X86_OP_REG && rm->reg == rm_reg) &&
+						    cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+						    nr == 2 + masked + merge && nw == 1 && writes[0] == dst_reg) {
+							unsigned at = 0;
+							if (att) {
+								if (reads[at++] != last || reads[at++] != src_reg ||
+								    (merge && reads[at++] != dst_reg) ||
+								    (masked && reads[at++] != X86_REG_K1))
+									goto failure;
+							} else {
+								if ((merge && reads[at++] != dst_reg) ||
+								    (masked && reads[at++] != X86_REG_K1) ||
+								    reads[at++] != src_reg || reads[at] != last)
+									goto failure;
+							}
+							continue;
+						}
+					failure:
+						fprintf(stderr,
+							"EVEX logical access mode=%u AT&T=%u bytes=62f1%02x%02x%02x%02x\n",
+							mode, att, bytes[2], bytes[3], bytes[4], bytes[5]);
+						goto done;
+					}
+				}
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+#endif
+
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1097,10 +1191,12 @@ int main(void)
 		cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
 		success &= check_evex_float_compare(handle, mode, false);
 		success &= check_evex_test_mask(handle, mode, false);
+		success &= check_evex_logical_access(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
 		success &= check_evex_test_mask(handle, mode, true);
+		success &= check_evex_logical_access(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}
