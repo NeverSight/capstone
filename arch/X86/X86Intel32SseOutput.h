@@ -251,9 +251,13 @@ writeIntel32WordShuffle(const uint8_t *code, size_t size, cs_insn *insn,
 					1 + (lead & 1), intel32_word_shuffle_rows, false);
 }
 
+CAPSTONE_INTERNAL bool X86_writeIntel32LegacyMiss(
+	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length,
+	unsigned lead);
+
 /* The ordinary table missed. Try one of the remaining admitted forms. */
 __attribute__((noinline, section(".cs_x86_intel32_legacy_memory_text")))
-static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *insn,
+CAPSTONE_INTERNAL bool X86_writeIntel32LegacyMissBase(const uint8_t *code, size_t size, cs_insn *insn,
 				   uint16_t *length, unsigned lead)
 {
 	if (lead != 0x0f && lead != 0x66) {
@@ -306,7 +310,7 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 	}
 	const unsigned plan = plans[opcode];
 	if (!plan) {
-		__attribute__((musttail)) return writeIntel32LegacyMiss(
+		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
 			code, size, insn, length, lead);
 	}
 	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);

@@ -263,5 +263,10 @@ SECTIONS
   {
     *(.cs_x86_amd64_simd_miss_rodata)
   }
+  .cs_x86_i386_prefetch :
+  {
+    *(.cs_x86_i386_prefetch_text)
+    *(.cs_x86_i386_prefetch_rodata)
+  }
 }
 INSERT AFTER .bss;

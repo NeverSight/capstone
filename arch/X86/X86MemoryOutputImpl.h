@@ -7,6 +7,8 @@
 #ifdef X86_MEMORY_IMMEDIATE
 #include "X86UnsignedImmediate.h"
 static bool X86_MEMORY_IMMEDIATE(
+#elif defined(X86_PREFETCH32)
+static inline __attribute__((always_inline)) bool X86_PREFETCH32(
 #elif defined(X86_SEGMENT_LEA32)
 static bool X86_SEGMENT_LEA32(
 #elif defined(X86_EXTEND64_MEMORY)
@@ -34,7 +36,7 @@ bool X86_writeMemoryOutput(
 	const uint8_t rex = wide && (code[0] & 0xf0) == 0x40 ? code[0] : 0;
 #ifdef X86_EXTEND64_MEMORY
 	const unsigned lead = (rex != 0) + (code[rex != 0] == 0x0f);
-#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32)
+#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32) || defined(X86_PREFETCH32)
 	const unsigned lead = 1; /* The caller consumed one prefix or escape. */
 #else
 	const unsigned lead = rex != 0;
@@ -95,7 +97,9 @@ bool X86_writeMemoryOutput(
 	const bool push = false, load = true;
 	const unsigned reg_width = 2; /* r32 destination */
 #else
-#ifdef X86_SEGMENT_LEA32
+#if defined(X86_PREFETCH32)
+	const bool push = true, lea = false, load = false;
+#elif defined(X86_SEGMENT_LEA32)
 	const bool lea = true, load = true, push = false;
 #elif defined(X86_MEMORY_IMMEDIATE)
 	const bool lea = false, load = false;
@@ -173,7 +177,11 @@ bool X86_writeMemoryOutput(
 #ifdef X86_MEMORY32_OUTPUT
 		/* The absolute address is unsigned in Intel text. The encoded
          * displacement is signed in both public detail fields. */
+#ifdef X86_PREFETCH32
+		[[clang::always_inline]] out = writeUnsignedImmediate(out, (uint32_t)displacement);
+#else
 		out = writeUnsignedImmediate(out, (uint32_t)displacement);
+#endif
 #else
 		memcpy(out, "rip", 3);
 		out += 3;
@@ -183,7 +191,11 @@ bool X86_writeMemoryOutput(
 		out += base->length;
 	}
 	if (index)
+#ifdef X86_PREFETCH32
+		[[clang::always_inline]] out = X86_writeScaledIndex(out, index, scale_bits);
+#else
 		out = X86_writeScaledIndex(out, index, scale_bits);
+#endif
 #ifdef X86_MEMORY32_OUTPUT
 	if (!disp32_only)
 #endif
@@ -250,7 +262,7 @@ bool X86_writeMemoryOutput(
 		x->prefix[1] = code[0];
 		x->encoding.modrm_offset = 2;
 		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
-#elif defined(X86_EXTEND32_MEMORY)
+#elif defined(X86_EXTEND32_MEMORY) || defined(X86_PREFETCH32)
 		x->opcode[0] = 0x0f;
 		x->opcode[1] = opcode;
 #endif
