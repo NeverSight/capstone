@@ -297,6 +297,16 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				return true;
 			if (writeMixedEvexRegisters(handle, code, size, insn, length))
 				return true;
+			if (size >= 6 && code[5] >= 0xc0) {
+				const unsigned map = code[1] & 15, op = code[4];
+				const bool test = map == 2 && (op & 0xfe) == 0x26;
+				const bool logical = map == 1 && (code[3] & 7) &&
+					(op & 0xcb) == 0xcb &&
+					((op & 0x30) == 0x10 || (op & 0x30) == 0x20);
+				if ((test || logical) &&
+				    writeLatePackedOutput(handle, code, size, insn, length))
+					return true;
+			}
 		}
 		const bool has_rex = (lead & 0xf0) == 0x40;
 		if (size >= 3u + has_rex && code[has_rex] == 0x0f) {
@@ -673,6 +683,126 @@ writeEvexInsertMemory(cs_struct *handle, const uint8_t *code, size_t size,
 				       disp_size, disp, tuple);
 }
 
+/* The caller checked the full EVEX prefix, opcode family and register ModR/M. */
+static inline __attribute__((always_inline)) bool
+writeEvexMaskRegisters(cs_struct *handle, const uint8_t *code, cs_insn *insn,
+		       uint16_t *length)
+{
+	const unsigned flags = code[2], p2 = code[3], op = code[4];
+	const unsigned ll = (p2 >> 5) & 3, w = flags >> 7, pp = flags & 3;
+	const unsigned mask = p2 & 7;
+	const bool test = (code[1] & 15) == 2, zero = (p2 & 0x80) != 0;
+	if (ll == 3 || !(flags & 4) || (p2 & 0x10) ||
+	    (test ? (pp != 1 && pp != 2) || zero || (code[1] & 0x90) != 0x90
+		  : pp != 1 || !mask) ||
+	    X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	struct EvexMaskRecord {
+		uint16_t id;
+		char name[10];
+	};
+#define MASK_ROW(id, spelling) { X86_INS_##id, spelling }
+	static const struct EvexMaskRecord logical[][2]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		{ MASK_ROW(VPANDD, "vpandd"), MASK_ROW(VPANDQ, "vpandq") },
+		{ MASK_ROW(VPANDND, "vpandnd"), MASK_ROW(VPANDNQ, "vpandnq") },
+		{ MASK_ROW(VPORD, "vpord"), MASK_ROW(VPORQ, "vporq") },
+		{ MASK_ROW(VPXORD, "vpxord"), MASK_ROW(VPXORQ, "vpxorq") },
+	};
+	static const struct EvexMaskRecord tests[][2]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		{ MASK_ROW(VPTESTMB, "vptestmb"), MASK_ROW(VPTESTMW, "vptestmw") },
+		{ MASK_ROW(VPTESTMD, "vptestmd"), MASK_ROW(VPTESTMQ, "vptestmq") },
+		{ MASK_ROW(VPTESTNMB, "vptestnmb"), MASK_ROW(VPTESTNMW, "vptestnmw") },
+		{ MASK_ROW(VPTESTNMD, "vptestnmd"), MASK_ROW(VPTESTNMQ, "vptestnmq") },
+	};
+#undef MASK_ROW
+	const struct EvexMaskRecord *row = test ?
+		&tests[2 * (pp == 2) + (op & 1)][w] :
+		&logical[((op >> 4) & 2) | ((op >> 2) & 1)][w];
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7, mr = code[5];
+	const unsigned lo_dst = (mr >> 3) & 7;
+	const unsigned dst = lo_dst | ((rxb & 4) << 1) | (~(unsigned)code[1] & 16);
+	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
+	const unsigned rm = (mr & 7) | ((rxb & 3) << 3);
+
+	insn->id = row->id;
+	*length = insn->size = 6;
+	memcpy(insn->bytes, code, 4);
+	memcpy(insn->bytes + 4, code + 4, 2);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->name, sizeof(row->name));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (test) {
+		out[0] = 'k';
+		out[1] = (char)('0' + lo_dst);
+		out += 2;
+	} else {
+		out = writeVectorRegister(out, ll, dst);
+	}
+	if (mask) {
+		const uint32_t prefix = UINT32_C(0x306b7b20) + (mask << 24);
+		memcpy(out, &prefix, sizeof(prefix));
+		out[4] = '}';
+		out += 5;
+		if (zero) {
+			memcpy(out, " {z}", 4);
+			out += 4;
+		}
+	}
+	memcpy(out, ", ", 2);
+	out = writeVectorRegister(out + 2, ll, src);
+	memcpy(out, ", ", 2);
+	writeVectorRegister(out + 2, ll, rm);
+
+	if (insn->detail) {
+		cs_detail *d = insn->detail;
+		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		if (!test) {
+			d->groups[0] = X86_GRP_AVX512;
+			d->groups[1] = ll != 2 ? X86_GRP_VLX : 0;
+			d->groups_count = 1 + (ll != 2);
+		} else if (!mask && (op & 1) && ll == 2) {
+			d->groups[0] = pp == 1 ? X86_GRP_AVX512 : X86_GRP_CDI;
+			d->groups_count = 1;
+		}
+		cs_x86 *x = &d->x86;
+		memcpy(x->opcode, code, 4);
+		x->addr_size = 8;
+		x->rex = (uint8_t)(0x40 | (w << 3) | rxb);
+		x->modrm = (uint8_t)mr;
+		x->encoding.modrm_offset = 5;
+		x->op_count = 3 + (mask != 0);
+		static const x86_reg banks[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+		const x86_reg bank = banks[ll];
+		const unsigned vector_size = 16u << ll;
+		const unsigned elements = vector_size >> (w + 2 * (op & 1));
+		const unsigned mask_size = test ? (elements + 7) / 8 : 1 + (!w && ll == 2);
+		cs_x86_op *operand = x->operands;
+		operand->type = X86_OP_REG;
+		operand->reg = test ? (x86_reg)(X86_REG_K0 + lo_dst) : (x86_reg)(bank + dst);
+		operand->size = (uint8_t)(test ? mask_size : vector_size);
+		operand->access = !test && !zero ? CS_AC_READ_WRITE : CS_AC_WRITE;
+		++operand;
+		if (mask) {
+			operand->type = X86_OP_REG;
+			operand->reg = (x86_reg)(X86_REG_K0 + mask);
+			operand->size = (uint8_t)mask_size;
+			operand->access = CS_AC_READ;
+			operand->avx_zero_opmask = zero;
+			++operand;
+		}
+		operand[0].type = operand[1].type = X86_OP_REG;
+		operand[0].reg = (x86_reg)(bank + src);
+		operand[1].reg = (x86_reg)(bank + rm);
+		operand[0].size = operand[1].size = (uint8_t)vector_size;
+		operand[0].access = operand[1].access = CS_AC_READ;
+	}
+	return true;
+}
+
 /* The miss dispatcher checked the packed opcode and shortest extent.
  * Legacy packed comparisons accept eight aliases and keep a two-operand
  * read/modify/write destination. Encodings with additional prefixes use
@@ -681,8 +811,11 @@ static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) b
 writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length)
 {
-	if (code[0] == 0x62)
-		return writeEvexInsertMemory(handle, code, size, insn, length);
+	if (code[0] == 0x62) {
+		if (code[5] < 0xc0)
+			return writeEvexInsertMemory(handle, code, size, insn, length);
+		return writeEvexMaskRegisters(handle, code, insn, length);
+	}
 	if ((code[0] & 0xfe) == 0xc4)
 		return writeVexPackedRegisters(handle, code, size, code[0] == 0xc5 ? 2 : 3,
 					      insn, length);
