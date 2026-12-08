@@ -1,5 +1,5 @@
 /* Derived from the canonical AT&T writer and operand access records. */
-#define X86_ATT_REGISTER_FIRST 163
+#define X86_ATT_REGISTER_FIRST 165
 #define X86_ATT_MEMORY_FIRST 87
 static const uint8_t att_output_index[448] X86_ATT_INDEX_DATA = {
 	[8] = 17,

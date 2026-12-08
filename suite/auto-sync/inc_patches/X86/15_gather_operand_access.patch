@@ -1,0 +1,283 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -33136,4 +33136,4 @@
+ {	/* X86_VGATHERDPDYrm, X86_INS_VGATHERDPD: vgatherdpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33141,4 +33141,4 @@
+ {	/* X86_VGATHERDPDZ128rm, X86_INS_VGATHERDPD: vgatherdpd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33146,4 +33146,4 @@
+ {	/* X86_VGATHERDPDZ256rm, X86_INS_VGATHERDPD: vgatherdpd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33151,4 +33151,4 @@
+ {	/* X86_VGATHERDPDZrm, X86_INS_VGATHERDPD: vgatherdpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33156,4 +33156,4 @@
+ {	/* X86_VGATHERDPDrm, X86_INS_VGATHERDPD: vgatherdpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33161,4 +33161,4 @@
+ {	/* X86_VGATHERDPSYrm, X86_INS_VGATHERDPS: vgatherdps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33166,4 +33166,4 @@
+ {	/* X86_VGATHERDPSZ128rm, X86_INS_VGATHERDPS: vgatherdps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33171,4 +33171,4 @@
+ {	/* X86_VGATHERDPSZ256rm, X86_INS_VGATHERDPS: vgatherdps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33176,4 +33176,4 @@
+ {	/* X86_VGATHERDPSZrm, X86_INS_VGATHERDPS: vgatherdps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33181,4 +33181,4 @@
+ {	/* X86_VGATHERDPSrm, X86_INS_VGATHERDPS: vgatherdps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33226,4 +33226,4 @@
+ {	/* X86_VGATHERQPDYrm, X86_INS_VGATHERQPD: vgatherqpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33231,4 +33231,4 @@
+ {	/* X86_VGATHERQPDZ128rm, X86_INS_VGATHERQPD: vgatherqpd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33236,4 +33236,4 @@
+ {	/* X86_VGATHERQPDZ256rm, X86_INS_VGATHERQPD: vgatherqpd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33241,4 +33241,4 @@
+ {	/* X86_VGATHERQPDZrm, X86_INS_VGATHERQPD: vgatherqpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33246,4 +33246,4 @@
+ {	/* X86_VGATHERQPDrm, X86_INS_VGATHERQPD: vgatherqpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33251,4 +33251,4 @@
+ {	/* X86_VGATHERQPSYrm, X86_INS_VGATHERQPS: vgatherqps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -33256,4 +33256,4 @@
+ {	/* X86_VGATHERQPSZ128rm, X86_INS_VGATHERQPS: vgatherqps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33261,4 +33261,4 @@
+ {	/* X86_VGATHERQPSZ256rm, X86_INS_VGATHERQPS: vgatherqps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33266,4 +33266,4 @@
+ {	/* X86_VGATHERQPSZrm, X86_INS_VGATHERQPS: vgatherqps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33271,4 +33271,4 @@
+ {	/* X86_VGATHERQPSrm, X86_INS_VGATHERQPS: vgatherqps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51271,4 +51271,4 @@
+ {	/* X86_VPGATHERDDYrm, X86_INS_VPGATHERDD: vpgatherdd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51276,4 +51276,4 @@
+ {	/* X86_VPGATHERDDZ128rm, X86_INS_VPGATHERDD: vpgatherdd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51281,4 +51281,4 @@
+ {	/* X86_VPGATHERDDZ256rm, X86_INS_VPGATHERDD: vpgatherdd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51286,4 +51286,4 @@
+ {	/* X86_VPGATHERDDZrm, X86_INS_VPGATHERDD: vpgatherdd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51291,4 +51291,4 @@
+ {	/* X86_VPGATHERDDrm, X86_INS_VPGATHERDD: vpgatherdd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51296,4 +51296,4 @@
+ {	/* X86_VPGATHERDQYrm, X86_INS_VPGATHERDQ: vpgatherdq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51301,4 +51301,4 @@
+ {	/* X86_VPGATHERDQZ128rm, X86_INS_VPGATHERDQ: vpgatherdq */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51306,4 +51306,4 @@
+ {	/* X86_VPGATHERDQZ256rm, X86_INS_VPGATHERDQ: vpgatherdq */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51311,4 +51311,4 @@
+ {	/* X86_VPGATHERDQZrm, X86_INS_VPGATHERDQ: vpgatherdq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51316,4 +51316,4 @@
+ {	/* X86_VPGATHERDQrm, X86_INS_VPGATHERDQ: vpgatherdq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51321,4 +51321,4 @@
+ {	/* X86_VPGATHERQDYrm, X86_INS_VPGATHERQD: vpgatherqd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51326,4 +51326,4 @@
+ {	/* X86_VPGATHERQDZ128rm, X86_INS_VPGATHERQD: vpgatherqd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51331,4 +51331,4 @@
+ {	/* X86_VPGATHERQDZ256rm, X86_INS_VPGATHERQD: vpgatherqd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51336,4 +51336,4 @@
+ {	/* X86_VPGATHERQDZrm, X86_INS_VPGATHERQD: vpgatherqd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51341,4 +51341,4 @@
+ {	/* X86_VPGATHERQDrm, X86_INS_VPGATHERQD: vpgatherqd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51346,4 +51346,4 @@
+ {	/* X86_VPGATHERQQYrm, X86_INS_VPGATHERQQ: vpgatherqq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },
+@@ -51351,4 +51351,4 @@
+ {	/* X86_VPGATHERQQZ128rm, X86_INS_VPGATHERQQ: vpgatherqq */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51356,4 +51356,4 @@
+ {	/* X86_VPGATHERQQZ256rm, X86_INS_VPGATHERQQ: vpgatherqq */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51361,4 +51361,4 @@
+ {	/* X86_VPGATHERQQZrm, X86_INS_VPGATHERQQ: vpgatherqq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -51366,4 +51366,4 @@
+ {	/* X86_VPGATHERQQrm, X86_INS_VPGATHERQQ: vpgatherqq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ | CS_AC_WRITE, 0 }
+ },

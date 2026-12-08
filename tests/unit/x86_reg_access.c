@@ -1396,6 +1396,102 @@ done:
 }
 #endif
 
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_gather_access(csh handle, cs_mode mode, bool att)
+{
+	static const unsigned ids[4][2] = {
+		{ X86_INS_VPGATHERDD, X86_INS_VPGATHERDQ },
+		{ X86_INS_VPGATHERQD, X86_INS_VPGATHERQQ },
+		{ X86_INS_VGATHERDPS, X86_INS_VGATHERDPD },
+		{ X86_INS_VGATHERQPS, X86_INS_VGATHERQPD },
+	};
+	static const x86_reg vector_bank[] = {
+		X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0,
+	};
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RCX : X86_REG_ECX;
+	bool ok = true;
+	for (unsigned evex = 0; evex < 2; ++evex) {
+		for (unsigned opcode = 0; opcode < 4; ++opcode) {
+			for (unsigned w = 0; w < 2; ++w) {
+				for (unsigned ll = 0; ll <= 1 + evex; ++ll) {
+					const uint8_t e[] = {0x62, 0xf2, (uint8_t)(0x7d | (w << 7)),
+						(uint8_t)(0x0b | (ll << 5)), (uint8_t)(0x90 + opcode),
+						0x54, 0xa1, 1};
+					const uint8_t v[] = {0xc4, 0xe2, (uint8_t)(0x49 | (w << 7) | (ll << 2)),
+						(uint8_t)(0x90 + opcode), 0x54, 0xa1, 1};
+					const uint8_t *code = evex ? e : v;
+					size_t left = evex ? sizeof(e) : sizeof(v);
+					uint64_t address = 0x1000;
+					const unsigned indices_wide = opcode & 1;
+					const unsigned dest_bank = ll - (ll != 0 && indices_wide && !w);
+					const unsigned index_bank = ll - (ll != 0 && !indices_wide && w);
+					const x86_reg dst = (x86_reg)(vector_bank[dest_bank] + 2);
+					const x86_reg index = (x86_reg)(vector_bank[index_bank] + 4);
+					const x86_reg mask = evex ? X86_REG_K3 : (x86_reg)(vector_bank[dest_bank] + 6);
+					if (!cs_disasm_iter(handle, &code, &left, &address, insn) ||
+					    left || insn->id != ids[opcode][w]) {
+						fprintf(stderr, "gather decode mode=%u AT&T=%u EVEX=%u opcode=%u W=%u L=%u\n",
+							mode, att, evex, opcode, w, ll);
+						ok = false;
+						continue;
+					}
+
+					const cs_x86 *x = &insn->detail->x86;
+					const cs_x86_op *dest = NULL, *memory = NULL, *mask_op = NULL;
+					for (unsigned i = 0; i < x->op_count; ++i) {
+						const cs_x86_op *op = &x->operands[i];
+						if (op->type == X86_OP_MEM)
+							memory = op;
+						if (op->type == X86_OP_REG && op->reg == dst)
+							dest = op;
+						if (op->type == X86_OP_REG) {
+							if (op->reg == mask)
+								mask_op = op;
+						}
+					}
+					cs_regs reads, writes;
+					uint8_t nr = 0, nw = 0;
+					if (x->op_count != 3 || !dest || !memory || !mask_op ||
+					    dest->access != CS_AC_READ_WRITE || mask_op->access != CS_AC_READ_WRITE ||
+					    memory->access != CS_AC_READ || memory->mem.base != base ||
+					    memory->mem.index != index || memory->mem.scale != 4 ||
+					    memory->mem.disp != (evex ? (4 << w) : 1) ||
+					    x->disp != memory->mem.disp ||
+					    cs_regs_access(handle, insn, reads, &nr, writes, &nw) != CS_ERR_OK ||
+					    nr != 4 || nw != 2) {
+						fprintf(stderr, "gather effects mode=%u AT&T=%u EVEX=%u opcode=%u W=%u L=%u op=%u dest=%u memory=%u mask=%u regs=%u/%u addr=%u:%u:%d:%lld\n",
+							mode, att, evex, opcode, w, ll, x->op_count,
+							dest ? dest->access : 0, memory ? memory->access : 0,
+							mask_op ? mask_op->access : 0, nr, nw,
+							memory ? memory->mem.base : 0, memory ? memory->mem.index : 0,
+							memory ? memory->mem.scale : 0,
+							(long long)(memory ? memory->mem.disp : 0));
+						ok = false;
+						continue;
+					}
+					const unsigned writes_mask = (writes[0] == dst && writes[1] == mask) ||
+								     (writes[0] == mask && writes[1] == dst);
+					unsigned present = 0;
+					for (unsigned i = 0; i < nr; ++i)
+						present |= (reads[i] == dst) | ((reads[i] == mask) << 1) |
+							   ((reads[i] == base) << 2) | ((reads[i] == index) << 3);
+					if (!writes_mask || present != 15) {
+						fprintf(stderr, "gather register lists mode=%u AT&T=%u EVEX=%u opcode=%u W=%u L=%u\n",
+							mode, att, evex, opcode, w, ll);
+						ok = false;
+					}
+				}
+			}
+		}
+	}
+	cs_free(insn, 1);
+	return ok;
+}
+#endif
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1426,6 +1522,7 @@ int main(void)
 		success &= check_evex_float_arithmetic(handle, mode, false);
 		success &= check_evex_arithmetic_rounding(handle, mode, false);
 		success &= check_evex_getexp_access(handle, mode, false);
+		success &= check_gather_access(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
@@ -1434,6 +1531,7 @@ int main(void)
 		success &= check_evex_float_arithmetic(handle, mode, true);
 		success &= check_evex_arithmetic_rounding(handle, mode, true);
 		success &= check_evex_getexp_access(handle, mode, true);
+		success &= check_gather_access(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}

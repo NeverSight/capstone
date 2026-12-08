@@ -194,6 +194,10 @@ The packed EVEX VGETEXPPS and VGETEXPPD forms use
 `suite/auto-sync/inc_patches/X86/14_evex_getexp_packed_access.patch`.
 `unit_x86_reg_access` covers register, memory, broadcast, SAE and mask variants.
 
+The VEX and EVEX gather operand access rows use
+`suite/auto-sync/inc_patches/X86/15_gather_operand_access.patch`.
+`unit_x86_reg_access` covers every gather opcode, width, and both assembly syntaxes.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
