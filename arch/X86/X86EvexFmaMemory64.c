@@ -3,12 +3,6 @@
 
 #include "../../cs_priv.h"
 
-/* The map dispatch removes 41 bytes from the established EVEX section.
- * Leave that extent at the end so the following PE32 readers stay put. */
-__asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
-	".fill 41, 1, 0x90\n"
-	".popsection");
-
 static inline __attribute__((always_inline)) char *
 X86_writeDisplacement(char *out, int32_t displacement);
 

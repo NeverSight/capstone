@@ -1478,8 +1478,11 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             # The pure C gather writer requires no unwinding.
             set_property(SOURCE arch/X86/X86GatherOutput64.c APPEND PROPERTY
                 COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+            set_property(SOURCE arch/X86/X86EvexFpMemory64.c APPEND PROPERTY
+                COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
             target_sources(capstone PRIVATE
-                "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
+                "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86EvexFpMemory64.c>")
             set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EVEX_INT_BROADCAST>")
             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY

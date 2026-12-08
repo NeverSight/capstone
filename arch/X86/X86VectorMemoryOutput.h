@@ -66,6 +66,8 @@ static bool writeVectorMemory(
 	out =
 #ifdef X86_VECTOR_MEMORY_INSERT
 		X86_writeCommonDisplacement(out + base->length, displacement);
+#elif defined(X86_VECTOR_MEMORY_PACKED_FP)
+		X86_writePaddedDisplacement(out + base->length, displacement);
 #else
 		X86_writeDisplacement(out + base->length, displacement);
 #endif

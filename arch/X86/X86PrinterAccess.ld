@@ -286,5 +286,10 @@ SECTIONS
   {
     *(.cs_x86_i386_vex_abs_text)
   }
+  .cs_x86_amd64_evex_fp_memory :
+  {
+    *(.cs_x86_amd64_evex_fp_memory_text)
+    *(.cs_x86_amd64_evex_fp_memory_rodata)
+  }
 }
 INSERT AFTER .bss;
