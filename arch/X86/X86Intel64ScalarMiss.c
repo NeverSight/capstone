@@ -316,7 +316,9 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				    writeVexCompare(handle, code, size, prefix, insn, length,
 						    x86_simple_registers[3]))
 					return true;
-				if ((opcode == 0x5a || opcode == 0xc6) &&
+				if ((opcode == 0x5a || opcode == 0xc6 || opcode == 0x14 ||
+			     (opcode & 0xfe) == 0x52 || opcode == 0x5b ||
+			     opcode == 0xe6) &&
 				    code[prefix + 1] >= 0xc0 &&
 				    writeLatePackedOutput(handle, code, size, insn, length))
 					return true;
@@ -546,46 +548,83 @@ writeMoveMask64(cs_struct *handle, const uint8_t *code,
 	return true;
 }
 
-/* The caller checked a map-0F VEX prefix and a register ModR/M. */
+enum VexPackedWidth {
+	VEX_PACKED_SAME,
+	VEX_PACKED_SOURCE_XMM,
+	VEX_PACKED_DEST_XMM,
+};
+
+struct VexPackedRecord {
+	struct VectorOutputRow output;
+	uint8_t operands;
+	uint8_t width;
+};
+
+/* The caller checked map 0F, the register ModR/M and the opcode family.
+ * pp chooses the operation. W is ignored for these VEX register forms. */
 static inline __attribute__((always_inline)) bool
-writeVexShuffleConvert(cs_struct *handle, const uint8_t *code, size_t size,
+writeVexPackedRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 		       unsigned prefix, cs_insn *insn, uint16_t *length)
 {
-	const unsigned flags = code[prefix - 1], opcode = code[prefix];
+#define PACKED(opcode, name, count, width, imm) { \
+	{ X86_INS_##opcode, name, 1, { X86_GRP_AVX }, \
+	  { CS_AC_WRITE, CS_AC_READ, (count) == 3 ? CS_AC_READ : 0 }, imm }, \
+	count, VEX_PACKED_##width, \
+}
+	static const struct VexPackedRecord plans[][4]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		{
+			PACKED(VUNPCKLPS, "vunpcklps", 3, SAME, 0),
+			PACKED(VUNPCKLPD, "vunpcklpd", 3, SAME, 0),
+		},
+		{ PACKED(VRSQRTPS, "vrsqrtps", 2, SAME, 0) },
+		{ PACKED(VRCPPS, "vrcpps", 2, SAME, 0) },
+		{
+			PACKED(VCVTPS2PD, "vcvtps2pd", 2, SOURCE_XMM, 0),
+			PACKED(VCVTPD2PS, "vcvtpd2ps", 2, DEST_XMM, 0),
+		},
+		{
+			PACKED(VCVTDQ2PS, "vcvtdq2ps", 2, SAME, 0),
+			PACKED(VCVTPS2DQ, "vcvtps2dq", 2, SAME, 0),
+			PACKED(VCVTTPS2DQ, "vcvttps2dq", 2, SAME, 0),
+		},
+		{
+			PACKED(VSHUFPS, "vshufps", 3, SAME, 1),
+			PACKED(VSHUFPD, "vshufpd", 3, SAME, 1),
+		},
+		{
+			{ 0 },
+			PACKED(VCVTTPD2DQ, "vcvttpd2dq", 2, DEST_XMM, 0),
+			PACKED(VCVTDQ2PD, "vcvtdq2pd", 2, SOURCE_XMM, 0),
+			PACKED(VCVTPD2DQ, "vcvtpd2dq", 2, DEST_XMM, 0),
+		},
+	};
+#undef PACKED
+	static const uint8_t opcodes[256]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		[0x14] = 0, [0x52] = 1, [0x53] = 2, [0x5a] = 3,
+		[0x5b] = 4, [0xc6] = 5, [0xe6] = 6,
+	};
+	const unsigned flags = code[prefix - 1];
+	const struct VexPackedRecord *row = &plans[opcodes[code[prefix]]][flags & 3];
 	const unsigned src = (~flags >> 3) & 15;
-	const bool shuffle = opcode == 0xc6;
-	if ((flags & 2) || (shuffle ? size < prefix + 3 : src != 0) ||
+	const bool three = row->operands == 3;
+	if (!row->operands || (!three && src) ||
+	    (row->output.immediate && size < prefix + 3) ||
 	    X86_OUTPUT_UNSUPPORTED(handle, false))
 		return false;
-
-	static const struct VectorOutputRow convert[2]
-		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
-		{ X86_INS_VCVTPS2PD, "vcvtps2pd", 1, { X86_GRP_AVX },
-		  { CS_AC_WRITE, CS_AC_READ }, 0 },
-		{ X86_INS_VCVTPD2PS, "vcvtpd2ps", 1, { X86_GRP_AVX },
-		  { CS_AC_WRITE, CS_AC_READ }, 0 },
-	};
-	static const struct VectorOutputRow shuffles[2]
-		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
-		{ X86_INS_VSHUFPS, "vshufps", 1, { X86_GRP_AVX },
-		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }, 1 },
-		{ X86_INS_VSHUFPD, "vshufpd", 1, { X86_GRP_AVX },
-		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }, 1 },
-	};
-	const unsigned ll = (flags >> 2) & 1, pd = flags & 1;
+	const unsigned ll = (flags >> 2) & 1;
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
 	const unsigned rex = 0x40 | rxb | (prefix == 2 ? 0 : (flags >> 4) & 8);
 	const unsigned mr = code[prefix + 1];
 	const unsigned dst = ((mr >> 3) & 7) | ((rxb & 4) << 1);
 	const unsigned rm = (mr & 7) | ((rxb & 1) << 3);
-	if (shuffle) {
-		const unsigned regs[] = { dst, src, rm };
-		return writeVectorRegisterWidths(code, insn, length, &shuffles[pd],
-						  prefix, ll, rex, ll, regs, 3, ll);
-	}
-	const unsigned regs[] = { dst, rm };
-	return writeVectorRegisterWidths(code, insn, length, &convert[pd],
-					  prefix, ll, rex, ll & !pd, regs, 2, ll & pd);
+	const unsigned regs[] = { dst, three ? src : rm, rm };
+	return writeVectorRegisterWidths(code, insn, length, &row->output,
+					  prefix, ll, rex,
+					  row->width == VEX_PACKED_DEST_XMM ? 0 : ll,
+					  regs, row->operands,
+					  row->width == VEX_PACKED_SOURCE_XMM ? 0 : ll);
 }
 
 /* The miss dispatcher checked the packed opcode and shortest extent.
@@ -597,7 +636,7 @@ writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length)
 {
 	if ((code[0] & 0xfe) == 0xc4)
-		return writeVexShuffleConvert(handle, code, size, code[0] == 0xc5 ? 2 : 3,
+		return writeVexPackedRegisters(handle, code, size, code[0] == 0xc5 ? 2 : 3,
 					      insn, length);
 
 	const bool packed_double = code[0] == 0x66;
@@ -692,4 +731,9 @@ writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 __asm__(".pushsection .cs_x86_scalar64_register_reserve,\"ax\",@progbits\n"
 	".p2align 4\n"
 	".fill 4476, 1, 0x90\n"
+	".popsection");
+
+__asm__(".pushsection .cs_x86_amd64_legacy_compare_text,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill 331, 1, 0x90\n"
 	".popsection");
