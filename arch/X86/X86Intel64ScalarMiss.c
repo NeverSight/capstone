@@ -141,14 +141,17 @@ static const struct X86SimpleOutput inc_dec_register[] = {
 #undef INC_DEC_ROW
 #undef INC_DEC_FLAGS
 
-/* The caller admitted FF /0 or /1 with a register-direct ModR/M. */
+/* The caller admitted FE or FF /0 or /1 with a register-direct ModR/M. */
 static inline __attribute__((always_inline)) bool writeIncDecRegister64(const uint8_t *code, cs_insn *insn,
 				  uint16_t *length, bool has_rex, uint8_t modrm)
 {
 	const uint8_t rex = has_rex ? code[0] : 0;
+	const uint8_t opcode = code[has_rex];
+	const bool byte = opcode == 0xfe;
 	const unsigned wide = (rex & 8) != 0;
+	const unsigned bank = byte ? has_rex : 2 + wide;
 	const struct X86SimpleRegister *reg =
-		&x86_simple_registers[2 + wide][((rex & 1) << 3) | (modrm & 7)];
+		&x86_simple_registers[bank][((rex & 1) << 3) | (modrm & 7)];
 	const struct X86SimpleOutput *row = &inc_dec_register[(modrm >> 3) & 1];
 	*length = insn->size = (uint16_t)(2 + has_rex);
 	insn->id = row->id;
@@ -160,9 +163,9 @@ static inline __attribute__((always_inline)) bool writeIncDecRegister64(const ui
 	__builtin_memset_inline(insn->op_str, 0, sizeof(insn->op_str));
 	memcpy(insn->op_str, reg->name, sizeof(reg->name));
 	if (insn->detail) {
-		writeDirectRegisterDetail64(insn->detail, row, 0xff, rex, modrm, reg->reg, 0);
+		writeDirectRegisterDetail64(insn->detail, row, opcode, rex, modrm, reg->reg, 0);
 		insn->detail->x86.encoding.modrm_offset = (uint8_t)(1 + has_rex);
-		insn->detail->x86.operands[0].size = (uint8_t)(4 << wide);
+		insn->detail->x86.operands[0].size = (uint8_t)(byte ? 1 : 4 << wide);
 	}
 	return true;
 }
@@ -267,7 +270,7 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 }
 
-static bool writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+static bool writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 				     cs_insn *insn, uint16_t *length);
 
 static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
@@ -292,11 +295,13 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 				return true;
 		}
 		const bool has_rex = (lead & 0xf0) == 0x40;
-		if (size >= 4u + has_rex && code[has_rex] == 0x0f &&
-		    code[1 + has_rex] == 0xc2 &&
-		    writeLegacyPackedCompare(handle, code, size, insn, length))
-			return true;
-		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
+		if (size >= 3u + has_rex && code[has_rex] == 0x0f) {
+			const unsigned opcode = code[1 + has_rex];
+			if ((opcode == 0x50 || (opcode == 0xc2 && size >= 4u + has_rex)) &&
+			    writeLatePackedOutput(handle, code, size, insn, length))
+				return true;
+		}
+		if (size >= 2u + has_rex && (code[has_rex] & 0xfe) == 0xfe) {
 			const uint8_t modrm = code[1 + has_rex];
 			if ((modrm & 0xf0) == 0xc0 &&
 			    !X86_OUTPUT_UNSUPPORTED(handle, false))
@@ -305,19 +310,25 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 		}
 		if ((lead & 0xfe) == 0xc4) {
 			const unsigned prefix = lead == 0xc5 ? 2 : 3;
-			if (size >= prefix + 2 && code[prefix] == 0xc2 &&
-			    (prefix == 2 || (code[1] & 31) == 1) &&
-			    writeVexCompare(handle, code, size, prefix, insn, length,
-					    x86_simple_registers[3]))
-				return true;
+			if (size >= prefix + 2 && (prefix == 2 || (code[1] & 31) == 1)) {
+				const unsigned opcode = code[prefix];
+				if (opcode == 0xc2 &&
+				    writeVexCompare(handle, code, size, prefix, insn, length,
+						    x86_simple_registers[3]))
+					return true;
+				if ((opcode == 0x5a || opcode == 0xc6) &&
+				    code[prefix + 1] >= 0xc0 &&
+				    writeLatePackedOutput(handle, code, size, insn, length))
+					return true;
+			}
 		}
 		if (lead == 0x66 && size >= 4) {
 			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
 			const unsigned end = 4 + (rex != 0);
 			if (size >= end && code[end - 3] == 0x0f) {
 				const unsigned op = code[end - 2];
-				if (op == 0xc2 && size > end &&
-				    writeLegacyPackedCompare(handle, code, size, insn, length))
+				if ((op == 0x50 || (op == 0xc2 && size > end)) &&
+				    writeLatePackedOutput(handle, code, size, insn, length))
 					return true;
 				if ((op & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
 				    !X86_OUTPUT_UNSUPPORTED(handle, false))
@@ -484,20 +495,119 @@ writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code, cs_insn *insn,
 }
 
 
+/* MOVMSK writes a 32-bit GPR even when a REX.W prefix is present. */
+static inline __attribute__((always_inline)) bool
+writeMoveMask64(cs_struct *handle, const uint8_t *code,
+		cs_insn *insn, uint16_t *length, unsigned pd,
+		unsigned end, uint8_t rex)
+{
+	/* The dispatcher checked the full plain or 66-prefixed encoding. */
+	const uint8_t modrm = code[end - 1];
+	if (modrm < 0xc0 || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+#define MOVMSK_ROW(insn_id, spelling, group) { \
+	.id = insn_id, .mnemonic = spelling, .groups = { group }, .group_count = 1, \
+	.operand_count = 2, .address_size = 8, \
+	.ops = { { 0, 4, CS_AC_WRITE }, { 0, 16, CS_AC_READ } }, \
+}
+	static const struct X86SimpleOutput rows[]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		MOVMSK_ROW(X86_INS_MOVMSKPS, "movmskps", X86_GRP_SSE1),
+		MOVMSK_ROW(X86_INS_MOVMSKPD, "movmskpd", X86_GRP_SSE2),
+	};
+#undef MOVMSK_ROW
+	const struct X86SimpleOutput *row = &rows[pd];
+	const unsigned number = (modrm & 7) | ((rex & 1) << 3);
+	const struct X86SimpleRegister *dst =
+		&x86_simple_registers[2][((modrm >> 3) & 7) | ((rex & 4) << 1)];
+
+	*length = insn->size = (uint16_t)end;
+	insn->id = row->id;
+	memcpy(insn->bytes, code, 3);
+	if (end > 3)
+		memcpy(insn->bytes + end - 3, code + end - 3, 3);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	memcpy(insn->op_str, dst->name, sizeof(dst->name));
+	char *out = insn->op_str + dst->length;
+	memcpy(out, ", ", 2);
+	writeVectorRegister(out + 2, 0, number);
+	if (insn->detail) {
+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		X86_fillSimpleDetail(insn->detail, row, 0x0f, rex, modrm,
+				     dst->reg, (uint16_t)(X86_REG_XMM0 + number));
+		cs_x86 *x = &insn->detail->x86;
+		x->prefix[2] = pd ? 0x66 : 0;
+		x->opcode[1] = 0x50;
+		x->encoding.modrm_offset = (uint8_t)(end - 1);
+	}
+	return true;
+}
+
+/* The caller checked a map-0F VEX prefix and a register ModR/M. */
+static inline __attribute__((always_inline)) bool
+writeVexShuffleConvert(cs_struct *handle, const uint8_t *code, size_t size,
+		       unsigned prefix, cs_insn *insn, uint16_t *length)
+{
+	const unsigned flags = code[prefix - 1], opcode = code[prefix];
+	const unsigned src = (~flags >> 3) & 15;
+	const bool shuffle = opcode == 0xc6;
+	if ((flags & 2) || (shuffle ? size < prefix + 3 : src != 0) ||
+	    X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	static const struct VectorOutputRow convert[2]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		{ X86_INS_VCVTPS2PD, "vcvtps2pd", 1, { X86_GRP_AVX },
+		  { CS_AC_WRITE, CS_AC_READ }, 0 },
+		{ X86_INS_VCVTPD2PS, "vcvtpd2ps", 1, { X86_GRP_AVX },
+		  { CS_AC_WRITE, CS_AC_READ }, 0 },
+	};
+	static const struct VectorOutputRow shuffles[2]
+		__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
+		{ X86_INS_VSHUFPS, "vshufps", 1, { X86_GRP_AVX },
+		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }, 1 },
+		{ X86_INS_VSHUFPD, "vshufpd", 1, { X86_GRP_AVX },
+		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }, 1 },
+	};
+	const unsigned ll = (flags >> 2) & 1, pd = flags & 1;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+	const unsigned rex = 0x40 | rxb | (prefix == 2 ? 0 : (flags >> 4) & 8);
+	const unsigned mr = code[prefix + 1];
+	const unsigned dst = ((mr >> 3) & 7) | ((rxb & 4) << 1);
+	const unsigned rm = (mr & 7) | ((rxb & 1) << 3);
+	if (shuffle) {
+		const unsigned regs[] = { dst, src, rm };
+		return writeVectorRegisterWidths(code, insn, length, &shuffles[pd],
+						  prefix, ll, rex, ll, regs, 3, ll);
+	}
+	const unsigned regs[] = { dst, rm };
+	return writeVectorRegisterWidths(code, insn, length, &convert[pd],
+					  prefix, ll, rex, ll & !pd, regs, 2, ll & pd);
+}
+
 /* The miss dispatcher checked the packed opcode and shortest extent.
  * Legacy packed comparisons accept eight aliases and keep a two-operand
  * read/modify/write destination. Encodings with additional prefixes use
  * the canonical decoder, as do explicit immediate and memory-SIB forms. */
 static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) bool
-writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
-			 cs_insn *insn, uint16_t *length)
+writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
+		     cs_insn *insn, uint16_t *length)
 {
+	if ((code[0] & 0xfe) == 0xc4)
+		return writeVexShuffleConvert(handle, code, size, code[0] == 0xc5 ? 2 : 3,
+					      insn, length);
+
 	const bool packed_double = code[0] == 0x66;
 	const unsigned lead = packed_double;
 	const uint8_t rex = (code[lead] & 0xf0) == 0x40 ? code[lead] : 0;
 	const unsigned opcode = lead + (rex != 0);
 	const unsigned header = opcode + 3;
 	const uint8_t modrm = code[header - 1];
+	if (code[opcode + 1] == 0x50)
+		return writeMoveMask64(handle, code, insn, length, packed_double, header, rex);
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
 	const bool memory = mod != 3, rip = !mod && rm == 5;
 	if (memory && rm == 4)
