@@ -1,0 +1,99 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -7547,3 +7547,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -7557,3 +7557,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -7572,3 +7572,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -7582,3 +7582,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38417,3 +38417,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38422,3 +38422,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -38427,3 +38427,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38437,3 +38437,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38442,3 +38442,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -38447,3 +38447,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38467,3 +38467,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38472,3 +38472,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -38477,3 +38477,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38487,3 +38487,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -38492,3 +38492,3 @@
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -38497,3 +38497,3 @@
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },

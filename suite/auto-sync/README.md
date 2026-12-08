@@ -165,6 +165,11 @@ The SSE4.1 and VEX extraction memory destinations are maintained by
 `suite/auto-sync/inc_patches/X86/07_extract_store_access.patch` and covered by
 `unit_x86_integer_vector_access`.
 
+The legacy, VEX, and EVEX half-vector memory transfer effects are maintained by
+`suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch` and covered by
+`unit_x86_integer_vector_access`. Regenerate the Intel and AT&T PE32
+`--plain-memory` and `--legacy-memory` outputs with `x86_vector_output`.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

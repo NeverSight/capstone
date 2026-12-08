@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
 	},
 	{
 		{ 0 },
-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
+		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
 	},
 	{
 		{ 0 },
@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
 	},
 	{
 		{ 0 },
-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
+		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
 	},
 	{
 		{ 0 },

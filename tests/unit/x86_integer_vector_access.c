@@ -240,6 +240,58 @@ static bool check_extract_stores(csh handle, bool wide, bool att)
 	return true;
 }
 
+static bool check_half_vector_memory(csh handle, bool att)
+{
+	const uint8_t prefixes[][5] = {
+		{ 0x0f }, { 0x66, 0x0f },
+		{ 0xc5, 0xf8 }, { 0xc5, 0xf9 },
+		{ 0x62, 0xf1, 0x7c, 0x08 }, { 0x62, 0xf1, 0xfd, 0x08 },
+	};
+	const uint8_t lengths[] = { 1, 2, 2, 2, 4, 4 };
+	const x86_insn ids[][4] = {
+		{ X86_INS_MOVLPS, X86_INS_MOVLPD, X86_INS_MOVHPS, X86_INS_MOVHPD },
+		{ X86_INS_VMOVLPS, X86_INS_VMOVLPD, X86_INS_VMOVHPS, X86_INS_VMOVHPD },
+	};
+	cs_insn *record = cs_malloc(handle);
+	if (!record)
+		return false;
+	bool ok = true;
+	for (unsigned prefix = 0; prefix < sizeof(lengths) && ok; ++prefix) {
+		const bool vex = prefix >= 2;
+		for (unsigned form = 0; form < 4 && ok; ++form) {
+			const bool store = (form & 1) != 0;
+			uint8_t code[8];
+			const unsigned head = lengths[prefix];
+			memcpy(code, prefixes[prefix], head);
+			code[head] = 0x12 + (form & 2) * 2 + store;
+			code[head + 1] = 0x0b;
+			const unsigned operands = 2 + (vex && !store);
+			const unsigned memory_index = att == store ? operands - 1 : 0;
+			const unsigned dest_index = att ? operands - 1 : 0;
+			const uint8_t *cursor = code;
+			size_t size = head + 2;
+			uint64_t address = 0x1000;
+			ok = cs_disasm_iter(handle, &cursor, &size, &address,
+					    record) && size == 0;
+			if (ok) {
+				const cs_x86 *x86 = &record->detail->x86;
+				const cs_x86_op *mem = &x86->operands[memory_index];
+				const unsigned id = ids[vex][(form & 2) | (prefix & 1)];
+				ok = record->id == id && x86->op_count == operands &&
+				     mem->type == X86_OP_MEM && mem->size == 8 &&
+				     mem->access == (store ? CS_AC_WRITE : CS_AC_READ) &&
+				     x86->operands[dest_index].access ==
+					     (store || vex ? CS_AC_WRITE : CS_AC_READ_WRITE);
+			}
+			if (!ok)
+				fprintf(stderr, "half-vector memory access: prefix %u form %u (%u operands)\n",
+					prefix, form, record->detail->x86.op_count);
+		}
+	}
+	cs_free(record, 1);
+	return ok;
+}
+
 int main(void)
 {
 	const cs_mode modes[] = { CS_MODE_32, CS_MODE_64 };
@@ -257,7 +309,8 @@ int main(void)
 				continue;
 			ok = err == CS_ERR_OK &&
 			     check_moves(handle, i != 0, att != 0) &&
-			     check_extract_stores(handle, i != 0, att != 0);
+			     check_extract_stores(handle, i != 0, att != 0) &&
+			     check_half_vector_memory(handle, att != 0);
 			if (ok && att && i == 0)
 				ok = check_att_ymm_memory(handle);
 		}

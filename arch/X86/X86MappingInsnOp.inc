@@ -7545,7 +7545,7 @@
 
 {	/* X86_MOVHPDmr, X86_INS_MOVHPD: movhpd */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_MOVHPDrm, X86_INS_MOVHPD: movhpd */
@@ -7555,7 +7555,7 @@
 
 {	/* X86_MOVHPSmr, X86_INS_MOVHPS: movhps */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_MOVHPSrm, X86_INS_MOVHPS: movhps */
@@ -7570,7 +7570,7 @@
 
 {	/* X86_MOVLPDmr, X86_INS_MOVLPD: movlpd */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_MOVLPDrm, X86_INS_MOVLPD: movlpd */
@@ -7580,7 +7580,7 @@
 
 {	/* X86_MOVLPSmr, X86_INS_MOVLPS: movlps */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_MOVLPSrm, X86_INS_MOVLPS: movlps */
@@ -38415,17 +38415,17 @@
 
 {	/* X86_VMOVHPDZ128mr, X86_INS_VMOVHPD: vmovhpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPDZ128rm, X86_INS_VMOVHPD: vmovhpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPDmr, X86_INS_VMOVHPD: vmovhpd */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPDrm, X86_INS_VMOVHPD: vmovhpd */
@@ -38435,17 +38435,17 @@
 
 {	/* X86_VMOVHPSZ128mr, X86_INS_VMOVHPS: vmovhps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPSZ128rm, X86_INS_VMOVHPS: vmovhps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPSmr, X86_INS_VMOVHPS: vmovhps */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVHPSrm, X86_INS_VMOVHPS: vmovhps */
@@ -38465,17 +38465,17 @@
 
 {	/* X86_VMOVLPDZ128mr, X86_INS_VMOVLPD: vmovlpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPDZ128rm, X86_INS_VMOVLPD: vmovlpd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPDmr, X86_INS_VMOVLPD: vmovlpd */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPDrm, X86_INS_VMOVLPD: vmovlpd */
@@ -38485,17 +38485,17 @@
 
 {	/* X86_VMOVLPSZ128mr, X86_INS_VMOVLPS: vmovlps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPSZ128rm, X86_INS_VMOVLPS: vmovlps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPSmr, X86_INS_VMOVLPS: vmovlps */
 	0,
-	{ CS_AC_READ, CS_AC_READ, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, 0 }
 },
 
 {	/* X86_VMOVLPSrm, X86_INS_VMOVLPS: vmovlps */
