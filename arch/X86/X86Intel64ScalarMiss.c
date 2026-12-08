@@ -265,6 +265,9 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 }
 
+static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
+				       cs_insn *insn, uint16_t *length);
+
 static bool writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
 			    unsigned prefix, cs_insn *insn, uint16_t *length,
 			    const struct X86SimpleRegister *address_regs);
@@ -276,8 +279,13 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
 		const unsigned lead = code[0];
-		if (lead == 0x62 && writeMixedEvexRegisters(handle, code, size, insn, length))
-			return true;
+		if (lead == 0x62) {
+			if (size >= 7 && code[4] == 0xc2 && code[5] >= 0xc0 &&
+			    writeEvexCompareRegisters(handle, code, insn, length))
+				return true;
+			if (writeMixedEvexRegisters(handle, code, size, insn, length))
+				return true;
+		}
 		const bool has_rex = (lead & 0xf0) == 0x40;
 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
 			const uint8_t modrm = code[1 + has_rex];
@@ -386,6 +394,77 @@ writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
 		x86->avx_cc = record->condition;
 		x86->encoding.imm_offset = (uint8_t)immediate;
 		x86->encoding.imm_size = 1;
+	}
+	return true;
+}
+
+/* The caller checked the EVEX opcode, a register ModR/M and seven bytes. */
+static __attribute__((noinline)) bool
+writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code, cs_insn *insn,
+			  uint16_t *length)
+{
+	const unsigned flags = code[2], evex = code[3];
+	const bool sae = (evex & 0x10) != 0;
+	const unsigned width = flags & 0x87, predicate = code[6];
+	if ((code[1] & 0x9f) != 0x91 || (width != 0x04 && width != 0x85) ||
+	    (evex & 0x87) || (!sae && (evex & 0x60) != 0x40) ||
+	    predicate >= 32 || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	/* EVEX.b on a register form selects the 512-bit SAE opcode. */
+	const unsigned w = flags >> 7, rxb = (~(unsigned)code[1] >> 5) & 7;
+	const unsigned dst = (code[5] >> 3) & 7;
+	const unsigned src = ((~flags >> 3) & 15) | ((~evex & 8) << 1);
+	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
+	const struct VexComparePredicate *record = &vex_compare[w][predicate];
+
+	insn->id = record->output.id;
+	*length = insn->size = 7;
+	memcpy(insn->bytes, code, 4);
+	memcpy(insn->bytes + 3, code + 3, 4);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, record->output.mnemonic,
+	       sizeof(record->output.mnemonic));
+
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	out[0] = 'k';
+	out[1] = (char)('0' + dst);
+	memcpy(out + 2, ", ", 2);
+	out = writeVectorRegister(out + 4, 2, src);
+	memcpy(out, ", ", 2);
+	out = writeVectorRegister(out + 2, 2, rm);
+	if (sae)
+		memcpy(out, ", {sae}", sizeof(", {sae}"));
+
+	if (insn->detail) {
+		cs_detail *detail = insn->detail;
+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+		detail->groups[0] = X86_GRP_AVX512;
+		detail->groups_count = 1;
+		cs_x86 *x86 = &detail->x86;
+		memcpy(x86->opcode, code, 4);
+		x86->rex = (uint8_t)(0x40 | (w << 3) | rxb);
+		x86->addr_size = 8;
+		x86->modrm = code[5];
+		x86->encoding.modrm_offset = 5;
+		x86->encoding.imm_offset = 6;
+		x86->encoding.imm_size = 1;
+		x86->avx_cc = record->condition;
+		x86->avx_sae = sae;
+		x86->op_count = 3;
+		x86->operands[0].type = X86_OP_REG;
+		x86->operands[0].reg = (x86_reg)(X86_REG_K0 + dst);
+		x86->operands[0].size = (uint8_t)(2 - w);
+		x86->operands[0].access = CS_AC_WRITE;
+		x86->operands[1].type = X86_OP_REG;
+		x86->operands[1].reg = (x86_reg)(X86_REG_ZMM0 + src);
+		x86->operands[1].size = 64;
+		x86->operands[1].access = CS_AC_READ;
+		x86->operands[2].type = X86_OP_REG;
+		x86->operands[2].reg = (x86_reg)(X86_REG_ZMM0 + rm);
+		x86->operands[2].size = 64;
+		x86->operands[2].access = CS_AC_READ;
 	}
 	return true;
 }
