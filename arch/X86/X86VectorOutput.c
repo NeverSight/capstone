@@ -9,6 +9,15 @@
 	!defined(_WIN32_WCE)
 #include "X86SimpleOutput.h"
 #include "X86EvexAdmission.h"
+
+#ifdef X86_VECTOR_REGISTER_TOKENS
+/* Preserve the following backends' offsets after shrinking register output. */
+__asm__(".pushsection .text,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill 48, 1, 0x90\n"
+	".popsection");
+#endif
+
 struct PaddingOutput {
 	unsigned id;
 	uint8_t length;

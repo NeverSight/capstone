@@ -7,7 +7,6 @@
 #include "X86VectorRegisterWriter.h"
 
 #ifdef X86_VECTOR_REGISTER_TOKENS
-#include "X86UnsignedImmediate.h"
 /* The fixed register rows contain two or three operands. Their spellings
  * and optional immediate fit in the already cleared public operand buffer. */
 static inline char *appendVectorRegisterToken(char *out,
@@ -33,6 +32,23 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
 }
 #endif
 
+/* The only immediate in these register rows is an unsigned byte. */
+static inline void appendVectorImmediate(char *out, uint8_t value)
+{
+	memcpy(out, ", ", 2);
+	out += 2;
+	if (value <= HEX_THRESHOLD) {
+		*out = (char)('0' + value);
+	} else {
+		static const char digits[] = "0123456789abcdef";
+		memcpy(out, "0x", 2);
+		out += 2;
+		if (value >= 16)
+			*out++ = digits[value >> 4];
+		*out = digits[value & 15];
+	}
+}
+
 static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 				 uint16_t *insn_size,
 				 const struct VectorOutputRow *row,
@@ -43,7 +59,14 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	const unsigned len = prefix + 2 + row->immediate;
 	*insn_size = insn->size = (uint16_t)len;
 	insn->id = row->id;
+#ifdef X86_VECTOR_REGISTER_TOKENS
+	/* The VEX and EVEX register forms contain 4 to 7 bytes. Copy the
+	 * leading and trailing words without reading beyond the instruction. */
+	memcpy(insn->bytes, code, 4);
+	memcpy(insn->bytes + len - 4, code + len - 4, 4);
+#else
 	memcpy(insn->bytes, code, len);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -66,21 +89,8 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	}
 #endif
 #ifndef X86_VECTOR_REGISTER_TOKENS
-	if (row->immediate) {
-		const unsigned value = code[prefix + 2];
-		memcpy(out, ", ", 2);
-		out += 2;
-		if (value <= HEX_THRESHOLD) {
-			*out = (char)('0' + value);
-		} else {
-			static const char digits[] = "0123456789abcdef";
-			memcpy(out, "0x", 2);
-			out += 2;
-			if (value >= 16)
-				*out++ = digits[value >> 4];
-			*out = digits[value & 15];
-		}
-	}
+	if (row->immediate)
+		appendVectorImmediate(out, code[prefix + 2]);
 #endif
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
@@ -88,7 +98,13 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 		memcpy(d->groups, row->groups, sizeof(row->groups));
 		d->groups_count = row->group_count;
 		cs_x86 *x = &d->x86;
+#ifdef X86_VECTOR_REGISTER_TOKENS
+		/* The prefix has 2 to 4 bytes. The rest of opcode stays zero. */
+		memcpy(x->opcode, code, 2);
+		memcpy(x->opcode + prefix - 2, code + prefix - 2, 2);
+#else
 		memcpy(x->opcode, code, prefix);
+#endif
 		x->addr_size = 8;
 		x->rex = (uint8_t)rex;
 		x->modrm = code[prefix + 1];
@@ -122,10 +138,8 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 		}
 	}
 #ifdef X86_VECTOR_REGISTER_TOKENS
-	if (row->immediate) {
-		memcpy(out, ", ", 2);
-		writeUnsignedImmediate(out + 2, code[prefix + 2]);
-	}
+	if (row->immediate)
+		appendVectorImmediate(out, code[prefix + 2]);
 #endif
 	return true;
 }
