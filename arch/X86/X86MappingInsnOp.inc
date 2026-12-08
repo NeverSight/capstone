@@ -16325,147 +16325,147 @@
 
 {	/* X86_VCMPPDZ128rmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmbi_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmbi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmi_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ128rri, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ128rri_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rri_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ128rrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmbi_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmbi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmi_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rri, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZ256rri_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rri_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZ256rrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrmbi_alt, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZrmbi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZrmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrmi, X86_INS_VCMP: vcmp */
 	0,
-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrmi_alt, X86_INS_VCMPPD: vcmppd */
@@ -16475,12 +16475,12 @@
 
 {	/* X86_VCMPPDZrmi_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZrmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrri, X86_INS_VCMP: vcmp */
@@ -16495,7 +16495,7 @@
 
 {	/* X86_VCMPPDZrri_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZrrib, X86_INS_VCMP: vcmp */
@@ -16510,17 +16510,17 @@
 
 {	/* X86_VCMPPDZrrib_altk, X86_INS_VCMPPD: vcmppd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPDZrribk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDZrrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPDrmi, X86_INS_VCMP: vcmp */
@@ -16565,147 +16565,147 @@
 
 {	/* X86_VCMPPSZ128rmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmbi_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmbi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmi_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ128rri, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ128rri_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rri_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ128rrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmbi_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmbi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmi_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rri, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZ256rri_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rri_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZ256rrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrmbi, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrmbi_alt, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZrmbi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZrmbik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrmi, X86_INS_VCMP: vcmp */
 	0,
-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrmi_alt, X86_INS_VCMPPS: vcmpps */
@@ -16715,12 +16715,12 @@
 
 {	/* X86_VCMPPSZrmi_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZrmik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrri, X86_INS_VCMP: vcmp */
@@ -16735,7 +16735,7 @@
 
 {	/* X86_VCMPPSZrri_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZrrib, X86_INS_VCMP: vcmp */
@@ -16750,17 +16750,17 @@
 
 {	/* X86_VCMPPSZrrib_altk, X86_INS_VCMPPS: vcmpps */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPPSZrribk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSZrrik, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPPSrmi, X86_INS_VCMP: vcmp */
@@ -16790,12 +16790,12 @@
 
 {	/* X86_VCMPSDZrm_Int, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrm_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrmi_alt, X86_INS_VCMPSD: vcmpsd */
@@ -16805,7 +16805,7 @@
 
 {	/* X86_VCMPSDZrmi_altk, X86_INS_VCMPSD: vcmpsd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSDZrr, X86_INS_VCMPSD: vcmp${cc}sd	$dst $src1 $src2 */
@@ -16815,32 +16815,32 @@
 
 {	/* X86_VCMPSDZrr_Int, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrr_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrrb_Int, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrrb_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSDZrrb_alt, X86_INS_VCMPSD: vcmpsd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSDZrrb_altk, X86_INS_VCMPSD: vcmpsd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSDZrri_alt, X86_INS_VCMPSD: vcmpsd */
@@ -16850,7 +16850,7 @@
 
 {	/* X86_VCMPSDZrri_altk, X86_INS_VCMPSD: vcmpsd */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSDrm, X86_INS_VCMP: vcmp */
@@ -16890,12 +16890,12 @@
 
 {	/* X86_VCMPSSZrm_Int, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSSZrm_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSSZrmi_alt, X86_INS_VCMPSS: vcmpss */
@@ -16905,7 +16905,7 @@
 
 {	/* X86_VCMPSSZrmi_altk, X86_INS_VCMPSS: vcmpss */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSSZrr, X86_INS_VCMPSS: vcmp${cc}ss	$dst $src1 $src2 */
@@ -16920,27 +16920,27 @@
 
 {	/* X86_VCMPSSZrr_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSSZrrb_Int, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSSZrrb_Intk, X86_INS_VCMP: vcmp */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, 0 }
 },
 
 {	/* X86_VCMPSSZrrb_alt, X86_INS_VCMPSS: vcmpss */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSSZrrb_altk, X86_INS_VCMPSS: vcmpss */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSSZrri_alt, X86_INS_VCMPSS: vcmpss */
@@ -16950,7 +16950,7 @@
 
 {	/* X86_VCMPSSZrri_altk, X86_INS_VCMPSS: vcmpss */
 	0,
-	{ 0 }
+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
 },
 
 {	/* X86_VCMPSSrm, X86_INS_VCMP: vcmp */

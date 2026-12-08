@@ -902,6 +902,106 @@ static bool check_timestamp_writes(csh handle)
 	return true;
 }
 
+#ifndef CAPSTONE_X86_REDUCE
+enum evex_compare_source {
+	COMPARE_REGISTER,
+	COMPARE_MEMORY,
+	COMPARE_BROADCAST,
+	COMPARE_SAE,
+};
+
+static bool check_evex_float_compare_case(csh handle, cs_insn *insn,
+					  cs_mode mode, uint8_t format,
+					  unsigned ll,
+					  enum evex_compare_source form,
+					  bool masked, uint8_t predicate)
+{
+	static const x86_reg src[] = { X86_REG_XMM2, X86_REG_YMM2,
+				       X86_REG_ZMM2 };
+	static const x86_reg rm[] = { X86_REG_XMM3, X86_REG_YMM3,
+				      X86_REG_ZMM3 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RAX : X86_REG_EAX;
+	const bool memory = form == COMPARE_MEMORY || form == COMPARE_BROADCAST;
+	const bool embedded = form == COMPARE_BROADCAST || form == COMPARE_SAE;
+	const uint8_t flags = 0x08 | (ll << 5) | (embedded << 4) | masked;
+	const uint8_t bytes[] = {
+		0x62,	   0xf1, 0x68 | format,
+		flags,	   0xc2, memory ? 0x30 : 0xf3,
+		predicate,
+	};
+	const uint8_t *code = bytes;
+	size_t left = sizeof(bytes);
+	uint64_t address = 0x1000;
+	if (!cs_disasm_iter(handle, &code, &left, &address, insn) || left)
+		return false;
+
+	const cs_x86 *x = &insn->detail->x86;
+	bool dst = false, mask = false, first = false, second = false;
+	for (unsigned i = 0; i < x->op_count; ++i) {
+		const cs_x86_op *op = &x->operands[i];
+		if (op->type == X86_OP_REG && op->reg == X86_REG_K6)
+			dst = op->access == CS_AC_WRITE;
+		if (op->type == X86_OP_REG && op->reg == X86_REG_K1)
+			mask = op->access == CS_AC_READ;
+		if (op->type == X86_OP_REG && op->reg == src[ll])
+			first = op->access == CS_AC_READ;
+		if ((!memory && op->type == X86_OP_REG && op->reg == rm[ll]) ||
+		    (memory && op->type == X86_OP_MEM && op->mem.base == base))
+			second = op->access == CS_AC_READ;
+		if (op->type == X86_OP_IMM && op->access)
+			return false;
+	}
+	cs_regs reads, writes;
+	uint8_t nr, nw;
+	return dst && mask == masked && first && second && !x->eflags &&
+	       cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
+		       CS_ERR_OK &&
+	       nr == 2 + masked && nw == 1 && writes[0] == X86_REG_K6;
+}
+
+static bool check_evex_float_compare(csh handle, cs_mode mode, bool att)
+{
+	static const uint8_t formats[] = {
+		0x04, /* packed single */
+		0x85, /* packed double */
+		0x06, /* scalar single */
+		0x87, /* scalar double */
+	};
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool success = true;
+	for (unsigned f = 0; f < sizeof(formats); ++f) {
+		const bool scalar = f >= 2;
+		for (unsigned ll = 0; ll < (scalar ? 1u : 3u); ++ll) {
+			for (unsigned form = 0; form <= COMPARE_SAE; ++form) {
+				if ((scalar && form == COMPARE_BROADCAST) ||
+				    (!scalar && form == COMPARE_SAE && ll != 2))
+					continue;
+				for (unsigned mask = 0; mask < 2; ++mask) {
+					for (unsigned imm = 1; imm <= 33;
+					     imm += 32) {
+						if (check_evex_float_compare_case(
+							    handle, insn, mode,
+							    formats[f], ll,
+							    form, mask, imm))
+							continue;
+						fprintf(stderr,
+							"EVEX float compare access: mode=%u AT&T=%u format=%02x LL=%u form=%u mask=%u immediate=%u\n",
+							mode, att, formats[f],
+							ll, form, mask, imm);
+						success = false;
+						goto done;
+					}
+				}
+			}
+		}
+	}
+done:
+	cs_free(insn, 1);
+	return success;
+}
+#endif
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -920,5 +1020,19 @@ int main(void)
 		       check_near_indirect_access(handle) && check_vzero_access(handle) &&
 		       check_timestamp_writes(handle);
 	cs_close(&handle);
+#ifndef CAPSTONE_X86_REDUCE
+	for (unsigned m = 0; m < 2; ++m) {
+		const cs_mode mode = m ? CS_MODE_64 : CS_MODE_32;
+		if (cs_open(CS_ARCH_X86, mode, &handle) != CS_ERR_OK)
+			return 1;
+		cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
+		success &= check_evex_float_compare(handle, mode, false);
+#ifndef CAPSTONE_X86_ATT_DISABLE
+		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+		success &= check_evex_float_compare(handle, mode, true);
+#endif
+		cs_close(&handle);
+	}
+#endif
 	return success ? 0 : 1;
 }

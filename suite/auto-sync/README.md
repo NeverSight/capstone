@@ -170,6 +170,10 @@ The legacy, VEX, and EVEX half-vector memory transfer effects are maintained by
 `unit_x86_integer_vector_access`. Regenerate the Intel and AT&T PE32
 `--plain-memory` and `--legacy-memory` outputs with `x86_vector_output`.
 
+The EVEX packed and scalar floating-point comparison access rows are
+maintained by `suite/auto-sync/inc_patches/X86/09_evex_float_compare_access.patch`
+and covered by `unit_x86_reg_access` in Intel and AT&T syntax.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
