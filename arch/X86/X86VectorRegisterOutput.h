@@ -49,12 +49,21 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
 	}
 }
 
+#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
+static inline __attribute__((always_inline)) bool
+writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
+#else
 static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+#endif
 				 uint16_t *insn_size,
 				 const struct VectorOutputRow *row,
 				 unsigned prefix, unsigned ll, unsigned rex,
 				 unsigned first_ll, const unsigned *regs,
-				 unsigned reg_count)
+				 unsigned reg_count
+#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
+				 , unsigned last_ll
+#endif
+)
 {
 	const unsigned len = prefix + 2 + row->immediate;
 	*insn_size = insn->size = (uint16_t)len;
@@ -85,7 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
 	for (unsigned n = 1; n != reg_count; ++n) {
 		memcpy(out, ", ", 2);
-		out = writeVectorRegister(out + 2, ll, regs[n]);
+#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
+		const unsigned width = n == reg_count - 1 ? last_ll : ll;
+#else
+		const unsigned width = ll;
+#endif
+		out = writeVectorRegister(out + 2, width, regs[n]);
 	}
 #endif
 #ifndef X86_VECTOR_REGISTER_TOKENS
@@ -121,7 +135,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 		for (unsigned n = 0; n != reg_count; ++n) {
 			cs_x86_op *op = &x->operands[n];
 			op->type = X86_OP_REG;
+#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
+			const unsigned width = n == 0 ? first_ll :
+					       n == reg_count - 1 ? last_ll : ll;
+#else
 			const unsigned width = n == 0 ? first_ll : ll;
+#endif
 			op->reg = (x86_reg)(bases[width] + regs[n]);
 			op->access = (cs_ac_type)row->access[n];
 			op->size = (uint8_t)(16 << width);
@@ -143,5 +162,6 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 #endif
 	return true;
 }
+
 
 #endif

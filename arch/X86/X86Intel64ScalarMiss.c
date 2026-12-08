@@ -104,7 +104,9 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
 
 #pragma clang section text = ".cs_x86_scalar64_register_miss_text" rodata = ".cs_x86_scalar64_register_miss_rodata"
 
-#include "X86VectorRegisterWriter.h"
+#define X86_MIXED_EVEX_REGISTER_WIDTHS
+#include "X86VectorRegisterOutput.h"
+#undef X86_MIXED_EVEX_REGISTER_WIDTHS
 
 static inline __attribute__((always_inline)) void
 writeDirectRegisterDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
@@ -220,6 +222,49 @@ static inline __attribute__((always_inline)) bool writeXmmGprRegister64(const ui
 	return true;
 }
 
+/* Read the plain register EVEX forms that have different operand widths.
+ * The register writer uses each admitted operand width for text and detail. */
+static inline __attribute__((always_inline)) bool
+writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *length)
+{
+	if (size < 6 || code[5] < 0xc0 || (code[3] & 0x97))
+		return false;
+	const unsigned ll = code[3] >> 5;
+	if (!ll || ll == 3)
+		return false;
+	const unsigned key = ((code[1] & 15) << 8) | code[4], flags = code[2];
+	const bool narrow = key == 0x235 && flags == 0x7e && (code[3] & 8);
+	const bool insert = (key == 0x338 || (key == 0x33a && ll == 2)) &&
+			    size >= 7 && (flags & 0x87) == 0x85;
+	if ((!narrow && !insert) || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+			     (~(unsigned)code[1] & 16);
+	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
+	if (narrow) {
+		const unsigned regs[] = { rm, reg };
+		static const struct VectorOutputRow row = {
+			X86_INS_VPMOVQD, "vpmovqd", 0, { 0 }, { CS_AC_WRITE, CS_AC_READ }, 0
+		};
+		return writeVectorRegisterWidths(code, insn, length, &row,
+						 4, ll, 0x40 | rxb, ll - 1, regs, 2, ll);
+	}
+	const unsigned src = ((~flags >> 3) & 15) | ((~code[3] & 8) << 1);
+	const unsigned regs[] = { reg, src, rm };
+	const unsigned larger = key == 0x33a;
+	static const struct VectorOutputRow insertions[] = {
+		{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
+		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
+		{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
+		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
+	};
+	return writeVectorRegisterWidths(code, insn, length, &insertions[larger],
+					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
+}
+
 static CS_PRESERVE_MOST __attribute__((noinline)) bool
 decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			 cs_insn *insn, uint16_t *length, cs_record_request request)
@@ -227,6 +272,8 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
 		const unsigned lead = code[0];
+		if (lead == 0x62 && writeMixedEvexRegisters(handle, code, size, insn, length))
+			return true;
 		const bool has_rex = (lead & 0xf0) == 0x40;
 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
 			const uint8_t modrm = code[1 + has_rex];
