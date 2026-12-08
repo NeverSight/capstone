@@ -24,11 +24,22 @@ static void writeRelativeHex(char *out, uint64_t value)
 	const __m128i ascii = _mm_add_epi8(
 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
+	const unsigned leading = CountLeadingZeros_64(value) / 4;
+	memcpy(out, "0x", 2);
+#ifdef X86_AMD64_PACKED_HEX
+	/* Shift the short spelling in a register before storing. A 64-bit
+	 * branch target still uses the full-width path below. */
+	if (value <= UINT32_MAX) {
+		const uint64_t low = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
+		const uint64_t digits = low >> ((leading - 8) * 8);
+		memcpy(out + 2, &digits, sizeof(digits));
+		return;
+	}
+#endif
 	char digits[32];
 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
-	memcpy(out, "0x", 2);
-	memcpy(out + 2, digits + CountLeadingZeros_64(value) / 4, 16);
+	memcpy(out + 2, digits + leading, 16);
 }
 #define X86_FIXED_RELATIVE_HEX writeRelativeHex
 #endif
@@ -273,7 +284,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			memcpy(insn->op_str + 2, p, (size_t)(end - p));
 #endif
 		}
+#ifdef X86_AMD64_PACKED_HEX
+		/* Relative instructions consist of opcode bytes followed by
+		 * a single signed byte or a four-byte displacement. */
+		memcpy(insn->bytes, code, 2);
+		if (row->imm_size == 4)
+			memcpy(insn->bytes + row->imm_offset, bytes, 4);
+#else
 		memcpy(insn->bytes, code, length);
+#endif
 		*insn_size = insn->size = length;
 	} else {
 		const unsigned width = (opcode & 1) ? ((rex & 8) ? 3 : 2) :

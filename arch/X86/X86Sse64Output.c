@@ -12,7 +12,7 @@
 __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
     ".subsection 1\n"
 #ifdef X86_AMD64_PACKED_HEX
-    ".fill 104, 1, 0x90\n"
+    ".fill 24, 1, 0x90\n"
 #else
     ".fill 128, 1, 0x90\n"
 #endif
