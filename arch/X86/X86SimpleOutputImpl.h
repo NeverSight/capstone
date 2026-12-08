@@ -11,6 +11,26 @@
 #include <emmintrin.h>
 #include "../../MathExtras.h"
 
+#ifdef X86_I386_PACKED_RELATIVE
+/* A PE32 target fits in eight nibbles. Drop the leading zero digits in
+ * a register and store the result without a stack round trip. */
+static void writeRelativeHex32(char *out, uint32_t value)
+{
+	const __m128i bytes = _mm_cvtsi32_si128((int)__builtin_bswap32(value));
+	const __m128i nibbles = _mm_and_si128(
+		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
+		_mm_set1_epi8(15));
+	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
+	const __m128i ascii = _mm_add_epi8(
+		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
+		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
+	const unsigned leading = CountLeadingZeros_32(value) / 4;
+	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
+	memcpy(out, "0x", 2);
+	memcpy(out + 2, &digits, sizeof(digits));
+}
+#define X86_FIXED_RELATIVE_HEX writeRelativeHex32
+#else
 /* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
  * the zero-filled tail to copy its significant digits directly to op_str. */
 static void writeRelativeHex(char *out, uint64_t value)
@@ -42,6 +62,7 @@ static void writeRelativeHex(char *out, uint64_t value)
 	memcpy(out + 2, digits + leading, 16);
 }
 #define X86_FIXED_RELATIVE_HEX writeRelativeHex
+#endif
 #endif
 
 #ifdef X86_MEMORY32_OUTPUT
@@ -294,7 +315,14 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		if (row->imm_size == 4)
 			memcpy(insn->bytes + row->imm_offset, bytes, 4);
 #else
+#ifdef X86_I386_PACKED_RELATIVE
+		/* Admission checked the opcode and the whole displacement. */
+		memcpy(insn->bytes, code, 2);
+		if (row->imm_size == 4)
+			memcpy(insn->bytes + row->imm_offset, bytes, 4);
+#else
 		memcpy(insn->bytes, code, length);
+#endif
 #endif
 		*insn_size = insn->size = length;
 	} else {

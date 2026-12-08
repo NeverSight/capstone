@@ -1278,7 +1278,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_OUTLINE_PACKED_HEX>")
         # The i386 base-memory reader has already determined its SIB and displacement lengths.
         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS;X86_I386_PACKED_RELATIVE>")
         # The x86-64 batch scanner needs the instruction address only on fallback.
         set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")

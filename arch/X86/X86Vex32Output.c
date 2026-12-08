@@ -6,6 +6,13 @@
 #if defined(__ELF__) && defined(__clang__)
 #pragma clang section text=".cs_x86_i386_text" rodata=".cs_x86_i386_rodata"
 #endif
+#ifdef X86_I386_PACKED_RELATIVE
+/* Preserve the following mixed-backend text addresses. */
+__asm__(".pushsection .cs_x86_i386_text,\"ax\",@progbits\n"
+    ".subsection 1\n"
+    ".fill 16, 1, 0x90\n"
+    ".popsection");
+#endif
 #include "../../cs_priv.h"
 #include "X86ScanAdapter.h"
 #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
