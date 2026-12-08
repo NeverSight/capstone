@@ -10,6 +10,34 @@ struct X86SseRegisterOutput {
 	bool base_memory;
 };
 #ifndef X86_PACKED_MEMORY_TYPE_ONLY
+
+#ifdef X86_AMD64_PACKED_HEX
+/* The caller has checked the entire encoding. Two overlapping copies preserve
+ * the bytes outside the admitted record, including at an input page boundary. */
+static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
+				      unsigned length)
+{
+	if (length >= 8) {
+		uint64_t first, last;
+		unsigned tail = length - 8;
+		memcpy(&first, code, sizeof(first));
+		memcpy(&last, code + tail, sizeof(last));
+		memcpy(out, &first, sizeof(first));
+		memcpy(out + tail, &last, sizeof(last));
+	} else if (length >= 4) {
+		uint32_t first, last;
+		unsigned tail = length - 4;
+		memcpy(&first, code, sizeof(first));
+		memcpy(&last, code + tail, sizeof(last));
+		memcpy(out, &first, sizeof(first));
+		memcpy(out + tail, &last, sizeof(last));
+	} else {
+		/* The shortest packed encoding is the three-byte SSE form. */
+		memcpy(out, code, 2);
+		out[2] = code[2];
+	}
+}
+#endif
 static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 			      uint16_t *insn_size,
 			      const struct X86SseRegisterOutput *entry,
@@ -34,7 +62,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 	const struct X86SimpleOutput *row = &entry->output;
 	insn->size = *insn_size = (uint16_t)length;
 	insn->id = row->id;
+#ifdef X86_AMD64_PACKED_HEX
+	copyPackedEncoding(insn->bytes, code, length);
+#else
 	memcpy(insn->bytes, code, insn->size);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -66,7 +98,12 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
 		memcpy(out, "rip", 3);
 		out += 3;
 	} else {
+#ifdef X86_AMD64_PACKED_HEX
+		/* The register table pads the name with zeroes. */
+		memcpy(out, base->name, sizeof(base->name));
+#else
 		memcpy(out, base->name, base->length);
+#endif
 		out += base->length;
 	}
 #ifdef X86_AMD64_PACKED_HEX
