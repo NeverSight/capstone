@@ -18,6 +18,10 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
 #endif
     ".popsection");
 #endif
+#ifdef X86_AMD64_PACKED_HEX
+#define X86_AMD64_REGISTER_HEX
+#define X86_AMD64_COPY_LEGACY_SSE
+#endif
 #include "../../cs_priv.h"
 #include "X86ScanAdapter.h"
 #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
@@ -231,7 +235,16 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 		       second = entry->reverse ? reg : rm;
 	*insn_size = insn->size = (uint16_t)length;
 	insn->id = row->id;
+#ifdef X86_AMD64_COPY_LEGACY_SSE
+	if (has_rex)
+		memcpy(insn->bytes, code, 4);
+	else {
+		memcpy(insn->bytes, code, 2);
+		insn->bytes[2] = mr;
+	}
+#else
 	memcpy(insn->bytes, code, length);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));

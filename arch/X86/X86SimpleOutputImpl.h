@@ -46,6 +46,23 @@ static void writeRelativeHex(char *out, uint64_t value)
 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
 	const unsigned leading = CountLeadingZeros_64(value) / 4;
 	memcpy(out, "0x", 2);
+#if defined(X86_AMD64_PACKED_HEX) && defined(X86_AMD64_REGISTER_HEX)
+	/* Move the active digits to the start of the two eight-byte halves.
+	 * The byte shift lies in 0..56. Carry the upper half into the low
+	 * half through a two-step shift so an unshifted word needs no branch. */
+	uint64_t low = (uint64_t)_mm_cvtsi128_si64(ascii);
+	uint64_t high = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
+	const unsigned shift = (leading & 7) * 8;
+	if (leading >= 8) {
+		low = high >> shift;
+		high = 0;
+	} else {
+		low = (low >> shift) | ((high << 1) << (63 - shift));
+		high >>= shift;
+	}
+	memcpy(out + 2, &low, sizeof(low));
+	memcpy(out + 10, &high, sizeof(high));
+#else
 #ifdef X86_AMD64_PACKED_HEX
 	/* Shift the short spelling in a register before storing. A 64-bit
 	 * branch target still uses the full-width path below. */
@@ -60,6 +77,7 @@ static void writeRelativeHex(char *out, uint64_t value)
 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
 	memcpy(out + 2, digits + leading, 16);
+#endif
 }
 #define X86_FIXED_RELATIVE_HEX writeRelativeHex
 #endif
