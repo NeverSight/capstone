@@ -1147,6 +1147,15 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 		switch (MCInst_getOpcode(MI)) {
 		default:
 			break;
+		case X86_VGETEXPPDZrb:
+		case X86_VGETEXPPDZrbk:
+		case X86_VGETEXPPDZrbkz:
+		case X86_VGETEXPPSZrb:
+		case X86_VGETEXPPSZrbk:
+		case X86_VGETEXPPSZrbkz:
+			/* The generated AT&T string includes the {sae} prefix. */
+			op_addAvxSae(MI);
+			break;
 		case X86_SHL8r1:
 		case X86_SHL16r1:
 		case X86_SHL32r1:

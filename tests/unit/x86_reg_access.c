@@ -1319,6 +1319,83 @@ done:
 }
 #endif
 
+#ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_getexp_access(csh handle, cs_mode mode, bool att)
+{
+	const unsigned ids[] = { X86_INS_VGETEXPPS, X86_INS_VGETEXPPD };
+	const x86_reg widths[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RBX : X86_REG_EBX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned w = 0; w < 2; ++w) {
+		/* Test registers, vector memory, broadcast memory and register SAE. */
+		for (unsigned form = 0; form < 10; ++form) {
+			const unsigned ll = form % 3;
+			const bool sae = form == 9;
+			const bool memory = form >= 3 && !sae;
+			const bool broadcast = form >= 6 && memory;
+			const unsigned width = sae ? 2 : ll;
+			const x86_reg dst = widths[width] + 2;
+			const x86_reg src = memory ? base : widths[width] + 4;
+			for (unsigned mask = 0; mask < 3; ++mask) {
+				const bool merging = mask == 1;
+				const bool zero = mask == 2;
+				const uint8_t bytes[] = {
+					0x62, 0xf2, 0x7d | (w << 7),
+					0x08 | (ll << 5) | ((sae || broadcast) << 4) |
+					       (mask != 0) | (zero << 7),
+					0x42, memory ? 0x13 : 0xd4,
+				};
+				const uint8_t *code = bytes;
+				const uint8_t expected[] = { 16, 32, 64 };
+				size_t left = sizeof(bytes);
+				uint64_t address = 0x1000;
+				bool decoded = cs_disasm_iter(handle, &code, &left, &address, insn);
+				if (decoded && !left && insn->id == ids[w]) {
+					const cs_x86 *x = &insn->detail->x86;
+					const cs_x86_op *out = &x->operands[att ? 1 : 0];
+					const cs_x86_op *in = &x->operands[att ? 0 : 1 + (mask != 0)];
+					const cs_x86_op *k = &x->operands[att ? 2 : 1];
+					cs_regs reads, writes;
+					uint8_t nr, nw;
+					if (x->op_count == 2 + (mask != 0) && x->avx_sae == sae &&
+					    x->avx_rm == X86_AVX_RM_INVALID &&
+					    out->type == X86_OP_REG && out->reg == dst &&
+					    out->access == (merging ? CS_AC_READ_WRITE : CS_AC_WRITE) &&
+					    out->size == expected[width] &&
+					    in->access == CS_AC_READ &&
+					    (memory ? in->type == X86_OP_MEM && in->mem.base == src :
+						      in->type == X86_OP_REG && in->reg == src) &&
+					    (!mask || (k->type == X86_OP_REG && k->reg == X86_REG_K1 &&
+						       k->access == CS_AC_READ && k->avx_zero_opmask == zero)) &&
+					    cs_regs_access(handle, insn, reads, &nr, writes, &nw) == CS_ERR_OK &&
+					    nr == 1 + (mask != 0) + merging && nw == 1 && writes[0] == dst) {
+						unsigned at = 0;
+						if (att) {
+							if (reads[at++] == src && (!merging || reads[at++] == dst) &&
+							    (!mask || reads[at] == X86_REG_K1))
+								continue;
+						} else if ((!merging || reads[at++] == dst) &&
+							   (!mask || reads[at++] == X86_REG_K1) && reads[at] == src) {
+							continue;
+						}
+					}
+				}
+				fprintf(stderr, "EVEX packed GETEXP access mode=%u AT&T=%u bytes=62f2%02x%02x42%02x\n",
+					mode, att, bytes[2], bytes[3], bytes[5]);
+				goto done;
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+#endif
+
 int main(void)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -1348,6 +1425,7 @@ int main(void)
 		success &= check_evex_logical_access(handle, mode, false);
 		success &= check_evex_float_arithmetic(handle, mode, false);
 		success &= check_evex_arithmetic_rounding(handle, mode, false);
+		success &= check_evex_getexp_access(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		success &= check_evex_float_compare(handle, mode, true);
@@ -1355,6 +1433,7 @@ int main(void)
 		success &= check_evex_logical_access(handle, mode, true);
 		success &= check_evex_float_arithmetic(handle, mode, true);
 		success &= check_evex_arithmetic_rounding(handle, mode, true);
+		success &= check_evex_getexp_access(handle, mode, true);
 #endif
 		cs_close(&handle);
 	}

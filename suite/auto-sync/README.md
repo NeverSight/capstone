@@ -190,6 +190,10 @@ The packed EVEX ADD, SUB, MUL and DIV unmasked embedded-rounding forms use
 `suite/auto-sync/inc_patches/X86/13_evex_float_unmasked_rounding_access.patch`.
 `unit_x86_reg_access` covers the four rounding controls and both output paths.
 
+The packed EVEX VGETEXPPS and VGETEXPPD forms use
+`suite/auto-sync/inc_patches/X86/14_evex_getexp_packed_access.patch`.
+`unit_x86_reg_access` covers register, memory, broadcast, SAE and mask variants.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

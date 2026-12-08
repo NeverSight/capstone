@@ -1,0 +1,423 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -33276,4 +33276,4 @@
+ {	/* X86_VGETEXPPDZ128m, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33281,4 +33281,4 @@
+ {	/* X86_VGETEXPPDZ128mb, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33286,4 +33286,4 @@
+ {	/* X86_VGETEXPPDZ128mbk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33291,4 +33291,4 @@
+ {	/* X86_VGETEXPPDZ128mbkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33296,4 +33296,4 @@
+ {	/* X86_VGETEXPPDZ128mk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33301,4 +33301,4 @@
+ {	/* X86_VGETEXPPDZ128mkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33306,4 +33306,4 @@
+ {	/* X86_VGETEXPPDZ128r, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33311,4 +33311,4 @@
+ {	/* X86_VGETEXPPDZ128rk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33316,4 +33316,4 @@
+ {	/* X86_VGETEXPPDZ128rkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33321,4 +33321,4 @@
+ {	/* X86_VGETEXPPDZ256m, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33326,4 +33326,4 @@
+ {	/* X86_VGETEXPPDZ256mb, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33331,4 +33331,4 @@
+ {	/* X86_VGETEXPPDZ256mbk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33336,4 +33336,4 @@
+ {	/* X86_VGETEXPPDZ256mbkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33341,4 +33341,4 @@
+ {	/* X86_VGETEXPPDZ256mk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33346,4 +33346,4 @@
+ {	/* X86_VGETEXPPDZ256mkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33351,4 +33351,4 @@
+ {	/* X86_VGETEXPPDZ256r, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33356,4 +33356,4 @@
+ {	/* X86_VGETEXPPDZ256rk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33361,4 +33361,4 @@
+ {	/* X86_VGETEXPPDZ256rkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33366,4 +33366,4 @@
+ {	/* X86_VGETEXPPDZm, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33371,4 +33371,4 @@
+ {	/* X86_VGETEXPPDZmb, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33376,4 +33376,4 @@
+ {	/* X86_VGETEXPPDZmbk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33381,4 +33381,4 @@
+ {	/* X86_VGETEXPPDZmbkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33386,4 +33386,4 @@
+ {	/* X86_VGETEXPPDZmk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33391,4 +33391,4 @@
+ {	/* X86_VGETEXPPDZmkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33396,4 +33396,4 @@
+ {	/* X86_VGETEXPPDZr, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33401,4 +33401,4 @@
+ {	/* X86_VGETEXPPDZrb, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33406,4 +33406,4 @@
+ {	/* X86_VGETEXPPDZrbk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33411,4 +33411,4 @@
+ {	/* X86_VGETEXPPDZrbkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33416,4 +33416,4 @@
+ {	/* X86_VGETEXPPDZrk, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33421,4 +33421,4 @@
+ {	/* X86_VGETEXPPDZrkz, X86_INS_VGETEXPPD: vgetexppd */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33426,4 +33426,4 @@
+ {	/* X86_VGETEXPPSZ128m, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33431,4 +33431,4 @@
+ {	/* X86_VGETEXPPSZ128mb, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33436,4 +33436,4 @@
+ {	/* X86_VGETEXPPSZ128mbk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33441,4 +33441,4 @@
+ {	/* X86_VGETEXPPSZ128mbkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33446,4 +33446,4 @@
+ {	/* X86_VGETEXPPSZ128mk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33451,4 +33451,4 @@
+ {	/* X86_VGETEXPPSZ128mkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33456,4 +33456,4 @@
+ {	/* X86_VGETEXPPSZ128r, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33461,4 +33461,4 @@
+ {	/* X86_VGETEXPPSZ128rk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33466,4 +33466,4 @@
+ {	/* X86_VGETEXPPSZ128rkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33471,4 +33471,4 @@
+ {	/* X86_VGETEXPPSZ256m, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33476,4 +33476,4 @@
+ {	/* X86_VGETEXPPSZ256mb, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33481,4 +33481,4 @@
+ {	/* X86_VGETEXPPSZ256mbk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33486,4 +33486,4 @@
+ {	/* X86_VGETEXPPSZ256mbkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33491,4 +33491,4 @@
+ {	/* X86_VGETEXPPSZ256mk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33496,4 +33496,4 @@
+ {	/* X86_VGETEXPPSZ256mkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33501,4 +33501,4 @@
+ {	/* X86_VGETEXPPSZ256r, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33506,4 +33506,4 @@
+ {	/* X86_VGETEXPPSZ256rk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33511,4 +33511,4 @@
+ {	/* X86_VGETEXPPSZ256rkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33516,4 +33516,4 @@
+ {	/* X86_VGETEXPPSZm, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33521,4 +33521,4 @@
+ {	/* X86_VGETEXPPSZmb, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33526,4 +33526,4 @@
+ {	/* X86_VGETEXPPSZmbk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33531,4 +33531,4 @@
+ {	/* X86_VGETEXPPSZmbkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33536,4 +33536,4 @@
+ {	/* X86_VGETEXPPSZmk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33541,4 +33541,4 @@
+ {	/* X86_VGETEXPPSZmkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33546,4 +33546,4 @@
+ {	/* X86_VGETEXPPSZr, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33551,4 +33551,4 @@
+ {	/* X86_VGETEXPPSZrb, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -33556,4 +33556,4 @@
+ {	/* X86_VGETEXPPSZrbk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33561,4 +33561,4 @@
+ {	/* X86_VGETEXPPSZrbkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33566,4 +33566,4 @@
+ {	/* X86_VGETEXPPSZrk, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+@@ -33571,4 +33571,4 @@
+ {	/* X86_VGETEXPPSZrkz, X86_INS_VGETEXPPS: vgetexpps */
+-	0,
+-	{ 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
