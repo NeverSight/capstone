@@ -268,5 +268,10 @@ SECTIONS
     *(.cs_x86_i386_prefetch_text)
     *(.cs_x86_i386_prefetch_rodata)
   }
+  .cs_x86_amd64_gather :
+  {
+    *(.cs_x86_amd64_gather_text)
+    *(.cs_x86_amd64_gather_rodata)
+  }
 }
 INSERT AFTER .bss;

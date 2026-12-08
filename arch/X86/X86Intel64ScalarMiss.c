@@ -270,6 +270,10 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 }
 
+CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
+	uint16_t *length, const struct X86SimpleRegister *regs);
+
 static bool writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 				     cs_insn *insn, uint16_t *length);
 
@@ -291,6 +295,12 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			if (size >= 7 && (code[1] & 15) == 3 &&
 			    code[4] == 0x38 && code[5] < 0xc0 &&
 			    writeLatePackedOutput(handle, code, size, insn, length))
+				return true;
+			if (size >= 7 && (code[1] & 15) == 2 &&
+			    (code[4] & 0xfc) == 0x90 && (code[5] & 0xc7) != 0xc4 &&
+			    (code[5] & 7) == 4 &&
+			    X86_writeGatherOutput64(handle, code, size, insn, length,
+						   x86_simple_registers[3]))
 				return true;
 			if (size >= 7 && code[4] == 0xc2 && code[5] >= 0xc0 &&
 			    writeEvexCompareRegisters(handle, code, insn, length))
