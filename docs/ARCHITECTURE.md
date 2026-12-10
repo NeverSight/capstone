@@ -463,6 +463,12 @@ VEX3 row is admitted only when both W lookups produce the same plan.
 Source-owned extensions and ambiguous LDS/LES encodings retain the normal
 decoder. Instructions requesting text or detail use the existing path.
 
+The pure PE32 scan also tries the same generated VEX3 records at feature
+selection for bare C4 instructions. The record must certify the complete
+length and the public ID, and source-owned opcode families still reach
+their original decoders. The earlier entry has its own ELF section after
+the existing decoders and tables.
+
 Regenerate `X86GenVexPublicPlans32.inc` with
 `suite/synctools/x86_operand_specializations.py` after changing the canonical
 operand tables. Its records and the PE32 reader have their own code and
