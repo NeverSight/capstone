@@ -385,6 +385,14 @@ scratch buffer live in a separate helper; ordinary instructions enter the
 generated decoder directly. Both routes retain operand validation and
 translation, including immediate-dependent opcode selection.
 
+The mixed Linux x86-64 Clang 18 Release static build bypasses EVEX
+normalization for complete, ordinary, unprefixed 64-bit encodings. The
+small opcode bitset admits only forms whose bytes can go straight to the
+canonical decoder. The opcode families used by the LL normalization and
+the prefix bits used by APX remain on the normalizing path. Changes to
+those rules must keep the bitset conservative. The dispatcher and bitset
+occupy an isolated ELF section.
+
 Extension dispatch groups handlers by the selected legacy/VEX escape and EVEX
 map, retaining handler precedence within each map. A new source-owned encoding
 must be routed to its handler here as well as validated by that handler. The
