@@ -68,6 +68,19 @@ the external definition from that same body; the enabled-feature policy and
 mode changes remain unchanged. The RISC-V extension header owns its generated
 feature enum include, including after Auto-Sync regeneration.
 
+The six-architecture Linux x86-64 static Release build with Clang 18 and
+GNU ld reuses the dedicated RISC-V scanner's generated unconditional
+32-bit instruction rows. The option wrapper selects the scanner when text
+and detail are disabled and the mode uses little-endian, non-E encodings.
+Changing any of those options selects the appropriate decoder before the
+next instruction. The normal callback handles formatted and detailed
+requests, compressed encodings in this mixed build, and table misses.
+
+Regenerate `RISCVGenDirectDecoder.inc` with
+`suite/synctools/fixed_len_decoder.py` after editing the canonical feature
+or operand tables. The scan code and table occupy their own ELF section
+to preserve existing decoder addresses.
+
 MIPS16 physical forms omitted or misdescribed by the imported compiler tables
 are corrected in `Mips16DisassemblerExtension.h`. Immediate shifts distinguish
 the short zero field (eight bits) from the extended count in prefix bits 10:6;
