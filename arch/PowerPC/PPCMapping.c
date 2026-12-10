@@ -212,9 +212,26 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 #endif // CAPSTONE_DIET
 }
 
+#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
+__attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
+static void PPC_set_public_id(MCInst *MI)
+{
+	const unsigned opcode = MCInst_getOpcode(MI);
+	if (opcode < ARR_SIZE(ppc_insns) && ppc_insns[opcode].id == opcode) {
+		MI->flat_insn->id = ppc_insns[opcode].mapid;
+		return;
+	}
+	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
+}
+#endif
+
 void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 {
+#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
+	PPC_set_public_id(MI);
+#else
 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
+#endif
 #if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
 	if (!MI->flat_insn->detail)
 		return;

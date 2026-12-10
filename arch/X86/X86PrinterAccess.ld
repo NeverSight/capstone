@@ -291,5 +291,9 @@ SECTIONS
     *(.cs_x86_amd64_evex_fp_memory_text)
     *(.cs_x86_amd64_evex_fp_memory_rodata)
   }
+  .cs_ppc_public_id :
+  {
+    *(.cs_ppc_public_id_text)
+  }
 }
 INSERT AFTER .bss;
