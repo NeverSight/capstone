@@ -433,6 +433,21 @@ full Capstone library and run it with `--public-evex-memory` to regenerate
 `X86GenPublicEvexMemory.inc`. The memory generator validates the public ID
 and the consumed length across addressing forms before emitting each row.
 
+The same six-architecture static Release configuration projects the public
+ID and length for PE32 VEX and legacy SSE records that reach the scan
+fallback. The single-instruction and batched scanners share the bounded
+ModR/M, SIB, VEX2 and legacy 0F plan readers in `X86PackedScanPlan.h`.
+The VEX3 0F38 and 0F3A rows come from the 32-bit opcode tables. A W-set
+VEX3 row is admitted only when both W lookups produce the same plan.
+Source-owned extensions and ambiguous LDS/LES encodings retain the normal
+decoder. Instructions requesting text or detail use the existing path.
+
+Regenerate `X86GenVexPublicPlans32.inc` with
+`suite/synctools/x86_operand_specializations.py` after changing the canonical
+operand tables. Its records and the PE32 reader have their own code and
+read-only sections so the shared iterator and the other backends retain their
+established addresses in the GNU ld build.
+
 In full userspace Clang builds, the standard 64-bit Intel output path also
 admits unmasked EVEX.W1 packed load/store forms with 66/F3 prefixes and
 ordinary base or RIP-relative addresses. The existing output eligibility
