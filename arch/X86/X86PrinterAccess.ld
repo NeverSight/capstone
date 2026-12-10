@@ -315,5 +315,9 @@ SECTIONS
     *(.cs_x86_evex_normalize_text)
     *(.cs_x86_evex_normalize_rodata)
   }
+  .cs_x86_pe32_vex_entry :
+  {
+    *(.cs_x86_pe32_vex_entry_text)
+  }
 }
 INSERT AFTER .bss;

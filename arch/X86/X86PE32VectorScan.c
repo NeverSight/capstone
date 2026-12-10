@@ -22,7 +22,7 @@
 #undef X86_DEFINE_VEX3_PUBLIC_PLANS32
 /* The legacy 32-bit LDS/LES opcodes share these initial bytes.
  * Both inverted address extensions must be set before resolving VEX3. */
-static uint32_t readVex3Plan32(const uint8_t *code, size_t size)
+static inline __attribute__((always_inline)) uint32_t readVex3Plan32(const uint8_t *code, size_t size)
 {
 	if (size < 4 || (code[1] & 0xc0) != 0xc0)
 		return 0;
@@ -74,4 +74,25 @@ X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
 		return true;
 	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
 		code, size, mode, instr, length);
+}
+
+/* The generated plan excludes source-owned VEX families and incomplete
+ * records. Bare C4 cannot have duplicate leading prefixes. */
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_pe32_vex_entry_text"))) x86_feature_decode_result
+X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCInst *instr,
+		     uint16_t *length, uint8_t opcode)
+{
+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+	if (opcode == 0xc4 && handle->mode == CS_MODE_32 && size >= 4 && code[0] == 0xc4) {
+		const uint32_t record = readVex3Plan32(code, size);
+		if (record) {
+			instr->Opcode = 0;
+			instr->OpcodePub = record >> 8;
+			instr->popcode_adjust = 0;
+			*length = (uint8_t)record;
+			return X86_FEATURE_DECODED;
+		}
+	}
+	__attribute__((musttail)) return X86_decodeFeatureExtensionSlow(
+		ud, code, size, instr, length, opcode);
 }

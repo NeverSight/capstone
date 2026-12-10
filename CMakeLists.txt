@@ -1523,7 +1523,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
                 target_sources(capstone PRIVATE
                     "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
-                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86EvexScan.c APPEND PROPERTY
                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
                 set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
                     COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)

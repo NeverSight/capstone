@@ -31,6 +31,13 @@ decodeEvexRegisterScan(csh ud, const uint8_t *code, size_t code_len,
 					  opcode);
 }
 
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_pe32_vex_entry_text")))
+x86_feature_decode_result
+X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCInst *instr,
+		     uint16_t *length, uint8_t opcode);
+#endif
+
 /* Keep the non-EVEX and non-64-bit fallback ahead of the register helper's
  * working state. Its predicate matches the isolated full-decode entry. */
 __attribute__((noinline, section(".cs_x86_evex_scan_text")))
@@ -42,8 +49,12 @@ X86_decodeScanFeatureExtension(csh ud, const uint8_t *code, size_t code_len,
 	    (((cs_struct *)(uintptr_t)ud)->mode & CS_MODE_64))
 		return decodeEvexRegisterScan(ud, code, code_len, instr, size,
 					      opcode);
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+	return X86_decodeLegacyOrVexScanFeature(ud, code, code_len, instr, size, opcode);
+#else
 	return X86_decodeFeatureExtensionSlow(ud, code, code_len, instr, size,
 					      opcode);
+#endif
 }
 #endif
 #endif
