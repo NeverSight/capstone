@@ -1508,6 +1508,62 @@ def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
     return lines
 
 
+def emit_public_evex_records(suffix):
+    if suffix:
+        return ["/* Public EVEX scan tables are used only in full builds. */"]
+
+    # These rows already prove the public ID and trailing imm8 for all
+    # admitted registers and values. The projected table does not copy
+    # mnemonics or detailed operand descriptors.
+    source = (X86 / "X86GenPlainEvexRegisterOutput.inc").read_text()
+    names = re.findall(r'\{ \{ (X86_INS_\w+), "[^"]+", \d+, \{[^}]*\}, '
+                       r'\{[^}]*\}, ([01]) \}, EVEX_REGISTERS_(\w+) \}', source)
+    tables.require(len(names) == source.count('EVEX_REGISTERS_'), "Review EVEX register row layout")
+    keys = []
+    for marker in ("plain_evex_opcodes[3][256]", "plain_evex_prefixes[][24]"):
+        match = re.search(re.escape(marker) + r"\s*=\s*\{(.*?)\n\};", source, re.S)
+        tables.require(match, "Missing EVEX source table")
+        keys.append([int(n) for n in re.findall(r"\d+", match[1])])
+    opcodes, selectors = keys
+    tables.require(len(opcodes) == 3 * 256 and len(selectors) % 24 == 0,
+                   "Unexpected EVEX source table dimensions")
+
+    row_index = {}
+    index = [0] * (3 * 256)
+    words = [tuple([None] * 24)]
+    row_index[words[0]] = 0
+    for opcode, plan in enumerate(opcodes):
+        group = []
+        for row in selectors[24 * plan : 24 * (plan + 1)]:
+            group.append(names[row - 1] if row else None)
+        group = tuple(group)
+        if group not in row_index:
+            row_index[group] = len(words)
+            words.append(group)
+        index[opcode] = row_index[group]
+    tables.require(len(words) <= 256, "EVEX index no longer fits in one byte")
+
+    lines = ["static const uint8_t x86PublicEvexRegisterIndex[3][256] = {"]
+    for m in range(3):
+        lines.append("\t{")
+        for offset in range(m * 256, (m + 1) * 256, 16):
+            lines.append("\t\t" + ", ".join(map(str, index[offset : offset + 16])) + ",")
+        lines.append("\t},")
+    lines += ["};", "static const uint16_t x86PublicEvexRegisterRows[][24] = {"]
+    for group in words:
+        lines.append("\t{")
+        for offset in range(0, 24, 4):
+            def word(row):
+                if row is None:
+                    return "0"
+                name, imm, order = row
+                flags = int(imm) | (2 if order != "THREE" else 0)
+                return f"({name} << 2) | {flags}" if flags else f"{name} << 2"
+            lines.append("\t\t" + ", ".join(word(row) for row in group[offset : offset + 4]) + ",")
+        lines.append("\t},")
+    return lines + ["};", ""]
+
+
 def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
     common = (X86 / "X86DisassemblerDecoderCommon.h").read_text()
     contexts, kinds, names = tables.parse_common(common)
@@ -1775,6 +1831,7 @@ def main():
         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
         (X86 / "X86GenVexScan.inc", emit_vex_scan),
         (X86 / "X86GenVexPublicPlans.inc", lambda suffix: emit_vex_scan(suffix, True)),
+        (X86 / "X86GenPublicEvexRecords.inc", lambda suffix: "\n".join(emit_public_evex_records(suffix))),
         (X86 / "X86GenWritemask.inc", emit_writemask_opcodes),
         (X86 / "X86GenVexPlainDetail.inc", emit_vex_plain_detail),
     ]

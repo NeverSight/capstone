@@ -295,5 +295,10 @@ SECTIONS
   {
     *(.cs_ppc_public_id_text)
   }
+  .cs_x86_single_scan :
+  {
+    *(.cs_x86_single_scan_text)
+    *(.cs_x86_single_scan_rodata)
+  }
 }
 INSERT AFTER .bss;
