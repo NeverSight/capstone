@@ -1,0 +1,77 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+#include "../../cs_disasm_internal.h"
+#include "X86FeatureExtension.h"
+
+#pragma clang section text = ".cs_x86_pe32_fallback_text" rodata = ".cs_x86_pe32_fallback_rodata"
+
+#define X86_DEFINE_VEX2_PUBLIC_PLANS
+#include "X86GenVexPublicPlans.inc"
+#undef X86_DEFINE_VEX2_PUBLIC_PLANS
+#define CAPSTONE_PE32_SECONDARY_SCAN
+#define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_pe32_fallback_rodata")))
+#include "X86GenBatchPrimary.inc"
+#undef X86_PE32_SCAN_DATA
+
+#include "X86PackedScanPlan.h"
+#undef CAPSTONE_PE32_SECONDARY_SCAN
+
+#define X86_DEFINE_VEX3_PUBLIC_PLANS32
+#include "X86GenVexPublicPlans32.inc"
+#undef X86_DEFINE_VEX3_PUBLIC_PLANS32
+/* The legacy 32-bit LDS/LES opcodes share these initial bytes.
+ * Both inverted address extensions must be set before resolving VEX3. */
+static uint32_t readVex3Plan32(const uint8_t *code, size_t size)
+{
+	if (size < 4 || (code[1] & 0xc0) != 0xc0)
+		return 0;
+	const unsigned map = code[1] & 31;
+	const unsigned payload = code[2], opcode = code[3];
+	if (map < 2 || map > 3 ||
+	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
+		return 0;
+	/* For W=1, use a row only when both legacy-mode lookups agree. */
+	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
+	const unsigned row = x86Vex3OpcodeRows32[map - 1][opcode];
+	unsigned plan = x86Vex3PublicRows32[row][selector];
+	if (plan & 0x8000) {
+		if (size < 5)
+			return 0;
+		plan = x86Vex3FormPlans32[plan & 0x7fff][code[4] >= 0xc0];
+	}
+	return finishVexPlan(code, size, 4, payload, plan);
+}
+
+/* Only complete VEX encodings and known secondary SIMD records are fast. */
+static bool tryPE32VectorScan(const uint8_t *code, size_t size, MCInst *instr, uint16_t *length)
+{
+	uint32_t record = 0;
+	if (code[0] == 0xc4)
+		record = readVex3Plan32(code, size);
+	else if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+		record = readVex2Plan(code, size);
+	else if (code[0] == 0x66 || code[0] == 0xf2 || code[0] == 0xf3)
+		record = readSecondary32(code, size);
+	if (!record)
+		return false;
+	instr->Opcode = 0;
+	instr->OpcodePub = record >> 8;
+	instr->popcode_adjust = 0;
+	*length = (uint8_t)record;
+	return true;
+}
+
+CAPSTONE_INTERNAL bool
+X86_decodeGenericScanCanonical(const uint8_t *code, size_t size, cs_mode mode,
+			       MCInst *instr, uint16_t *length);
+
+CAPSTONE_INTERNAL bool
+X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
+			     MCInst *instr, uint16_t *length)
+{
+	if (mode == CS_MODE_32 && size && tryPE32VectorScan(code, size, instr, length))
+		return true;
+	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
+		code, size, mode, instr, length);
+}

@@ -3134,6 +3134,12 @@ X86_DECODE_INLINE int trySimpleLegacyScan(const uint8_t *code, size_t codeSize,
 	return result;
 }
 
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+CAPSTONE_INTERNAL bool
+X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
+			     MCInst *instr, uint16_t *length);
+#endif
+
 #if defined(_MSC_VER)
 __declspec(noinline)
 #elif defined(__GNUC__)
@@ -3154,6 +3160,12 @@ static bool decodeGenericScan(const uint8_t *code, size_t code_len,
 		return ret == X86_SCAN_COMPLETE;
 	return X86_completeScan(instr, &insn, size);
 }
+
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+CAPSTONE_INTERNAL bool X86_decodeGenericScanCanonical(
+	const uint8_t *code, size_t size, cs_mode mode, MCInst *instr, uint16_t *length)
+	__attribute__((alias("decodeGenericScan")));
+#endif
 
 X86_DECODE_INLINE int
 tryLegacyPrefixedScan(const uint8_t *code, size_t code_len, cs_mode mode,
@@ -3337,9 +3349,13 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
 				       X86_getInstructionAfterExtensions(
 					       ud, code, code_len, &instr,
 					       &size, opcode) :
-				       decodeGenericScan(code, code_len,
-							 handle->mode, &instr,
-							 &size);
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+			       X86_decodeGenericScanWithPE32(code, code_len,
+							   handle->mode, &instr, &size);
+#else
+			       decodeGenericScan(code, code_len,
+						 handle->mode, &instr, &size);
+#endif
 		if (!decoded)
 			return false;
 	}

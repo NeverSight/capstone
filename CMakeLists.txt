@@ -1517,6 +1517,12 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 set_property(TARGET capstone_x86_native PROPERTY SOURCES "${native_sources}")
                 set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
+                target_sources(capstone PRIVATE
+                    "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
+                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
+                set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
+                    COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
                 target_sources(capstone_x86_printer_access PRIVATE
                     "$<$<CONFIG:Release>:arch/X86/X86PublicScan.c>")
                 set_property(SOURCE arch/X86/X86PublicScan.c APPEND PROPERTY

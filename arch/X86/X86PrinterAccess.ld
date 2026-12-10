@@ -300,5 +300,10 @@ SECTIONS
     *(.cs_x86_single_scan_text)
     *(.cs_x86_single_scan_rodata)
   }
+  .cs_x86_pe32_fallback :
+  {
+    *(.cs_x86_pe32_fallback_text)
+    *(.cs_x86_pe32_fallback_rodata)
+  }
 }
 INSERT AFTER .bss;

@@ -1328,8 +1328,8 @@ def public_vex_plan(ids, kind, offset, modrm, metadata, tails):
             | (int(not flags & 8) << 1) | tails[flags >> 4])
 
 
-def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails):
-    """Index uniform long-mode VEX operands by opcode, W, L and pp."""
+def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails, wide=True):
+    """Index uniform VEX operands by opcode, W, L, pp and bitness."""
     opcode_rows = []
     rows = [(0,) * 16]
     row_index = {rows[0]: 0}
@@ -1357,7 +1357,7 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
     for number, (_, indices, entries) in enumerate(maps[1:4], start=1):
         by_selector = []
         for selector in range(16):
-            flags = attrs["ATTR_64BIT"] | attrs["ATTR_VEX"] | pp[selector & 3]
+            flags = (attrs["ATTR_64BIT"] if wide else 0) | attrs["ATTR_VEX"] | pp[selector & 3]
             if selector & 4:
                 flags |= attrs["ATTR_VEXL"]
             if selector & 8:
@@ -1370,8 +1370,11 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
             repaired = ((number == 1 and (opcode == 0xae or 0x82 <= opcode <= 0x8f))
                         or (number == 2 and opcode == 0xf8))
             row = tuple(cell(*entry[opcode]) if entry and not repaired
-                        and (number != 1 or selector & 8) else 0
+                        and ((number != 1 or selector & 8) if wide else (number in (2, 3))) else 0
                         for selector, entry in enumerate(by_selector))
+            if not wide:
+                row = row[:8] + tuple(old if old == with_w else 0
+                                      for old, with_w in zip(row[:8], row[8:]))
             if row not in row_index:
                 row_index[row] = len(rows)
                 rows.append(row)
@@ -1379,17 +1382,18 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
         opcode_rows.append(opcodes)
     width = "uint8_t" if len(rows) <= 256 else "uint16_t"
     tables.require(len(rows) <= 65536 and len(pairs) < 32768, "VEX3 plan index overflow")
-    lines = ["#ifdef X86_DEFINE_VEX3_PUBLIC_PLANS",
-             f"static const {width} x86Vex3OpcodeRows[3][256] = {{"]
+    kind = "" if wide else "32"
+    lines = [f"#ifdef X86_DEFINE_VEX3_PUBLIC_PLANS{kind}",
+             f"static const {width} x86Vex3OpcodeRows{kind}[3][256] = {{"]
     for row in opcode_rows:
         lines.append("\t{")
         for i in range(0, 256, 16):
             lines.append("\t\t" + ", ".join(map(str, row[i:i+16])) + ",")
         lines.append("\t},")
-    lines += ["};", f"static const uint16_t x86Vex3PublicRows[{len(rows)}][16] = {{"]
+    lines += ["};", f"static const uint16_t x86Vex3PublicRows{kind}[{len(rows)}][16] = {{"]
     for row in rows:
         lines.append("\t{ " + ", ".join(map(str, row)) + " },")
-    lines += ["};", f"static const uint16_t x86Vex3FormPlans[{len(pairs)}][2] = {{"]
+    lines += ["};", f"static const uint16_t x86Vex3FormPlans{kind}[{len(pairs)}][2] = {{"]
     for row in pairs:
         lines.append("\t{ " + ", ".join(map(str, row)) + " },")
     return lines + ["};", "#endif", ""]
@@ -1564,7 +1568,7 @@ def emit_public_evex_records(suffix):
     return lines + ["};", ""]
 
 
-def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
+def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False, pe32=False):
     common = (X86 / "X86DisassemblerDecoderCommon.h").read_text()
     contexts, kinds, names = tables.parse_common(common)
     source = (X86 / f"X86GenDisassemblerTables{suffix}.inc").read_text()
@@ -1589,6 +1593,15 @@ def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
         X86, suffix, contexts, kinds, names[:4] if suffix else names, True
     )
     tables.require(packed == expected, "Regenerate packed x86 tables before VEX rows")
+    if pe32:
+        if suffix:
+            return ["/* PE32 VEX3 records are used only in full builds. */"]
+        ids = tables.parse_ids(source, contexts)
+        maps = tables.parse_maps((X86 / "X86GenDisassemblerTables2.inc").read_text(),
+                                 names, len(contexts))
+        tails = {number: len(lengths) for lengths, number in patterns.items()
+                 if not lengths or lengths == ("1",)}
+        return emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails, wide=False)
     lines = [
         "/* W, L and pp select existing validated opcode rows directly. */",
         "static const struct ModRMDecision *const x86VexScanRows[3][16] = {",
@@ -1626,7 +1639,7 @@ def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
     return lines
 
 
-def emit_vex_scan(suffix, public_plans=False):
+def emit_vex_scan(suffix, public_plans=False, pe32=False):
     # MODE_64BIT ordinary VEX registers are at most 15. Admitted classes have
     # no gather, mask, register-limit or predicate-dependent opcode checks.
     # The scan result needs the immediate extent, not a materialized operand.
@@ -1695,6 +1708,8 @@ def emit_vex_scan(suffix, public_plans=False):
             ]
         lines.append("\t\treturn X86_SCAN_COMPLETE;")
     lines += ["\tdefault:", "\t\treturn X86_SCAN_INVALID;", "\t}", "}"]
+    if pe32:
+        return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, pe32=True))
     return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans) + ([] if public_plans else lines))
 
 
@@ -1831,6 +1846,7 @@ def main():
         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
         (X86 / "X86GenVexScan.inc", emit_vex_scan),
         (X86 / "X86GenVexPublicPlans.inc", lambda suffix: emit_vex_scan(suffix, True)),
+        (X86 / "X86GenVexPublicPlans32.inc", lambda suffix: emit_vex_scan(suffix, pe32=True)),
         (X86 / "X86GenPublicEvexRecords.inc", lambda suffix: "\n".join(emit_public_evex_records(suffix))),
         (X86 / "X86GenWritemask.inc", emit_writemask_opcodes),
         (X86 / "X86GenVexPlainDetail.inc", emit_vex_plain_detail),
