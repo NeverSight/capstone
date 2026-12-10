@@ -1497,6 +1497,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeRegisterFallback32>>")
             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
+            set_property(SOURCE arch/ARM/ARMDetailInit.c arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
         endif()
         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")

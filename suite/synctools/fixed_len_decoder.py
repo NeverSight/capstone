@@ -469,7 +469,10 @@ def riscv_scan_opcodes(nodes, decoders, extension_majors):
 
     rows = [[resolve(major, f) for f in range(8)] for major in range(32)]
     require(max(max(row) for row in rows) <= 0xffff, "RISC-V scan opcode exceeds table width")
-    return "\n".join(["#ifdef CAPSTONE_RISCV_ONLY",
+    return "\n".join(["#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES)",
+                      "#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES",
+                      '__attribute__((section(".cs_riscv_mixed_scan_rodata")))',
+                      "#endif",
                       "static const uint16_t RISCVScanOpcodes[32][8] = {",
                       *["\t{ " + ", ".join(map(str, row)) + " }," for row in rows],
                       "};", "#endif"])

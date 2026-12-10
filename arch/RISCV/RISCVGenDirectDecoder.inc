@@ -17240,7 +17240,10 @@ Decode:
 	return decodeToMCInst_2(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
 }
 
-#ifdef CAPSTONE_RISCV_ONLY
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES)
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+__attribute__((section(".cs_riscv_mixed_scan_rodata")))
+#endif
 static const uint16_t RISCVScanOpcodes[32][8] = {
 	{ 12094, 12097, 12108, 0, 12095, 12098, 0, 0 },
 	{ 0, 0, 0, 0, 0, 0, 0, 0 },

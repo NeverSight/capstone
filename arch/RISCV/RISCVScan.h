@@ -5,7 +5,7 @@
 
 #include "RISCVModule.h"
 
-#ifndef CAPSTONE_DIET
+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_RISCV_ONLY)
 /* The ordinary decoder retains reserved immediates, zero-register hints
  * and encodings whose operation differs between RV32 and RV64. */
 static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
@@ -72,11 +72,16 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 
 /* The scanner is selected for little-endian, non-E modes without output.
  * Its generated rows contain only instructions unaffected by the unread bits. */
-static bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+#define RISCV_SCAN_TEXT __attribute__((nouwtable, section(".cs_riscv_mixed_scan_text")))
+#else
+#define RISCV_SCAN_TEXT
+#endif
+static RISCV_SCAN_TEXT bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
 			       MCInst *inst, uint16_t *size, uint64_t address,
 			       void *info)
 {
-#ifndef CAPSTONE_DIET
+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_RISCV_ONLY)
 	if (length < 2 || inst->flat_insn->detail)
 		goto full;
 	if ((code[0] & 3) != 3) {
@@ -107,11 +112,15 @@ static bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
 		return true;
 	}
 full:
+	;
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+	__attribute__((musttail))
+#endif
 	return RISCV_LLVM_getInstruction(handle, code, length, inst, size,
 					 address, info);
 }
 
-void RISCV_selectScanDecoder(cs_struct *handle)
+RISCV_SCAN_TEXT void RISCV_selectScanDecoder(cs_struct *handle)
 {
 	if (handle->disasm == RISCV_LLVM_getInstruction ||
 	    handle->disasm == getScanInstruction) {
@@ -123,5 +132,7 @@ void RISCV_selectScanDecoder(cs_struct *handle)
 					RISCV_LLVM_getInstruction;
 	}
 }
+
+#undef RISCV_SCAN_TEXT
 
 #endif

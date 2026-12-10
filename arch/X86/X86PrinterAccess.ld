@@ -305,5 +305,10 @@ SECTIONS
     *(.cs_x86_pe32_fallback_text)
     *(.cs_x86_pe32_fallback_rodata)
   }
+  .cs_riscv_mixed_scan :
+  {
+    *(.cs_riscv_mixed_scan_text)
+    *(.cs_riscv_mixed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;

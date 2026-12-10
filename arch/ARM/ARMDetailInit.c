@@ -6,6 +6,10 @@
 #include "ARMDecodeMapped.h"
 #include "../AArch64/AArch64DecodeMapped.h"
 
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+#include "../RISCV/RISCVModule.h"
+#endif
+
 cs_err CAPSTONE_API __real_cs_option(csh, cs_opt_type, size_t);
 
 static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t code_len,
@@ -29,7 +33,11 @@ static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t cod
 }
 
 CAPSTONE_INTERNAL cs_err CAPSTONE_API
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+__attribute__((noinline)) cs_option_with_arm_detail(csh handle, cs_opt_type type, size_t value)
+#else
 __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+#endif
 {
 	cs_err err = __real_cs_option(handle, type, value);
 	if (err == CS_ERR_OK && type == CS_OPT_DETAIL) {
@@ -43,3 +51,18 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 	}
 	return err;
 }
+
+#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_riscv_mixed_scan_text"))) cs_err CAPSTONE_API
+__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+{
+	cs_err err = cs_option_with_arm_detail(handle, type, value);
+	if (err == CS_ERR_OK &&
+	    (type == CS_OPT_TEXT || type == CS_OPT_DETAIL || type == CS_OPT_MODE)) {
+		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
+		if (ud->arch == CS_ARCH_RISCV)
+			RISCV_selectScanDecoder(ud);
+	}
+	return err;
+}
+#endif
