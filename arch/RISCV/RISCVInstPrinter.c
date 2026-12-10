@@ -92,11 +92,14 @@ static bool isUncompressedRealSyntax(const MCInst *MI)
 	return MI->csh->syntax & CS_OPT_SYNTAX_UNCOMPRESSED_REAL;
 }
 
+#if !defined(CAPSTONE_RISCV_ONLY) && !defined(RISCV_MIXED_ALIAS_PRINT)
 static bool isAliasSyntax(const MCInst *MI)
 {
 	return !(MI->csh->syntax &
 		 (CS_OPT_SYNTAX_REAL | CS_OPT_SYNTAX_UNCOMPRESSED_REAL));
 }
+
+#endif
 
 static bool isRealDetail(const MCInst *MI)
 {
@@ -520,20 +523,27 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
 	}
 #endif
 
-	bool textAndDetailModesMatch = (isRealSyntax(MI) && isRealDetail(MI)) ||
-				       (isUncompressedRealSyntax(MI) &&
-					isUncompressedRealDetail(MI)) ||
-				       (isAliasSyntax(MI) && isAliasDetail(MI));
-
-	if (detail_is_set(MI) && !textAndDetailModesMatch
-#ifdef CAPSTONE_RISCV_ONLY
-	    /* Both passes select the same canonical instruction when neither
-	     * expansion nor aliasing occurred. A closed stream needs the
-	     * existing detail-only pass. */
-	    && (O->is_closed || is_uncompressed || MCInst_isAlias(MI) ||
-		isAliasDetail(MI))
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
+	/* Details are enabled here. With real details and an open stream,
+	 * both passes use the same canonical instruction if no alias or
+	 * uncompressed form was selected. */
+	const unsigned text = MI->csh->syntax &
+			      (CS_OPT_SYNTAX_REAL |
+			       CS_OPT_SYNTAX_UNCOMPRESSED_REAL);
+	const unsigned detail = MI->csh->detail_opt &
+				(CS_OPT_DETAIL_REAL |
+				 CS_OPT_DETAIL_UNCOMPRESSED_REAL);
+	const unsigned scale = CS_OPT_SYNTAX_REAL / CS_OPT_DETAIL_REAL;
+	if (!(text & (detail * scale)) && (text || detail) &&
+	    (!detail || is_uncompressed || MCInst_isAlias(MI) ||
+	     O->is_closed)) {
+#else
+	const bool textAndDetailModesMatch =
+		(isRealSyntax(MI) && isRealDetail(MI)) ||
+		(isUncompressedRealSyntax(MI) && isUncompressedRealDetail(MI)) ||
+		(isAliasSyntax(MI) && isAliasDetail(MI));
+	if (detail_is_set(MI) && !textAndDetailModesMatch) {
 #endif
-	) {
 		SStream_Close(O);
 		// discard the text operands
 		memset(MI->flat_insn->detail->riscv.operands, 0,
