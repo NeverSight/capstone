@@ -1443,6 +1443,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+            set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY

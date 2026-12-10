@@ -280,6 +280,30 @@ void X86_init(MCRegisterInfo *MRI)
 					  9, 0);
 }
 
+#ifdef X86_BARE_EVEX_NORMALIZATION_GUARD
+#define X86_EVEX_BIT(op) (UINT64_C(1) << ((op) & 63))
+static const uint64_t evex_normalized_opcodes[4]
+	__attribute__((section(".cs_x86_evex_normalize_rodata"))) = {
+	[1] = X86_EVEX_BIT(0x4c) | X86_EVEX_BIT(0x4d) | X86_EVEX_BIT(0x4e) |
+	      X86_EVEX_BIT(0x4f) | X86_EVEX_BIT(0x67),
+	[2] = X86_EVEX_BIT(0x9b) | X86_EVEX_BIT(0xab),
+	[3] = X86_EVEX_BIT(0xc2) | X86_EVEX_BIT(0xc8) | X86_EVEX_BIT(0xca) |
+	      X86_EVEX_BIT(0xcb) | X86_EVEX_BIT(0xcc) | X86_EVEX_BIT(0xcd),
+};
+#undef X86_EVEX_BIT
+
+static inline bool bareEvexNeedsNoNormalization(const uint8_t *code, size_t length,
+						 cs_mode mode)
+{
+	if (!(mode & CS_MODE_64) || length < 6 || code[0] != 0x62 ||
+	    (code[1] & 8) || !(code[2] & 4))
+		return false;
+	const unsigned opcode = code[4];
+	return !(evex_normalized_opcodes[opcode >> 6] &
+		 (UINT64_C(1) << (opcode & 63)));
+}
+#endif
+
 static bool is_x86_segment_override(uint8_t prefix)
 {
 	return prefix == 0x26 || prefix == 0x2e || prefix == 0x36 ||
@@ -603,6 +627,21 @@ decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
 	return 0;
 }
 
+#ifdef X86_BARE_EVEX_NORMALIZATION_GUARD
+/* Ordinary EVEX can go directly to the table decoder. Every encoding
+ * selected by the normalization rules still enters the same state machine. */
+static __attribute__((noinline, nouwtable, section(".cs_x86_evex_normalize_text"))) int
+decodeBareOrNormalizedEVEX(InternalInstruction *insn, const uint8_t *code,
+			  size_t size, cs_mode mode, bool *compare_normalized,
+			  uint8_t *original_compare)
+{
+	if (bareEvexNeedsNoNormalization(code, size, mode))
+		return decodeInstruction(insn, code, size, mode);
+	__attribute__((musttail)) return decodeEVEXInstruction(
+		insn, code, size, mode, compare_normalized, original_compare);
+}
+#endif
+
 static void prepareTranslation(InternalInstruction *insn)
 {
 #ifndef CAPSTONE_X86_REDUCE
@@ -659,9 +698,15 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
 
 	InternalInstruction insn = { 0 };
 	if (extension_opcode == 0x62)
+#ifdef X86_BARE_EVEX_NORMALIZATION_GUARD
+		ret = decodeBareOrNormalizedEVEX(&insn, code, code_len, handle->mode,
+					       &scalar_compare_p2_normalized,
+					       &original_scalar_compare_p2);
+#else
 		ret = decodeEVEXInstruction(&insn, code, code_len, handle->mode,
 					    &scalar_compare_p2_normalized,
 					    &original_scalar_compare_p2);
+#endif
 	else if (scanOnly || (handle->no_text && !handle->detail_opt)) {
 		ret = decodeInstructionScan(&insn, code, code_len, handle->mode,
 					    instr, size);

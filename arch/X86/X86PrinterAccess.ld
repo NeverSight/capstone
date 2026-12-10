@@ -310,5 +310,10 @@ SECTIONS
     *(.cs_riscv_mixed_scan_text)
     *(.cs_riscv_mixed_scan_rodata)
   }
+  .cs_x86_evex_normalize :
+  {
+    *(.cs_x86_evex_normalize_text)
+    *(.cs_x86_evex_normalize_rodata)
+  }
 }
 INSERT AFTER .bss;
