@@ -516,6 +516,11 @@ canonical mapper handles the remaining instructions and modes. The
 mapping generator derives the compact rows from the full instruction
 mapping and its dynamic repair rules.
 
+The mixed static PE32 AT&T formatter uses the generated legacy
+SIMD writer for the low-word shuffle. It admits the instruction on the
+scalar formatter's miss edge and keeps the following executable sections
+at their existing addresses. Other encodings use the original fallback.
+
 The pure PE32 scan also tries the same generated VEX3 records at feature
 selection for bare C4 instructions. The record must certify the complete
 length and the public ID, and source-owned opcode families still reach
