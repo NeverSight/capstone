@@ -1445,6 +1445,9 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
             set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
+            # Keep the unindented printer return on the measured mixed x86-64 build.
+            set_property(SOURCE SStream.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_STREAM_FAST_TRIM>")
             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY

@@ -135,6 +135,35 @@ void SStream_replc_str(SStream *ss, char chr, const char *rstr)
 	ss->index = kept_len + repl_len;
 }
 
+#ifdef CAPSTONE_MIXED_STREAM_FAST_TRIM
+__attribute__((minsize, noinline))
+static void trimLeadingSpace(SStream *ss)
+{
+	size_t buf_off = 1;
+	/// Remove leading spaces
+	while (ss->buffer[buf_off] == ' ' || ss->buffer[buf_off] == '\t') {
+		buf_off++;
+	}
+	size_t index = ss->index;
+	/* An index inside the removed prefix always points to a non-NUL
+	 * byte. Keep a larger index for a formatter's reported count. */
+	if (index < sizeof(ss->buffer) && ss->buffer[index]) {
+		size_t written = buf_off + strlen(ss->buffer + buf_off);
+		if (index < written)
+			index = written;
+	}
+	memmove(ss->buffer, ss->buffer + buf_off, sizeof(ss->buffer) - buf_off);
+	ss->index = index - buf_off;
+}
+
+/// Removes the space characters '\t' and ' ' from the beginning of the stream buffer.
+void SStream_trimls(SStream *ss)
+{
+	assert(ss);
+	if (ss->buffer[0] == ' ' || ss->buffer[0] == '\t')
+		trimLeadingSpace(ss);
+}
+#else
 /// Removes the space characters '\t' and ' ' from the beginning of the stream buffer.
 void SStream_trimls(SStream *ss)
 {
@@ -158,6 +187,7 @@ void SStream_trimls(SStream *ss)
 		ss->index -= buf_off;
 	}
 }
+#endif
 
 /// Extract the mnemonic to @mnem_buf and the operand string into @op_str_buf from the stream buffer.
 /// The mnemonic is everything up until the first ' ' or '\t' character.
