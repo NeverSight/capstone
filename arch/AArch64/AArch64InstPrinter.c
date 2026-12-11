@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
 	return getRegisterName(Reg, AArch64_NoRegAltName);
 }
 
+#ifdef AARCH64_MIXED_CLOSED_DETAIL
+/* Decide with the stream open. The existing caller keeps its frame while
+ * invoking the canonical printer and any user hooks. */
+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
+bool needsClosedRealOperands(MCInst *MI, SStream *O)
+{
+	return O->is_closed || map_fill_detail_ops(MI) ||
+	       cs_vsnprintf != cs_default_vsnprintf ||
+	       cs_mem_calloc != calloc || cs_mem_free != free;
+}
+#endif
+
 void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 {
 	bool isAlias = false;
@@ -637,11 +649,23 @@ add_real_detail:
 
 	if (!isAlias || !useAliasDetails) {
 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
+#ifdef AARCH64_MIXED_CLOSED_DETAIL
+		if (isAlias) {
+			if (!needsClosedRealOperands(MI, O))
+				return;
+			O->is_closed = true;
+		}
+		/* Preserve alignment of the canonical printer and later backends. */
+		__asm__ volatile (".p2align 4");
+		printInstruction(MI, Address, O);
+		O->is_closed = false;
+#else
 		if (isAlias)
 			SStream_Close(O);
 		printInstruction(MI, Address, O);
 		if (isAlias)
 			SStream_Open(O);
+#endif
 	}
 }
 

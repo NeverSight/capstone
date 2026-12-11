@@ -367,5 +367,9 @@ SECTIONS
     *(.cs_thumb_mixed_scan_text)
     *(.cs_thumb_mixed_scan_rodata)
   }
+  .cs_aarch64_closed_alias :
+  {
+    *(.cs_aarch64_closed_alias_text)
+  }
 }
 INSERT AFTER .bss;
