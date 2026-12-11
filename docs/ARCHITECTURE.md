@@ -496,6 +496,11 @@ VEX3 row is admitted only when both W lookups produce the same plan.
 Source-owned extensions and ambiguous LDS/LES encodings retain the normal
 decoder. Instructions requesting text or detail use the existing path.
 
+When text and details are disabled in the mixed static x86-64 build,
+the AArch64 decoder classifies common little-endian immediate instructions
+without building operands. Text and detail requests, big-endian mode
+and the remaining instruction forms use the ordinary AArch64 decoder.
+
 The single-record x86 scan fallback in this configuration reuses the
 batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
 A compact projection yields the public ID and consumed length after at
