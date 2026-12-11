@@ -344,5 +344,10 @@ SECTIONS
     *(.cs_x86_amd64_repeat_scan_text)
     *(.cs_x86_amd64_repeat_scan_rodata)
   }
+  .cs_x86_implicit64 :
+  {
+    *(.cs_x86_implicit64_text)
+    *(.cs_x86_implicit64_rodata)
+  }
 }
 INSERT AFTER .bss;

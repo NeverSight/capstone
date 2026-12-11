@@ -1454,7 +1454,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             target_sources(capstone_x86_printer_access PRIVATE
                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
-                "$<$<CONFIG:Release>:arch/X86/X86ATT32PlainOutput.c>")
+                "$<$<CONFIG:Release>:arch/X86/X86ATT32PlainOutput.c>"
+                "$<$<CONFIG:Release>:arch/X86/X86ImplicitDetail64.c>")
+            target_link_options(capstone_static INTERFACE
+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_insn_id>>")
             target_link_options(capstone_static INTERFACE
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeATT32VectorMiss>>")
             target_link_options(capstone_static INTERFACE
