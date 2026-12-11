@@ -281,6 +281,16 @@ static void patch_cs_details(MCInst *MI)
 
 void Mips_LLVM_printInst(MCInst *MI, uint64_t Address, SStream *O)
 {
+#ifdef MIPS_MIXED_CLOSED_DETAIL
+	const unsigned detail = MI->csh->detail_opt;
+	const bool realDetails = (detail & CS_OPT_ON) && (detail & CS_OPT_DETAIL_REAL);
+	if (realDetails) {
+		SStream_Close(O);
+		printInstruction(MI, Address, O);
+		SStream_Open(O);
+		MI->fillDetailOps = false;
+	}
+#else
 	bool useAliasDetails = map_use_alias_details(MI);
 	if (!useAliasDetails) {
 #ifdef CAPSTONE_MIPS_ONLY
@@ -296,6 +306,7 @@ void Mips_LLVM_printInst(MCInst *MI, uint64_t Address, SStream *O)
 		SStream_Open(O);
 		map_set_fill_detail_ops(MI, false);
 	}
+#endif
 
 	if (printAliasInstr(MI, Address, O) || printAlias4(MI, Address, O)) {
 		MCInst_setIsAlias(MI, true);
@@ -306,9 +317,14 @@ void Mips_LLVM_printInst(MCInst *MI, uint64_t Address, SStream *O)
 	patch_cs_printer(MI, O);
 	patch_cs_details(MI);
 
+#ifdef MIPS_MIXED_CLOSED_DETAIL
+	if (realDetails)
+		map_set_fill_detail_ops(MI, true);
+#else
 	if (!useAliasDetails) {
 		map_set_fill_detail_ops(MI, true);
 	}
+#endif
 }
 
 void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
