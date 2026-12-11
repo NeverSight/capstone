@@ -43,6 +43,9 @@ static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
 }
 
 /* The existing EVEX FMA rows use the same ID at every legal length. */
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+__attribute__((noinline, section(".cs_x86_early_evex_scan_text")))
+#endif
 static uint32_t readEvexFmaRecord64(const uint8_t *code, size_t size)
 {
 	const unsigned opcode = code[4];
@@ -130,7 +133,10 @@ static uint32_t readPlainEvexPublicRecord64(const uint8_t *code, size_t size)
 	return ((word >> 2) << 8) | length;
 }
 
-/* Called only for the canonical AMD64 EVEX scan miss. */
+/* The caller owns admission and source-extension precedence. */
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+__attribute__((always_inline)) inline
+#endif
 static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
 {
 	if (size < 6 || code[0] != 0x62)
@@ -191,3 +197,17 @@ __wrap_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
 	__attribute__((musttail)) return __real_X86_getInstructionAfterExtensions(
 		ud, code, size, instr, length, opcode);
 }
+
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+extern CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256];
+
+/* The caller checked an unprefixed AMD64 EVEX instruction and six bytes. */
+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_early_evex_scan_text"))) uint32_t
+X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+{
+	const unsigned map = code[1] & 15;
+	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+		return 0;
+	return readEvexPublicScan(code, size);
+}
+#endif

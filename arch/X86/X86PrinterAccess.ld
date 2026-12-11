@@ -303,6 +303,9 @@ SECTIONS
   {
     *(.cs_x86_single_scan_text)
     *(.cs_x86_single_scan_rodata)
+    /* Keep the adjacent PE32 and RISC-V scan sections at their existing
+       addresses when the FMA reader is in the late EVEX section. */
+    . = . == 0 ? 0 : MAX(., 0x4690);
   }
   .cs_x86_pe32_fallback :
   {
@@ -370,6 +373,10 @@ SECTIONS
   .cs_aarch64_closed_alias :
   {
     *(.cs_aarch64_closed_alias_text)
+  }
+  .cs_x86_early_evex_scan :
+  {
+    *(.cs_x86_early_evex_scan_text)
   }
 }
 INSERT AFTER .bss;

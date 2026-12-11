@@ -4823,7 +4823,12 @@ static bool has_duplicate_feature_evex_prefixes(const uint8_t *code,
 #if defined(__ELF__) && defined(__GNUC__)
 __attribute__((section(".cs_x86_feature_rodata")))
 #endif
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256] = {
+#define evex_feature_maps X86_evex_feature_maps
+#else
 static const uint8_t evex_feature_maps[256] = {
+#endif
 	/* 0x00 */ 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0,
 	/* 0x10 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	/* 0x20 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

@@ -3366,6 +3366,44 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
 	return true;
 }
 
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+/* The raw archive has no public EVEX table reader. The mixed printer
+ * archive supplies the strong definition alongside the scan wrapper. */
+CAPSTONE_INTERNAL uint32_t
+X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size);
+
+CAPSTONE_INTERNAL __attribute__((weak, nouwtable,
+    section(".cs_x86_early_evex_scan_text"))) uint32_t
+X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+{
+	(void)code;
+	(void)size;
+	return 0;
+}
+
+/* Keep the EVEX-only prologue off every other scan fallback. */
+static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
+decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+			  cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+			  bool tryExtension)
+{
+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+	/* Check table records before initializing the fallback's operands. */
+	if (opcode == 0x62 && code_len >= 6 && code[0] == 0x62 &&
+	    handle->mode == CS_MODE_64) {
+		const uint32_t record = X86_decodeEarlyEVEXScan(code, code_len);
+		if (record) {
+			result->opcode = 0;
+			result->opcode_pub = record >> 8;
+			result->length = (uint8_t)record;
+			result->popcode_adjust = 0;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode, tryExtension);
+}
+#endif
+
 #if defined(_MSC_VER)
 __declspec(noinline)
 #elif defined(__GNUC__)
@@ -3395,6 +3433,10 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
 			return true;
 		}
 	}
+#endif
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+	if (__builtin_expect(opcode == 0x62, 0))
+		__attribute__((musttail)) return decodeEarlyEVEXScanResult(ud, code, code_len, insn, result, opcode, tryExtension);
 #endif
 	if (tryExtension && (code_len >= 4 && code[0] == 0xc4 &&
 			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
