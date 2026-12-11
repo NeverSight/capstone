@@ -497,10 +497,10 @@ when the input starts with a complete AMD64 EVEX header in maps 1–3 and
 the source-owned extension table leaves the opcode to the generated
 decoder. The record validates the prefix and ModR/M and uses the SIB base
 when it affects the displacement length. A hit returns the public ID and
-instruction length. If that lookup misses after the map and opcode checks,
-the iterator enters the canonical scan decoder directly. The early lookup
-covers the projected register and memory forms that the later scan helpers
-could otherwise check again. Encodings that may belong to an extension,
+instruction length in a single integer. If the lookup misses after checking
+the map and opcode, the iterator enters the canonical scan decoder directly.
+The early lookup covers both register and memory forms also recognized by
+the later scan helpers. Encodings that may belong to an extension,
 short input, and other prefix forms keep the ordinary extension order.
 The standalone archive uses its weak empty reader and the generic path.
 
