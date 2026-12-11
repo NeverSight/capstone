@@ -9,7 +9,9 @@
 #define X86_EVEX_SCAN_RODATA ".cs_x86_single_scan_rodata"
 #define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
 #define X86_EVEX_BATCH_PACKED
+#define X86_EVEX_SCAN_PACKED_RESULT
 #include "X86EvexScanPlan.h"
+#undef X86_EVEX_SCAN_PACKED_RESULT
 #undef X86_EVEX_BATCH_PACKED
 
 #define X86_ROUNDED_SCAN_IDS
@@ -157,9 +159,9 @@ static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
 		if (row)
 			return ((uint32_t)evex_shift_ids[row] << 8) | 7;
 	}
-	unsigned id, length;
-	if (X86_readEvexScanPlan(code, size, &id, &length))
-		return (id << 8) | length;
+	const uint32_t projected = X86_readEvexScanPlanPacked(code, size);
+	if (projected)
+		return projected;
 	if (code[3] & 7)
 		return readMaskedEvexTransfer64(code, size);
 	if (code[5] < 0xc0) {
