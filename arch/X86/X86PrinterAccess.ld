@@ -358,5 +358,9 @@ SECTIONS
     *(.cs_x86_att_word_shuffle_text)
     *(.cs_x86_att_word_shuffle_rodata)
   }
+  .cs_x86_intel_embedded :
+  {
+    *(.cs_x86_intel_embedded_text)
+  }
 }
 INSERT AFTER .bss;

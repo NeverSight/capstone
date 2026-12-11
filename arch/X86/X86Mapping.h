@@ -60,6 +60,12 @@ const char *X86_insn_name(csh handle, unsigned int id);
 // return group name, given group id
 const char *X86_group_name(csh handle, unsigned int id);
 
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+/* The per-handle Intel cache marks a pair without encoding either
+ * register in the single-register field. */
+enum { X86_INTEL_EMBEDDED_PAIR = 0x8000 };
+#endif
+
 // return register of given instruction id
 // return 0 if not found
 // this is to handle instructions embedding accumulate registers into AsmStrs[]

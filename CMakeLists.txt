@@ -1449,6 +1449,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
+            set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS>")
             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
             target_sources(capstone_x86_printer_access PRIVATE

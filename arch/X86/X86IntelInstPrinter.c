@@ -21,6 +21,8 @@
 #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
 #ifdef CAPSTONE_SSTREAM_PRECHECKED
 #define X86_INTEL_OPERAND_PADDING "64"
+#elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
+#define X86_INTEL_OPERAND_PADDING "240"
 #else
 #define X86_INTEL_OPERAND_PADDING "64"
 #endif
@@ -833,10 +835,56 @@ void X86_Intel_printInstructionGeneral(MCInst *MI, SStream *O)
 }
 #endif
 
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+static x86_reg addEmbeddedOperands(MCInst *MI)
+{
+	x86_reg reg, reg2;
+	enum cs_ac_type access1, access2;
+	const unsigned opcode = MCInst_getOpcode(MI);
+	const cs_struct *handle = MI->csh;
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+	/* A cached zero excludes both the single-register and pair rows. */
+	if (handle->x86_insn_reg_lut && opcode <= handle->x86_insn_lut_max &&
+	    !(uint16_t)handle->x86_insn_reg_lut[opcode])
+		return X86_REG_INVALID;
+#endif
+
+	/* LLVM embeds these register names in the instruction's assembly. */
+	cs_x86 *x86 = &MI->flat_insn->detail->x86;
+	reg = X86_insn_reg_intel_h(MI->csh, opcode, &access1);
+	if (reg) {
+		const size_t shift = sizeof(x86->operands) - sizeof(x86->operands[0]);
+		memmove(&x86->operands[1], &x86->operands[0], shift);
+		memset(&x86->operands[0], 0, sizeof(x86->operands[0]));
+		x86->operands[0].type = X86_OP_REG;
+		x86->operands[0].reg = reg;
+		x86->operands[0].size = handle->regsize_map[reg];
+		x86->operands[0].access = access1;
+		x86->op_count++;
+	} else if (X86_insn_reg_intel2(opcode, &reg, &access1, &reg2, &access2)) {
+		x86->operands[0].type = X86_OP_REG;
+		x86->operands[0].reg = reg;
+		x86->operands[0].size = handle->regsize_map[reg];
+		x86->operands[0].access = access1;
+		x86->operands[1].type = X86_OP_REG;
+		x86->operands[1].reg = reg2;
+		x86->operands[1].size = handle->regsize_map[reg2];
+		x86->operands[1].access = access2;
+		x86->op_count = 2;
+	}
+	return reg;
+}
+
+#endif
+
 void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
 {
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+	x86_reg reg = X86_REG_INVALID;
+#else
 	x86_reg reg = X86_REG_INVALID, reg2;
 	enum cs_ac_type access1, access2;
+#endif
 
 	if (X86_printFeatureExtension(MI, O, false))
 		return;
@@ -876,6 +924,9 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
 #endif
 
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+		reg = addEmbeddedOperands(MI);
+#else
 		// first op can be embedded in the asm by llvm.
 		// so we have to add the missing register as the first operand
 		reg = X86_insn_reg_intel_h(MI->csh, MCInst_getOpcode(MI),
@@ -919,6 +970,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
 				MI->flat_insn->detail->x86.op_count = 2;
 			}
 		}
+#endif
 
 #ifndef CAPSTONE_DIET
 		// Assign access once the implicit operands have their final positions.

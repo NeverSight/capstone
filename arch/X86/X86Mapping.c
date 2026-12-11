@@ -11214,6 +11214,19 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
 	return -1;
 }
 
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+static __attribute__((noinline, nouwtable,
+		      section(".cs_x86_intel_embedded_text")))
+void markEmbeddedIntelPairs(cs_struct *h)
+{
+	for (unsigned int i = 0; i < ARR_SIZE(insn_regs_intel2); ++i) {
+		const unsigned int insn_id = insn_regs_intel2[i].insn;
+		if (insn_id <= h->x86_insn_lut_max)
+			h->x86_insn_reg_lut[insn_id] |= X86_INTEL_EMBEDDED_PAIR;
+	}
+}
+#endif
+
 void X86_build_lookup_tables(cs_struct *h)
 {
 	unsigned int i;
@@ -11288,6 +11301,10 @@ void X86_build_lookup_tables(cs_struct *h)
 					 insn_regs_att_extra[i].access)
 				 << 16);
 	}
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+	/* Fill the Intel-only bits after both syntax tables are populated. */
+	__attribute__((musttail)) return markEmbeddedIntelPairs(h);
+#endif
 }
 
 // return register of given instruction id
@@ -11323,6 +11340,9 @@ x86_reg X86_insn_reg_intel_h(cs_struct *h, unsigned int id,
 {
 	if (h && h->x86_insn_reg_lut && id <= h->x86_insn_lut_max) {
 		uint16_t value = (uint16_t)(h->x86_insn_reg_lut[id] & 0xffff);
+#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
+		value &= ~X86_INTEL_EMBEDDED_PAIR;
+#endif
 		if (value)
 			return unpack_insn_reg(value, access);
 		return 0;
