@@ -490,6 +490,14 @@ VEX3 row is admitted only when both W lookups produce the same plan.
 Source-owned extensions and ambiguous LDS/LES encodings retain the normal
 decoder. Instructions requesting text or detail use the existing path.
 
+The single-record x86 scan fallback in this configuration reuses the
+batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
+A compact projection yields the public ID and consumed length after at
+most one REX prefix. Table misses and incomplete encodings use the
+existing decoder. The new reader and its plans follow the established
+readers in the late executable segment. The PE32 fallback section keeps
+the original alignment of the RISC-V scan that follows it.
+
 The pure PE32 scan also tries the same generated VEX3 records at feature
 selection for bare C4 instructions. The record must certify the complete
 length and the public ID, and source-owned opcode families still reach
