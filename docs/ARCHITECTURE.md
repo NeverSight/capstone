@@ -995,6 +995,13 @@ an enabled backend calls it; other compilers and dedicated trie builds keep
 their existing dispatch. `suite/synctools/alias_mnemonic_trie.py --check`
 verifies the generated tables against the canonical alias-name maps.
 
+In the Linux x86-64 mixed Clang Release build, the AArch64 printer
+runs the closed canonical pass after an alias when real operand details
+are requested or custom formatting or allocation hooks can observe the
+pass. Ordinary alias text with default hooks is complete after the
+visible pass. The alias printer keeps the original stack frame active
+for formatting and allocator callbacks.
+
 The final public-output copy combines mnemonic extraction and the internal
 `|` prefix separator conversion. It retains the full output-buffer clearing,
 postprinter ordering and custom mnemonic replacement; the general stream
