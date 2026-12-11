@@ -933,16 +933,67 @@ getA32ScanInstruction(csh handle, const uint8_t *code, size_t code_len,
 	__attribute__((musttail)) return ARM_getInstruction(handle, code, code_len, instr, size, address, info);
 }
 
+/* These 16-bit forms have no operand legality or writeback checks beyond
+ * their opcode and mode. An active predicate block still owns its state. */
+static __attribute__((nouwtable, section(".cs_thumb_mixed_scan_text"))) bool
+getThumbScanInstruction(csh handle, const uint8_t *code, size_t code_len,
+			MCInst *instr, uint16_t *size, uint64_t address, void *info)
+{
+	static const uint16_t opcodes[32]
+		__attribute__((section(".cs_thumb_mixed_scan_rodata"))) = {
+		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
+		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
+		[0x09] = ARM_tLDRpci,
+		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
+		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
+		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
+		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
+		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
+	};
+	if (code_len >= 2 && !instr->flat_insn->detail &&
+	    !instr->csh->ITBlock.size && !instr->csh->VPTBlock.size) {
+		const unsigned opcode = opcodes[code[1] >> 3];
+		if (opcode) {
+			MCInst_setOpcode(instr, opcode);
+			ARM_set_instr_map_data(instr);
+			*size = 2;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return ARM_getInstruction(handle, code, code_len, instr, size, address, info);
+}
+
+static __attribute__((nouwtable, noinline, section(".cs_thumb_mixed_scan_text"))) void
+restoreThumbScanDecoder(cs_struct *handle)
+{
+	if (handle->disasm == getThumbScanInstruction)
+		handle->disasm = ARM_getInstruction;
+}
+
 CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) void
 ARM_restoreA32Decoder(cs_struct *handle)
 {
-	if (handle->disasm == getA32ScanInstruction)
-		handle->disasm = ARM_getInstruction;
+	if (handle->disasm != getA32ScanInstruction)
+		__attribute__((musttail)) return restoreThumbScanDecoder(handle);
+	handle->disasm = ARM_getInstruction;
+}
+
+static __attribute__((nouwtable, noinline, section(".cs_thumb_mixed_scan_text"))) void
+selectThumbScanDecoder(cs_struct *handle)
+{
+	if (handle->disasm == ARM_getInstruction || handle->disasm == getA32ScanInstruction ||
+	    handle->disasm == getThumbScanInstruction) {
+		const bool scan = handle->no_text && !handle->detail_opt &&
+				  (handle->mode & ~CS_MODE_V8) == CS_MODE_THUMB;
+		handle->disasm = scan ? getThumbScanInstruction : ARM_getInstruction;
+	}
 }
 
 CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) void
 ARM_selectA32ScanDecoder(cs_struct *handle)
 {
+	if (handle->mode & CS_MODE_THUMB)
+		__attribute__((musttail)) return selectThumbScanDecoder(handle);
 	if (handle->disasm == ARM_getInstruction || handle->disasm == getA32ScanInstruction) {
 		const bool scan = handle->no_text && !handle->detail_opt &&
 				  (handle->mode & ~CS_MODE_V8) == CS_MODE_ARM;

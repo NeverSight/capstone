@@ -362,5 +362,10 @@ SECTIONS
   {
     *(.cs_x86_intel_embedded_text)
   }
+  .cs_thumb_mixed_scan :
+  {
+    *(.cs_thumb_mixed_scan_text)
+    *(.cs_thumb_mixed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;
