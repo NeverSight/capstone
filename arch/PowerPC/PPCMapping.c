@@ -291,6 +291,7 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 }
 
 #if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+/* Keep the following mixed-library entry points at their measured offsets. */
 __attribute__((used, naked, aligned(1), nouwtable))
 static void PPC_short_metadata_extent(void)
 {

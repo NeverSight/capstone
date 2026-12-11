@@ -527,6 +527,13 @@ primary-opcode mask to send ordinary instructions directly to the
 32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
 paired singles keep the existing feature and table checks.
 
+PowerPC's mapping in this build returns after setting the public ID when
+no detail record is active. Fresh detail records copy short implicit
+register and group lists from the decoded instruction's mapping row.
+Long lists or lists with existing entries use the common append helpers.
+Group order, branch predicates and condition-register updates follow the
+same mapping.
+
 The single-record x86 scan fallback in this configuration reuses the
 batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
 A compact projection yields the public ID and consumed length after at
