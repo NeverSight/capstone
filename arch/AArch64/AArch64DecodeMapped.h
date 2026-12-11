@@ -26,4 +26,9 @@ CAPSTONE_INTERNAL bool AArch64_getInstructionDetail(csh handle, const uint8_t *c
 						    size_t code_len, MCInst *MI,
 						    uint16_t *size, uint64_t address, void *info);
 
+#ifdef CAPSTONE_AARCH64_MIXED_SCAN
+CAPSTONE_INTERNAL void AArch64_restoreScanDecoder(cs_struct *handle);
+CAPSTONE_INTERNAL void AArch64_selectScanDecoder(cs_struct *handle);
+#endif
+
 #endif

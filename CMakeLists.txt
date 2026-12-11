@@ -1508,6 +1508,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/Mips/MipsMapping.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLASSIC_SCAN>")
+            set_property(SOURCE arch/ARM/ARMDetailInit.c arch/AArch64/AArch64Mapping.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_MIXED_SCAN>")
             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
         endif()
         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")

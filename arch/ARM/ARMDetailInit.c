@@ -103,7 +103,11 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 
 #ifdef MIPS_MIXED_CLASSIC_SCAN
 CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) cs_err CAPSTONE_API
+#ifdef CAPSTONE_AARCH64_MIXED_SCAN
+__attribute__((noinline)) cs_option_with_mips_scan(csh handle, cs_opt_type type, size_t value)
+#else
 __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+#endif
 {
 	const cs_err err = cs_option_with_arm_scan(handle, type, value);
 	if (err == CS_ERR_OK &&
@@ -112,6 +116,23 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 		if (ud->arch == CS_ARCH_MIPS)
 			Mips_selectScanDecoder(ud);
 	}
+	return err;
+}
+#endif
+
+#ifdef CAPSTONE_AARCH64_MIXED_SCAN
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) cs_err CAPSTONE_API
+__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+{
+	cs_struct *ud = (cs_struct *)(uintptr_t)handle;
+	if (type == CS_OPT_DETAIL && value != CS_OPT_OFF &&
+	    ud && ud->arch == CS_ARCH_AARCH64)
+		AArch64_restoreScanDecoder(ud);
+	const cs_err err = cs_option_with_mips_scan(handle, type, value);
+	if (err == CS_ERR_OK &&
+	    (type == CS_OPT_MODE || type == CS_OPT_TEXT || type == CS_OPT_DETAIL) &&
+	    ud->arch == CS_ARCH_AARCH64)
+		AArch64_selectScanDecoder(ud);
 	return err;
 }
 #endif

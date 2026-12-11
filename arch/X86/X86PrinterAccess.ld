@@ -349,5 +349,9 @@ SECTIONS
     *(.cs_x86_implicit64_text)
     *(.cs_x86_implicit64_rodata)
   }
+  .cs_aarch64_mixed_scan :
+  {
+    *(.cs_aarch64_mixed_scan_text)
+  }
 }
 INSERT AFTER .bss;

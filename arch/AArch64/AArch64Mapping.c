@@ -296,7 +296,8 @@ const char *AArch64_reg_name(csh handle, unsigned int reg)
 
 /* Dedicated builds select their features separately. The standard GNU
  * four-backend build also uses the validated scan, detail and printer paths. */
-#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT)
+#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT) || \
+    defined(CAPSTONE_AARCH64_MIXED_SCAN)
 #define CAPSTONE_AARCH64_SCAN_IMMEDIATES
 #endif
 
@@ -961,7 +962,7 @@ bool AArch64_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 			    MCInst *MI, uint16_t *size, uint64_t address,
 			    void *info)
 {
-#ifdef CAPSTONE_AARCH64_SCAN_IMMEDIATES
+#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT)
 	if (code_len >= 4 && MI->csh->no_text && !MI->flat_insn->detail &&
 	    MI->csh->disasm == AArch64_getInstruction) {
 		unsigned opcode = scanImmediateOpcode(readBytes32(MI, code));
@@ -977,6 +978,46 @@ bool AArch64_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 	return AArch64_decodeMappedInstruction(handle, code, code_len, MI, size,
 					       address, info);
 }
+
+#ifdef CAPSTONE_AARCH64_MIXED_SCAN
+/* The option callback selects this only for little-endian scans. Keep using
+ * the ordinary decoder for unclassified words and caller-provided details. */
+static __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) bool
+getA64ScanInstruction(csh handle, const uint8_t *code, size_t code_len,
+		      MCInst *MI, uint16_t *size, uint64_t address, void *info)
+{
+	if (code_len >= 4 && !MI->flat_insn->detail) {
+		uint32_t word;
+		memcpy(&word, code, sizeof(word));
+		const unsigned opcode = scanImmediateOpcode(word);
+		if (opcode) {
+			MCInst_setOpcode(MI, opcode);
+			map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
+			*size = 4;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return AArch64_getInstruction(
+		handle, code, code_len, MI, size, address, info);
+}
+
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) void
+AArch64_restoreScanDecoder(cs_struct *handle)
+{
+	if (handle->disasm == getA64ScanInstruction)
+		handle->disasm = AArch64_getInstruction;
+}
+
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) void
+AArch64_selectScanDecoder(cs_struct *handle)
+{
+	if (handle->disasm == AArch64_getInstruction || handle->disasm == getA64ScanInstruction) {
+		const bool scan = handle->no_text && !handle->detail_opt &&
+				  !MODE_IS_BIG_ENDIAN(handle->mode);
+		handle->disasm = scan ? getA64ScanInstruction : AArch64_getInstruction;
+	}
+}
+#endif
 
 /// Patches the register names with Capstone specific alias.
 /// Those are common alias for registers (e.g. x30 = lr)
