@@ -98,6 +98,15 @@ order, access flags and widths. The ordinary decoder handles the remaining
 encodings. The AT&T writer and its table occupy a separate ELF section
 in the six-architecture Linux x86-64 static Release build.
 
+The six-architecture Linux x86-64 static Release build selects a
+MIPS pre-R6 scan callback when text and detail are disabled. It supports
+the standard MIPS32, MIPS64 and R2 modes in either byte order. A short
+primary-opcode table returns the public ID and byte length when all low
+bits belong to the admitted operands. The scan callback shares the MIPS
+record reset so a reused cache cannot retain a prior alias. Other words
+retain the ordinary MIPS decoder. Mode, text and detail options update the callback, and the
+new reader and its constants occupy a separate ELF section.
+
 MIPS16 physical forms omitted or misdescribed by the imported compiler tables
 are corrected in `Mips16DisassemblerExtension.h`. Immediate shifts distinguish
 the short zero field (eight bits) from the extended count in prefix bits 10:6;
