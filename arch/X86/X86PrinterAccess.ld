@@ -374,6 +374,10 @@ SECTIONS
   {
     *(.cs_aarch64_closed_alias_text)
   }
+  .cs_riscv_group_tail :
+  {
+    *(.cs_riscv_group_tail_text)
+  }
   .cs_x86_early_evex_scan :
   {
     *(.cs_x86_early_evex_scan_text)

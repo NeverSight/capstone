@@ -205,11 +205,40 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
 
 static inline void RISCV_add_adhoc_groups(MCInst *MI);
 
+#if defined(RISCV_MIXED_GROUP_PREFIX) && !defined(CAPSTONE_DIET)
+/* Keep the rare third or later group off the common writer. */
+static __attribute__((noinline, nouwtable))
+void appendRemainingGroups(MCInst *MI, const uint8_t *groups)
+{
+	const uint8_t *end = memchr(groups, 0, MAX_NUM_GROUPS - 2);
+	if (!end)
+		end = groups + (MAX_NUM_GROUPS - 2);
+	for (; groups != end; ++groups)
+		add_group(MI, *groups);
+}
+#endif
+
 void RISCV_add_groups(MCInst *MI)
 {
 	if (!detail_is_set(MI))
 		return;
 
+#if defined(RISCV_MIXED_GROUP_PREFIX) && !defined(CAPSTONE_DIET)
+	cs_detail *detail = get_detail(MI);
+	const uint8_t *groups = insns[MI->Opcode].groups;
+	detail->groups_count = 0;
+	if (groups[0]) {
+		detail->groups[0] = groups[0];
+		detail->groups_count = 1;
+		const uint8_t second = groups[1];
+		if (second && second != groups[0]) {
+			detail->groups[1] = second;
+			detail->groups_count = 2;
+		}
+		if (second && __builtin_expect(groups[2] != 0, 0))
+			appendRemainingGroups(MI, groups + 2);
+	}
+#else
 	get_detail(MI)->groups_count = 0;
 
 #ifndef CAPSTONE_DIET
@@ -219,6 +248,7 @@ void RISCV_add_groups(MCInst *MI)
 		i++;
 	}
 #endif
+#endif
 
 	RISCV_add_adhoc_groups(MI);
 }
@@ -226,8 +256,13 @@ void RISCV_add_groups(MCInst *MI)
 /* Classify decoded instructions here: the public byte array is populated
  * after the printer has already requested groups. SYSTEM also contains
  * unprivileged instructions, including ECALL, EBREAK, WRS and MOP. */
+#ifdef RISCV_MIXED_GROUP_PREFIX
+static __attribute__((noinline, nouwtable, section(".cs_riscv_group_tail_text"))) void RISCV_add_privileged_group(MCInst *MI)
+{
+#else
 static inline void RISCV_add_privileged_group(MCInst *MI)
 {
+#endif
 	switch (MI->Opcode) {
 	case RISCV_DRET:
 	case RISCV_MRET:
