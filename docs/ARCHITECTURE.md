@@ -121,6 +121,11 @@ record reset so a reused cache cannot retain a prior alias. Other words
 retain the ordinary MIPS decoder. Mode, text and detail options update the callback, and the
 new reader and its constants occupy a separate ELF section.
 
+In that mixed build the MIPS printer walks the real operands with its
+stream closed only for a real-detail request. Alias detail uses the
+visible printing pass, and ordinary text output skips the closed pass.
+The visible pass continues to select aliases and format operands.
+
 MIPS16 physical forms omitted or misdescribed by the imported compiler tables
 are corrected in `Mips16DisassemblerExtension.h`. Immediate shifts distinguish
 the short zero field (eight bits) from the extended count in prefix bits 10:6;
