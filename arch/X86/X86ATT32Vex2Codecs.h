@@ -32,7 +32,7 @@ static bool writeATT32Vex2Codec(cs_struct *handle, const uint8_t *code, size_t s
 	const unsigned form = att32_codec_plan[opcode];
 	if (!form || (sib && size < 5))
 		return false;
-	const struct X86ATT32CodecRow *row = &att32_codec_rows[form][wide][memory];
+	const struct X86ATT32CodecRow *row = &att32_codec_rows[form][wide];
 	if (!row->id)
 		return false;
 	const unsigned address = sib ? code[4] : 0;

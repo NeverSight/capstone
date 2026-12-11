@@ -101,6 +101,8 @@ SECTIONS
   {
     *(.cs_x86_att_vex2_codecs_text)
     *(.cs_x86_att_vex2_codecs_rodata)
+    /* Keep the following readers at their original addresses. */
+    . = . == 0 ? 0 : MAX(., 0x1240);
   }
   .cs_x86_att_legacy32 :
   {
