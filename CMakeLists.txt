@@ -1261,7 +1261,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EARLY_INTEL_PRINTER>")
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_PRIMARY_DISPATCH>")
         set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_DIRECT_PUBLIC_ID>")
         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
