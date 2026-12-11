@@ -225,6 +225,39 @@ static void PPC_set_public_id(MCInst *MI)
 }
 #endif
 
+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+/* Fresh records typically have at most two entries per list. The ordinary
+ * append functions still handle a long row or a partially populated record. */
+__attribute__((noinline, nouwtable, section(".cs_ppc_short_metadata_text")))
+static void PPC_set_short_metadata(MCInst *MI)
+{
+	cs_detail *detail = MI->flat_insn->detail;
+	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
+	if (detail->regs_read_count | detail->regs_write_count | detail->groups_count ||
+	    row->regs_use[2] || row->regs_mod[2] || row->groups[2]) {
+		map_implicit_reads(MI, ppc_insns);
+		map_implicit_writes(MI, ppc_insns);
+		map_groups(MI, ppc_insns);
+		return;
+	}
+
+	/* The destination was zeroed at decode entry. Preserve generated
+	 * group ordering, including duplicates. */
+	if (row->regs_use[0]) {
+		memcpy(detail->regs_read, row->regs_use, 2 * sizeof(row->regs_use[0]));
+		detail->regs_read_count = 1 + (row->regs_use[1] != 0);
+	}
+	if (row->regs_mod[0]) {
+		memcpy(detail->regs_write, row->regs_mod, 2 * sizeof(row->regs_mod[0]));
+		detail->regs_write_count = 1 + (row->regs_mod[1] != 0);
+	}
+	if (row->groups[0]) {
+		memcpy(detail->groups, row->groups, 2 * sizeof(row->groups[0]));
+		detail->groups_count = 1 + (row->groups[1] != 0);
+	}
+}
+#endif
+
 void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 {
 #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
@@ -236,9 +269,15 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 	if (!MI->flat_insn->detail)
 		return;
 #endif
+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+	if (!MI->flat_insn->detail)
+		return;
+	PPC_set_short_metadata(MI);
+#else
 	map_implicit_reads(MI, ppc_insns);
 	map_implicit_writes(MI, ppc_insns);
 	map_groups(MI, ppc_insns);
+#endif
 	PPC_add_branch_predicates(MI, Bytes, BytesLen);
 	PPC_check_updates_cr0(MI);
 #if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
@@ -250,6 +289,14 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 	}
 #endif
 }
+
+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+__attribute__((used, naked, aligned(1), nouwtable))
+static void PPC_short_metadata_extent(void)
+{
+	__asm__(".space 16");
+}
+#endif
 
 /// Initialize PPCs detail.
 void PPC_init_cs_detail(MCInst *MI)

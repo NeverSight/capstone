@@ -1510,6 +1510,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
             set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_GROUP_PREFIX>")
+            set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_SHORT_METADATA>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
