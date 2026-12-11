@@ -81,6 +81,14 @@ Regenerate `RISCVGenDirectDecoder.inc` with
 or operand tables. The scan code and table occupy their own ELF section
 to preserve existing decoder addresses.
 
+The same mixed build selects a small ARM A32 decoder when text and
+detail are disabled and the mode selects little-endian ARM. It reuses
+the existing immediate and branch opcode rules. Other instructions
+use the ordinary ARM decoder, including its soft-failure handling.
+The option wrapper restores the ordinary callback before selecting
+full ARM detail. The accelerated decoder and its constants have a
+separate ELF section.
+
 MIPS16 physical forms omitted or misdescribed by the imported compiler tables
 are corrected in `Mips16DisassemblerExtension.h`. Immediate shifts distinguish
 the short zero field (eight bits) from the extended count in prefix bits 10:6;
