@@ -248,6 +248,13 @@ The architectural rules come from the RISC-V privileged instruction listings,
 CSR address mapping, and debug DRET definition. DIET keeps its existing empty
 group metadata and unsupported public group-query behavior.
 
+The six-architecture Linux x86-64 static Release build with Clang 18 and
+GNU ld writes the first two generated RISC-V groups directly in source
+order, with a duplicate check on the second entry. Any remaining groups
+use the shared deduplicating append up to the row's first zero or end.
+The separately compiled privilege classification still uses the decoded
+opcode and CSR rules, before appending interrupt, call, and return groups.
+
 The handwritten x86 mapping boundary corrects legacy exchange and BOUND
 metadata in both full and reduced builds. BOUND reads its index and bounds
 without writing registers or EFLAGS. XADD writes EFLAGS; CMPXCHG destinations are
