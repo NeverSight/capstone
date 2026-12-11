@@ -851,7 +851,10 @@ void ARM_set_instr_map_data(MCInst *MI)
 	map_groups(MI, arm_insns);
 }
 
-#ifdef ARM_GNU_MIXED_SCAN
+#if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN)
+#ifdef ARM_MIXED_A32_SCAN
+__attribute__((always_inline)) inline
+#endif
 static unsigned armScanImmediateOpcode(const uint8_t *code)
 {
 	const unsigned cond = code[3] >> 4;
@@ -871,7 +874,11 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 	const unsigned rd = code[1] >> 4, rn = code[2] & 15;
 	if (rd == 15 || rn == 15)
 		return 0;
-	static const uint16_t opcodes[] = {
+	static const uint16_t opcodes[]
+#ifdef ARM_MIXED_A32_SCAN
+		__attribute__((section(".cs_arm_mixed_scan_rodata")))
+#endif
+		= {
 		ARM_ANDri, ARM_EORri, ARM_SUBri, ARM_RSBri,
 		ARM_ADDri, ARM_ADCri, ARM_SBCri, ARM_RSCri,
 		ARM_TSTri, ARM_TEQri, ARM_CMPri, ARM_CMNri,
@@ -905,6 +912,44 @@ bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 	ARM_init_cs_detail(instr);
 	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
 }
+
+#ifdef ARM_MIXED_A32_SCAN
+/* Only the little-endian A32 scan route can use these immediate records.
+ * Instructions with state, unusual register operands or reserved fields
+ * still pass through the standard ARM backend. */
+static __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) bool
+getA32ScanInstruction(csh handle, const uint8_t *code, size_t code_len,
+		      MCInst *instr, uint16_t *size, uint64_t address, void *info)
+{
+	if (code_len >= 4 && !instr->flat_insn->detail) {
+		const unsigned opcode = armScanImmediateOpcode(code);
+		if (opcode) {
+			MCInst_setOpcode(instr, opcode);
+			ARM_set_instr_map_data(instr);
+			*size = 4;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return ARM_getInstruction(handle, code, code_len, instr, size, address, info);
+}
+
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) void
+ARM_restoreA32Decoder(cs_struct *handle)
+{
+	if (handle->disasm == getA32ScanInstruction)
+		handle->disasm = ARM_getInstruction;
+}
+
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) void
+ARM_selectA32ScanDecoder(cs_struct *handle)
+{
+	if (handle->disasm == ARM_getInstruction || handle->disasm == getA32ScanInstruction) {
+		const bool scan = handle->no_text && !handle->detail_opt &&
+				  (handle->mode & ~CS_MODE_V8) == CS_MODE_ARM;
+		handle->disasm = scan ? getA32ScanInstruction : ARM_getInstruction;
+	}
+}
+#endif
 
 #define GET_REGINFO_MC_DESC
 #include "ARMGenRegisterInfo.inc"

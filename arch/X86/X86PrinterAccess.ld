@@ -319,5 +319,10 @@ SECTIONS
   {
     *(.cs_x86_pe32_vex_entry_text)
   }
+  .cs_arm_mixed_scan :
+  {
+    *(.cs_arm_mixed_scan_text)
+    *(.cs_arm_mixed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;

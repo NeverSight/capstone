@@ -154,6 +154,10 @@ bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 			MCInst *instr, uint16_t *size, uint64_t address,
 			void *info);
 void ARM_set_instr_map_data(MCInst *MI);
+#ifdef ARM_MIXED_A32_SCAN
+CAPSTONE_INTERNAL void ARM_restoreA32Decoder(cs_struct *handle);
+CAPSTONE_INTERNAL void ARM_selectA32ScanDecoder(cs_struct *handle);
+#endif
 
 void ARM_init_mri(MCRegisterInfo *MRI);
 
