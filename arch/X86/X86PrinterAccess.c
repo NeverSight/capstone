@@ -1097,6 +1097,7 @@ bool __wrap_X86_decodeI386Full(cs_struct *handle, const uint8_t *code,
 #include "X86GenSimpleOutput.inc"
 #include "X86VectorRegisterWriter.h"
 #include "X86ATT32LegacyOutput.h"
+#include "X86ATT32WordShuffle.h"
 
 static __attribute__((noinline, minsize, section(".cs_x86_i386_vmovd_text"))) bool
 writeATT32VmovdOrCodec(cs_struct *handle, const uint8_t *code, size_t size,

@@ -160,6 +160,10 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			  cs_insn *insn, uint16_t *length, bool batch);
 
+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
+X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
+			   cs_insn *insn, uint16_t *length, bool batch);
+
 /* Keep out-of-line copies of the lane writer's formatting helpers with it. */
 #pragma clang section text = ".cs_x86_att_vex3_output_text" rodata = ".cs_x86_att_vex3_output_rodata"
 #include "X86ATT32Vex3Lanes.h"
@@ -221,6 +225,11 @@ bool decodeATTExtra32(cs_struct *handle, const uint8_t *code, size_t size,
 			if (!escaped && opcode == 0xc4 &&
 			    writeATT32Vex3Lane(handle, code, size, insn, length))
 				return true;
+			if (lead == 0xf2 && size >= 5 && code[1] == 0x0f &&
+			    code[2] == 0x70 && X86_decodeATTWordShuffle32) {
+				__attribute__((musttail)) return X86_decodeATTWordShuffle32(
+					handle, code, size, insn, length, batch);
+			}
 			goto fallback;
 		}
 #ifdef X86_I386_MODRM_PLANS

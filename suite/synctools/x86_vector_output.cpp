@@ -1796,7 +1796,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 	const char *command = word_shuffle ? "word-shuffle" :
 			      extra_memory ? (plain ? "plain-memory" : "legacy-memory") : name;
 	const char *dialect = intel ? "intel" : "att";
-	const char *section = word_shuffle ? "X86_INTEL32_WORD_SHUFFLE_ROWS" :
+	const char *section = word_shuffle ? (intel ? "X86_INTEL32_WORD_SHUFFLE_ROWS" :
+					      "X86_ATT32_WORD_SHUFFLE_ROWS") :
 			      mmx || extra_memory ? "X86_SSE32_EXTRA_ROWS" :
 			      intel ? "X86_INTEL32_VECTOR_ROWS" :
 			      scalar ? "X86_ATT32_SCALAR_ROWS" :
@@ -4066,6 +4067,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-legacy")) {
 		Decoder decoder(CS_MODE_32);
 		emit_att32_legacy(decoder, ATT32LegacyFamily::Packed, true);
+		return 0;
+	}
+	if (argc == 2 && !std::strcmp(argv[1], "--att32-word-shuffle")) {
+		Decoder decoder(CS_MODE_32);
+		emit_att32_legacy(decoder, ATT32LegacyFamily::WordShuffle);
 		return 0;
 	}
 	if (argc == 2 && !std::strcmp(argv[1], "--intel32-word-shuffle")) {

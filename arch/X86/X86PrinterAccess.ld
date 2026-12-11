@@ -353,5 +353,10 @@ SECTIONS
   {
     *(.cs_aarch64_mixed_scan_text)
   }
+  .cs_x86_att_word_shuffle :
+  {
+    *(.cs_x86_att_word_shuffle_text)
+    *(.cs_x86_att_word_shuffle_rodata)
+  }
 }
 INSERT AFTER .bss;
