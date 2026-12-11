@@ -5,7 +5,8 @@
 
 #include "RISCVModule.h"
 
-#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_RISCV_ONLY)
+#if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
+	defined(RISCV_MIXED_UNCONDITIONAL_OPCODES))
 /* The ordinary decoder retains reserved immediates, zero-register hints
  * and encodings whose operation differs between RV32 and RV64. */
 static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
@@ -81,7 +82,8 @@ static RISCV_SCAN_TEXT bool getScanInstruction(csh handle, const uint8_t *code, 
 			       MCInst *inst, uint16_t *size, uint64_t address,
 			       void *info)
 {
-#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_RISCV_ONLY)
+#if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
+	defined(RISCV_MIXED_UNCONDITIONAL_OPCODES))
 	if (length < 2 || inst->flat_insn->detail)
 		goto full;
 	if ((code[0] & 3) != 3) {
