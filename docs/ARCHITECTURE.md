@@ -521,6 +521,12 @@ canonical mapper handles the remaining instructions and modes. The
 mapping generator derives the compact rows from the full instruction
 mapping and its dynamic repair rules.
 
+The Intel printer in the mixed static Linux x86-64 build uses the
+per-handle operand cache to recognize opcodes without embedded
+register operands. The cache also marks the two-register forms, so
+the printer still emits their operands in order. An unavailable cache
+or an out-of-range opcode uses the ordinary lookup.
+
 The mixed static PE32 AT&T formatter uses the generated legacy
 SIMD writer for the low-word shuffle. It admits the instruction on the
 scalar formatter's miss edge and keeps the following executable sections
