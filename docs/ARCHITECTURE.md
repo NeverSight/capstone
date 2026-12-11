@@ -70,11 +70,12 @@ feature enum include, including after Auto-Sync regeneration.
 
 The six-architecture Linux x86-64 static Release build with Clang 18 and
 GNU ld reuses the dedicated RISC-V scanner's generated unconditional
-32-bit instruction rows. The option wrapper selects the scanner when text
-and detail are disabled and the mode uses little-endian, non-E encodings.
-Changing any of those options selects the appropriate decoder before the
-next instruction. The normal callback handles formatted and detailed
-requests, compressed encodings in this mixed build, and table misses.
+32-bit instruction rows and its compressed instruction reader. The option
+wrapper selects the scanner when text and detail are disabled and the mode
+uses little-endian, non-E encodings. The compressed reader applies the same
+mode, extension and operand checks as in a RISC-V-only build. Changing the
+options selects the appropriate decoder before the next instruction. The
+normal callback handles formatted and detailed requests and scan misses.
 
 Regenerate `RISCVGenDirectDecoder.inc` with
 `suite/synctools/fixed_len_decoder.py` after editing the canonical feature
