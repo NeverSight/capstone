@@ -90,6 +90,13 @@ The option wrapper restores the ordinary callback before selecting
 full ARM detail. The accelerated decoder and its constants have a
 separate ELF section.
 
+The mixed build also reads common little-endian Thumb-16 immediates,
+load and store forms and unconditional branches when text and detail
+are disabled. The decoder keeps an active IT or VPT block on the regular
+path so the predicate state and soft-failure behavior are preserved.
+Thumb code and constants occupy a separate ELF section after the
+existing scan and printer sections, which keeps the A32 scan in place.
+
 The bare VEX2 PE32 AT&T writer also handles VPAVGW and VPSUBB. Its
 generated record holds the instruction ID, mnemonic, widths and access
 flags for each vector width. The generator checks the register and
