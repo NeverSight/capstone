@@ -15,7 +15,7 @@ struct X86ATT32LaneRow {
 #ifdef X86_INTEL32_LANE_OUTPUT
 #define X86_ATT32_LANE_DATA __attribute__((section(".cs_x86_intel32_vector_rodata")))
 #else
-#define X86_ATT32_LANE_DATA __attribute__((section(".cs_x86_att_vex3_lanes_rodata")))
+#define X86_ATT32_LANE_DATA __attribute__((section(".cs_x86_att_vex3_output_rodata")))
 #endif
 #ifdef X86_INTEL32_LANE_OUTPUT
 #include "X86GenIntel32Vex3NarrowRows.inc"
@@ -30,7 +30,7 @@ __attribute__((section(".cs_x86_intel32_vector_text"), noinline))
 static bool writeIntel32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t size,
 				 cs_insn *insn, uint16_t *length)
 #else
-__attribute__((section(".cs_x86_att_vex3_lanes_text"), noinline))
+__attribute__((section(".cs_x86_att_vex3_output_text"), noinline))
 static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t size,
 			       cs_insn *insn, uint16_t *length)
 #endif
@@ -43,6 +43,7 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 #else
 	const bool extract = false;
 #endif
+#ifdef X86_INTEL32_LANE_OUTPUT
 	const bool insert = map == 0xe3 && !extract;
 	const bool has_immediate = insert || extract;
 	const unsigned form = insert ? (opcode == 0x38 ? 1 : 0) :
@@ -51,6 +52,19 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 	    (insert ? (flags & 0x44) != 0x44 : (flags & 0x78) != 0x78) ||
 	    (extract && !(flags & 4)))
 		return false;
+#else
+	const bool lanes = map == 0xe3 && !extract;
+	const bool align = lanes && opcode == 0x0f;
+	const bool packed = map == 0xe2 && (opcode == 0x00 || opcode == 0x3a);
+	const unsigned form = lanes ? (opcode == 0x38 ? 1 : align ? 9 : 0) :
+				      map == 0xe2 ? att32_lane_plan[opcode] : 0;
+	const bool has_vvvv = lanes || packed;
+	const bool has_immediate = lanes || extract;
+	if ((!form && !extract) ||
+	    (has_vvvv ? !(flags & 0x40) : (flags & 0x78) != 0x78) ||
+	    ((extract || (lanes && !align)) && !(flags & 4)))
+		return false;
+#endif
 	const unsigned modrm = code[4], mod = modrm >> 6, rm = modrm & 7;
 	const bool memory = mod != 3, sib = memory && rm == 4;
 	const unsigned wide = (flags >> 2) & 1;
@@ -134,7 +148,7 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 	}
 #else
 	char *out = insn->op_str;
-	if (insert) {
+	if (has_immediate) {
 		*out++ = '$';
 		out = writeUnsignedImmediate(out, value);
 		memcpy(out, ", ", 2);
@@ -145,13 +159,13 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 				 writeATTMemoryAddress(out, base, index, scale, false, disp);
 	} else {
 		*out++ = '%';
-		out = writeVectorRegister(out, 0, rm);
+		out = writeVectorRegister(out, (packed || align) ? wide : 0, rm);
 	}
 	out[0] = ',';
 	out[1] = ' ';
 	out[2] = '%';
 	out += 3;
-	if (insert) {
+	if (has_vvvv) {
 		out = writeVectorRegister(out, wide, src);
 		out[0] = ',';
 		out[1] = ' ';
@@ -173,7 +187,11 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 		x86->addr_size = 4;
 		x86->modrm = modrm;
 		x86->encoding.modrm_offset = 4;
+#ifdef X86_INTEL32_LANE_OUTPUT
 		x86->op_count = insert ? 4 : (extract ? 3 : 2);
+#else
+		x86->op_count = 2 + has_vvvv + has_immediate;
+#endif
 		for (unsigned i = 0; i < x86->op_count; ++i) {
 #ifdef X86_INTEL32_LANE_OUTPUT
 			const unsigned meta = x86->op_count - i - 1;
@@ -184,14 +202,11 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 			x86->operands[i].access = (cs_ac_type)row->access[meta];
 		}
 		const unsigned vector = wide ? X86_REG_YMM0 : X86_REG_XMM0;
+#ifdef X86_INTEL32_LANE_OUTPUT
 		if (has_immediate) {
 			x86->encoding.imm_offset = immediate;
 			x86->encoding.imm_size = 1;
-#ifdef X86_INTEL32_LANE_OUTPUT
 			cs_x86_op *imm = &x86->operands[x86->op_count - 1], *src1 = &x86->operands[1];
-#else
-			cs_x86_op *imm = &x86->operands[0], *src1 = &x86->operands[2];
-#endif
 			imm->type = X86_OP_IMM;
 			imm->imm = value;
 			if (insert) {
@@ -199,10 +214,22 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 				src1->reg = (x86_reg)(vector + src);
 			}
 		}
-#ifdef X86_INTEL32_LANE_OUTPUT
 		cs_x86_op *source = &x86->operands[extract ? 0 : 1 + insert];
+
 #else
-		cs_x86_op *source = &x86->operands[insert];
+		if (has_immediate) {
+			x86->encoding.imm_offset = immediate;
+			x86->encoding.imm_size = 1;
+			cs_x86_op *imm = &x86->operands[0];
+			imm->type = X86_OP_IMM;
+			imm->imm = value;
+		}
+		cs_x86_op *source = &x86->operands[has_immediate];
+		cs_x86_op *src1 = source + 1;
+		if (has_vvvv) {
+			src1->type = X86_OP_REG;
+			src1->reg = (x86_reg)(vector + src);
+		}
 #endif
 		if (memory) {
 			source->type = X86_OP_MEM;
@@ -222,7 +249,11 @@ static bool writeATT32Vex3Lane(cs_struct *handle, const uint8_t *code, size_t si
 			}
 		} else {
 			source->type = X86_OP_REG;
+#ifdef X86_INTEL32_LANE_OUTPUT
 			source->reg = (x86_reg)(X86_REG_XMM0 + rm);
+#else
+			source->reg = (x86_reg)((packed || align ? vector : X86_REG_XMM0) + rm);
+#endif
 		}
 #ifdef X86_INTEL32_LANE_OUTPUT
 		cs_x86_op *dest = &x86->operands[extract];

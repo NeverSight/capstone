@@ -161,7 +161,7 @@ X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			  cs_insn *insn, uint16_t *length, bool batch);
 
 /* Keep out-of-line copies of the lane writer's formatting helpers with it. */
-#pragma clang section text = ".cs_x86_att_vex3_lanes_text" rodata = ".cs_x86_att_vex3_lanes_rodata"
+#pragma clang section text = ".cs_x86_att_vex3_output_text" rodata = ".cs_x86_att_vex3_output_rodata"
 #include "X86ATT32Vex3Lanes.h"
 #pragma clang section text = ".cs_x86_i386_text" rodata = ".cs_x86_i386_rodata"
 

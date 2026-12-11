@@ -81,6 +81,36 @@ static const struct X86ATT32LaneRow att32_lane_rows[][2][2] X86_ATT32_LANE_DATA 
 			{ X86_INS_VPBROADCASTW, "vpbroadcastw", 1, { 133, 0, 0, 0 }, { 2, 32, 0, 0 }, { 1, 2, 0, 0 } },
 		},
 	},
+	{
+		{
+			{ X86_INS_VPALIGNR, "vpalignr", 0, { 0, 0, 0, 0 }, { 1, 16, 16, 16 }, { 0, 1, 1, 2 } },
+			{ X86_INS_VPALIGNR, "vpalignr", 0, { 0, 0, 0, 0 }, { 1, 16, 16, 16 }, { 0, 1, 1, 2 } },
+		},
+		{
+			{ X86_INS_VPALIGNR, "vpalignr", 0, { 0, 0, 0, 0 }, { 1, 32, 32, 32 }, { 0, 1, 1, 2 } },
+			{ X86_INS_VPALIGNR, "vpalignr", 0, { 0, 0, 0, 0 }, { 1, 32, 32, 32 }, { 0, 1, 1, 2 } },
+		},
+	},
+	{
+		{
+			{ X86_INS_VPSHUFB, "vpshufb", 1, { 132, 0, 0, 0 }, { 16, 16, 16, 0 }, { 1, 1, 2, 0 } },
+			{ X86_INS_VPSHUFB, "vpshufb", 1, { 132, 0, 0, 0 }, { 16, 16, 16, 0 }, { 1, 1, 2, 0 } },
+		},
+		{
+			{ X86_INS_VPSHUFB, "vpshufb", 1, { 133, 0, 0, 0 }, { 32, 32, 32, 0 }, { 1, 1, 2, 0 } },
+			{ X86_INS_VPSHUFB, "vpshufb", 1, { 133, 0, 0, 0 }, { 32, 32, 32, 0 }, { 1, 1, 2, 0 } },
+		},
+	},
+	{
+		{
+			{ X86_INS_VPMINUW, "vpminuw", 2, { 132, 168, 0, 0 }, { 16, 16, 16, 0 }, { 1, 1, 2, 0 } },
+			{ X86_INS_VPMINUW, "vpminuw", 2, { 132, 168, 0, 0 }, { 16, 16, 16, 0 }, { 1, 1, 2, 0 } },
+		},
+		{
+			{ X86_INS_VPMINUW, "vpminuw", 2, { 133, 168, 0, 0 }, { 32, 32, 32, 0 }, { 1, 1, 2, 0 } },
+			{ X86_INS_VPMINUW, "vpminuw", 2, { 133, 168, 0, 0 }, { 32, 32, 32, 0 }, { 1, 1, 2, 0 } },
+		},
+	},
 };
 
 static const uint8_t att32_lane_plan[256] X86_ATT32_LANE_DATA = {
@@ -91,4 +121,6 @@ static const uint8_t att32_lane_plan[256] X86_ATT32_LANE_DATA = {
 	[0x5a] = 6,
 	[0x78] = 7,
 	[0x79] = 8,
+	[0x00] = 10,
+	[0x3a] = 11,
 };

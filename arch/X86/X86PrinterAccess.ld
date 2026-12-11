@@ -113,6 +113,8 @@ SECTIONS
   {
     *(.cs_x86_att_vex3_lanes_text)
     *(.cs_x86_att_vex3_lanes_rodata)
+    /* Preserve the neighboring readers after separating the VEX3 writer. */
+    . = . == 0 ? 0 : MAX(., 0x1300);
   }
   .cs_x86_att_evex_broadcast :
   {
@@ -323,6 +325,11 @@ SECTIONS
   {
     *(.cs_arm_mixed_scan_text)
     *(.cs_arm_mixed_scan_rodata)
+  }
+  .cs_x86_att_vex3_output :
+  {
+    *(.cs_x86_att_vex3_output_text)
+    *(.cs_x86_att_vex3_output_rodata)
   }
 }
 INSERT AFTER .bss;
