@@ -306,6 +306,7 @@ SECTIONS
   {
     *(.cs_x86_pe32_fallback_text)
     *(.cs_x86_pe32_fallback_rodata)
+    . += 16;
   }
   .cs_riscv_mixed_scan :
   {
@@ -335,6 +336,11 @@ SECTIONS
   {
     *(.cs_mips_mixed_scan_text)
     *(.cs_mips_mixed_scan_rodata)
+  }
+  .cs_x86_amd64_repeat_scan :
+  {
+    *(.cs_x86_amd64_repeat_scan_text)
+    *(.cs_x86_amd64_repeat_scan_rodata)
   }
 }
 INSERT AFTER .bss;

@@ -11,10 +11,16 @@
 #undef X86_DEFINE_VEX2_PUBLIC_PLANS
 #define CAPSTONE_PE32_SECONDARY_SCAN
 #define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_pe32_fallback_rodata")))
+#define X86_COMPACT_REPEAT64_SCAN
+#define X86_REPEAT64_SCAN_DATA __attribute__((section(".cs_x86_amd64_repeat_scan_rodata")))
 #include "X86GenBatchPrimary.inc"
+#undef X86_REPEAT64_SCAN_DATA
 #undef X86_PE32_SCAN_DATA
 
+#define X86_PACKED_REPEAT64
 #include "X86PackedScanPlan.h"
+#undef X86_PACKED_REPEAT64
+#undef X86_COMPACT_REPEAT64_SCAN
 #undef CAPSTONE_PE32_SECONDARY_SCAN
 
 #define X86_DEFINE_VEX3_PUBLIC_PLANS32
@@ -66,11 +72,33 @@ CAPSTONE_INTERNAL bool
 X86_decodeGenericScanCanonical(const uint8_t *code, size_t size, cs_mode mode,
 			       MCInst *instr, uint16_t *length);
 
+static __attribute__((noinline, nouwtable, section(".cs_x86_amd64_repeat_scan_text")))
+bool decodeGenericScanOtherMode(const uint8_t *code, size_t size, cs_mode mode,
+                                MCInst *instr, uint16_t *length)
+{
+	if (mode == CS_MODE_64 && size >= 3 && (code[0] & 0xfe) == 0xf2) {
+		const uint32_t record = readRepeatSecondary64(code, size);
+		if (record) {
+			instr->Opcode = 0;
+			instr->OpcodePub = record >> 8;
+			instr->popcode_adjust = 0;
+			*length = (uint8_t)record;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
+		code, size, mode, instr, length);
+}
+
 CAPSTONE_INTERNAL bool
 X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
 			     MCInst *instr, uint16_t *length)
 {
-	if (mode == CS_MODE_32 && size && tryPE32VectorScan(code, size, instr, length))
+	if (mode != CS_MODE_32) {
+		__attribute__((musttail)) return decodeGenericScanOtherMode(
+			code, size, mode, instr, length);
+	}
+	if (size && tryPE32VectorScan(code, size, instr, length))
 		return true;
 	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
 		code, size, mode, instr, length);

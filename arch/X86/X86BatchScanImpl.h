@@ -52,7 +52,9 @@
 #undef X86_SHIFT_SCAN_IDS
 #endif
 
+#define X86_PACKED_REPEAT64
 #include "X86PackedScanPlan.h"
+#undef X86_PACKED_REPEAT64
 
 static uint32_t readVex3Plan(const uint8_t *code, size_t size)
 {
@@ -170,25 +172,8 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
 			return (id << 8) | length;
 	}
 #endif
-	if ((byte & 0xfe) == 0xf2 && size >= 3) {
-		const bool rex = (code[1] & 0xf0) == 0x40;
-		const unsigned offset = 2 + rex;
-		if (code[offset - 1] == 0x0f && size > offset) {
-			const bool wide = rex && (code[1] & 8);
-			const uint32_t *plans =
-				byte == 0xf2 ?
-					(wide ? x86Batch64RexWF2Secondary :
-						x86Batch64F2Secondary) :
-					(wide ? x86Batch64RexWF3Secondary :
-						x86Batch64F3Secondary);
-			const unsigned plan = plans[code[offset]];
-			const uint32_t word = plan ? readPrimary(code + offset,
-								 size - offset,
-								 plan) :
-						     0;
-			return word ? word + offset : 0;
-		}
-	}
+	if ((byte & 0xfe) == 0xf2 && size >= 3)
+		return readRepeatSecondary64(code, size);
 	return 0;
 }
 

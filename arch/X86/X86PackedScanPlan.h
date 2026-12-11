@@ -50,6 +50,39 @@ static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
 	return length <= size ? (plan & ~0xffu) | length : 0;
 }
 
+#ifdef X86_PACKED_REPEAT64
+/* The caller already checked for F2/F3 and at least three bytes. The
+ * secondary plans encode the same public ID and bounded length as the
+ * canonical scan. A zero record leaves the instruction to that scan. */
+CS_DECODE_INLINE uint32_t readRepeatSecondary64(const uint8_t *code, size_t size)
+{
+	const bool rex = (code[1] & 0xf0) == 0x40;
+	const unsigned offset = 2 + rex;
+	if (code[offset - 1] != 0x0f || size <= offset)
+		return 0;
+	const bool wide = rex && (code[1] & 8);
+#ifdef X86_COMPACT_REPEAT64_SCAN
+	const uint16_t *plans =
+#else
+	const uint32_t *plans =
+#endif
+		code[0] == 0xf2 ?
+			(wide ? x86Batch64RexWF2Secondary : x86Batch64F2Secondary) :
+			(wide ? x86Batch64RexWF3Secondary : x86Batch64F3Secondary);
+	unsigned plan = plans[code[offset]];
+#ifdef X86_COMPACT_REPEAT64_SCAN
+	/* Group records have no length. Direct rows keep a nonzero extent. */
+	if ((plan & 15) == 0 && plan)
+		plan = X86_BATCH_REG_GROUP | ((plan >> 5) - 1);
+	else
+		plan = ((plan & ~31u) << 3) | (plan & 31);
+#endif
+	const uint32_t word = plan ? readPrimary(code + offset, size - offset, plan) : 0;
+	return word ? word + offset : 0;
+}
+
+#endif
+
 CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
 					unsigned modrm_offset, unsigned payload,
 					unsigned plan)

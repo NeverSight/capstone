@@ -930,7 +930,7 @@ def emit_batch_primary(suffix):
     if suffix:
         return "/* The private batch entries use the full decoder. */"
     # F2 and F3 select a mandatory SSE context on the 0F map. Keep
-    # their rows private to the batch classifier.
+    # their rows shared by the packed scanners.
     contexts = TERMINAL_ROWS + (
         ("X86_BATCH_64_F2", 5, False, False),
         ("X86_BATCH_64_REXW_F2", 13, False, False),
@@ -1034,10 +1034,30 @@ def emit_batch_primary(suffix):
         ("x86Batch64RexWF3Secondary", "X86_BATCH_64_REXW_F3", True),
     ):
         direct = opcode_plans(context, secondary)
+        repeat = name.endswith(("F2Secondary", "F3Secondary"))
+        if repeat:
+            small = []
+            for plan in direct:
+                if plan & group_bit:
+                    ordinal = plan & ~group_bit
+                    tables.require(ordinal < 256, "Repeat-prefix group index overflow")
+                    small.append((ordinal + 1) << 5)
+                else:
+                    extent = plan & 0x1f
+                    tables.require(plan == 0 or ((plan >> 8) < 2048 and extent & 15),
+                                   "Repeat-prefix plan overflow")
+                    small.append((plan >> 8) * 32 + extent)
+            lines += ["#ifdef X86_COMPACT_REPEAT64_SCAN",
+                      f"static const uint16_t {name}[256] X86_REPEAT64_SCAN_DATA = {{"]
+            for start in range(0, 256, 8):
+                lines.append("	" + ", ".join(f"0x{v:04x}" for v in small[start:start+8]) + ",")
+            lines += ["};", "#else"]
         lines.append(f"static const uint32_t {name}[256] = {{")
         for start in range(0, 256, 8):
             lines.append("\t" + ", ".join(f"0x{v:08x}u" for v in direct[start:start+8]) + ",")
         lines.append("};")
+        if repeat:
+            lines.append("#endif")
     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
     for group in indexed or [[0] * 16]:
         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
