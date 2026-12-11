@@ -551,12 +551,12 @@ existing decoder. The new reader and its plans follow the established
 readers in the late executable segment. The PE32 fallback section keeps
 the original alignment of the RISC-V scan that follows it.
 
-The mixed static AMD64 detail mapper loads one generated word for
-instructions with short, mode-independent implicit register lists and
-group records. The word also carries the public instruction ID. The
-canonical mapper handles the remaining instructions and modes. The
-mapping generator derives the compact rows from the full instruction
-mapping and its dynamic repair rules.
+The mixed static Linux x86-64 Release build uses the same generated
+implicit detail records in 16-, 32- and 64-bit x86 modes. One word
+contains the public instruction ID, short implicit register lists and
+groups. The generator derives the rows from the full instruction
+mapping. The canonical mapper handles longer lists and instructions
+whose details depend on the mode or operands.
 
 The Intel printer in the mixed static Linux x86-64 build uses the
 per-handle operand cache to recognize opcodes without embedded
