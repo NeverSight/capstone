@@ -15,14 +15,14 @@
 CAPSTONE_INTERNAL void __real_X86_get_insn_id(cs_struct *handle,
 					    cs_insn *insn, unsigned int id);
 
-/* The generated rows cover only 64-bit mappings without dynamic repairs.
+/* The generated rows cover mappings independent of x86 mode and operands.
  * Leave the normal record mapper responsible for every other case. */
 CAPSTONE_INTERNAL __attribute__((section(".cs_x86_implicit64_text"), nouwtable))
 void __wrap_X86_get_insn_id(cs_struct *handle, cs_insn *insn, unsigned int id)
 {
-	if (handle->mode == CS_MODE_64 && id < ARR_SIZE(x86_implicit_detail64) &&
+	if (id < ARR_SIZE(x86_common_implicit_details) &&
 	    RECORD_HAS_DETAIL(handle, insn)) {
-		const uint64_t row = x86_implicit_detail64[id];
+		const uint64_t row = x86_common_implicit_details[id];
 		if (row) {
 			cs_detail *detail = insn->detail;
 			const unsigned read = (row >> 46) & 511;
