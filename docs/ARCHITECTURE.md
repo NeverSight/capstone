@@ -501,6 +501,11 @@ the AArch64 decoder classifies common little-endian immediate instructions
 without building operands. Text and detail requests, big-endian mode
 and the remaining instruction forms use the ordinary AArch64 decoder.
 
+The mixed static Linux x86-64 build uses the generated PowerPC
+primary-opcode mask to send ordinary instructions directly to the
+32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
+paired singles keep the existing feature and table checks.
+
 The single-record x86 scan fallback in this configuration reuses the
 batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
 A compact projection yields the public ID and consumed length after at
