@@ -183,8 +183,59 @@ done:
 	return ok;
 }
 
+#ifndef CAPSTONE_DIET
+static bool check_reused_alias(cs_mode mode)
+{
+	/* Decode a branch alias first, then a common ADDIU scan terminal. */
+	const bool big = mode & CS_MODE_BIG_ENDIAN;
+	const uint8_t branch[] = { big ? 0x10 : 0x8d, big ? 0 : 4,
+				   big ? 4 : 0, big ? 0x8d : 0x10 };
+	const uint8_t addiu[] = { big ? 0x24 : 0, big ? 9 : 0,
+				  big ? 0 : 9, big ? 0 : 0x24 };
+	csh handle;
+	if (cs_open(CS_ARCH_MIPS, mode, &handle))
+		return false;
+	bool ok = false;
+	cs_insn *insn = NULL;
+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_DETAIL_REAL) ||
+	    !(insn = cs_malloc(handle)))
+		goto done;
+	cs_detail *detail = insn->detail;
+	const uint8_t *cursor = branch;
+	size_t left = sizeof(branch);
+	uint64_t address = 0x1000;
+	if (!cs_disasm_iter(handle, &cursor, &left, &address, insn) ||
+	    !insn->is_alias || insn->alias_id != MIPS_INS_ALIAS_B) {
+		fprintf(stderr, "MIPS test did not decode the branch alias\n");
+		goto done;
+	}
+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) ||
+	    cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF))
+		goto done;
+	cursor = addiu;
+	left = sizeof(addiu);
+	address = 0x1000;
+	ok = cs_disasm_iter(handle, &cursor, &left, &address, insn) &&
+	     insn->id == MIPS_INS_ADDIU && insn->size == sizeof(addiu) &&
+	     !insn->is_alias && !insn->usesAliasDetails && !insn->alias_id &&
+	     insn->detail == detail && !insn->mnemonic[0] && !insn->op_str[0];
+done:
+	if (insn)
+		cs_free(insn, 1);
+	cs_close(&handle);
+	return ok;
+}
+#endif
+
 int main(void)
 {
+#ifndef CAPSTONE_DIET
+	if (!check_reused_alias(CS_MODE_MIPS32R2) ||
+	    !check_reused_alias(CS_MODE_MIPS64R2 | CS_MODE_BIG_ENDIAN)) {
+		fprintf(stderr, "MIPS scan retained stale alias state\n");
+		return 1;
+	}
+#endif
 	const cs_mode modes[] = { CS_MODE_MIPS32, CS_MODE_MIPS64,
 				  CS_MODE_MIPS32 | CS_MODE_BIG_ENDIAN,
 				  CS_MODE_MIPS64 | CS_MODE_BIG_ENDIAN };
