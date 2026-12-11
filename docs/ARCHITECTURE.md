@@ -89,6 +89,15 @@ The option wrapper restores the ordinary callback before selecting
 full ARM detail. The accelerated decoder and its constants have a
 separate ELF section.
 
+The PE32 AT&T iterator also emits fixed records for bare VEX3 VPALIGNR,
+VPSHUFB and VPMINUW. These records come from
+`suite/synctools/x86_vector_output.cpp --att32-vex3-lanes`. The reader
+requires a supported prefix and the complete ModR/M, SIB, displacement
+and immediate before writing the instruction. It preserves AT&T operand
+order, access flags and widths. The ordinary decoder handles the remaining
+encodings. The AT&T writer and its table occupy a separate ELF section
+in the six-architecture Linux x86-64 static Release build.
+
 MIPS16 physical forms omitted or misdescribed by the imported compiler tables
 are corrected in `Mips16DisassemblerExtension.h`. Immediate shifts distinguish
 the short zero field (eight bits) from the extended count in prefix bits 10:6;
