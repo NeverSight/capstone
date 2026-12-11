@@ -90,6 +90,12 @@ The option wrapper restores the ordinary callback before selecting
 full ARM detail. The accelerated decoder and its constants have a
 separate ELF section.
 
+The bare VEX2 PE32 AT&T writer also handles VPAVGW and VPSUBB. Its
+generated record holds the instruction ID, mnemonic, widths and access
+flags for each vector width. The generator checks the register and
+memory forms against the canonical decoder before the writer shares a
+record. The existing address reader supplies the memory operand.
+
 The PE32 AT&T iterator also emits fixed records for bare VEX3 VPALIGNR,
 VPSHUFB and VPMINUW. These records come from
 `suite/synctools/x86_vector_output.cpp --att32-vex3-lanes`. The reader
