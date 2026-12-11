@@ -828,6 +828,14 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
 					     extension_opcode, true);
 }
 
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+/* Bypass only the mixed link's projected reader after a proven miss. */
+CAPSTONE_INTERNAL bool X86_decodeCanonicalEVEXScan(csh ud, const uint8_t *code,
+					size_t size, MCInst *instr, uint16_t *length,
+					uint8_t opcode)
+	__attribute__((alias("X86_getInstructionAfterExtensions")));
+#endif
+
 #undef X86_BACKEND_INLINE
 
 #endif

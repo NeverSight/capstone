@@ -3381,6 +3381,32 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
 	return 0;
 }
 
+/* The early reader has excluded source extensions and tested the union
+ * of the projected forms. Enter the normal operand decoder directly. */
+static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
+decodeCanonicalEVEXScanResult(csh ud, const uint8_t *code, size_t size,
+			      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+			      bool tryExtension)
+{
+	(void)tryExtension;
+	MCInst instr;
+	instr.Opcode = 0;
+	instr.OpcodePub = 0;
+	instr.size = 0;
+	instr.popcode_adjust = 0;
+	instr.csh = (cs_struct *)(uintptr_t)ud;
+	instr.address = insn->address;
+	instr.flat_insn = insn;
+	uint16_t length;
+	if (!X86_decodeCanonicalEVEXScan(ud, code, size, &instr, &length, opcode))
+		return false;
+	result->opcode = instr.Opcode;
+	result->opcode_pub = instr.OpcodePub;
+	result->length = length;
+	result->popcode_adjust = instr.popcode_adjust;
+	return true;
+}
+
 /* Keep the EVEX-only prologue off every other scan fallback. */
 static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
 decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
@@ -3392,6 +3418,9 @@ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
 	if (opcode == 0x62 && code_len >= 6 && code[0] == 0x62 &&
 	    handle->mode == CS_MODE_64) {
 		const uint32_t record = X86_decodeEarlyEVEXScan(code, code_len);
+		if (record == X86_EARLY_EVEX_CANONICAL)
+			__attribute__((musttail)) return decodeCanonicalEVEXScanResult(
+				ud, code, code_len, insn, result, opcode, tryExtension);
 		if (record) {
 			result->opcode = 0;
 			result->opcode_pub = record >> 8;

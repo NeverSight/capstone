@@ -208,6 +208,7 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
 	const unsigned map = code[1] & 15;
 	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
 		return 0;
-	return readEvexPublicScan(code, size);
+	const uint32_t record = readEvexPublicScan(code, size);
+	return record ? record : X86_EARLY_EVEX_CANONICAL;
 }
 #endif
