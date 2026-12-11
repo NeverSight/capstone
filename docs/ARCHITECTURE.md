@@ -504,6 +504,13 @@ existing decoder. The new reader and its plans follow the established
 readers in the late executable segment. The PE32 fallback section keeps
 the original alignment of the RISC-V scan that follows it.
 
+The mixed static AMD64 detail mapper loads one generated word for
+instructions with short, mode-independent implicit register lists and
+group records. The word also carries the public instruction ID. The
+canonical mapper handles the remaining instructions and modes. The
+mapping generator derives the compact rows from the full instruction
+mapping and its dynamic repair rules.
+
 The pure PE32 scan also tries the same generated VEX3 records at feature
 selection for bare C4 instructions. The record must certify the complete
 length and the public ID, and source-owned opcode families still reach
