@@ -19,6 +19,8 @@ bool Mips_disasm16NoText(cs_struct *handle, const uint8_t *code, size_t length,
 
 #if defined(CAPSTONE_MIPS_ONLY) && !defined(CAPSTONE_DIET)
 #define CAPSTONE_MIPS_SCAN_BY_OPTION
+#endif
+#if defined(CAPSTONE_MIPS_SCAN_BY_OPTION) || defined(MIPS_MIXED_CLASSIC_SCAN)
 void Mips_selectScanDecoder(cs_struct *handle);
 #endif
 

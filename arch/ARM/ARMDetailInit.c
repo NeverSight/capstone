@@ -6,6 +6,10 @@
 #include "ARMDecodeMapped.h"
 #include "../AArch64/AArch64DecodeMapped.h"
 
+#ifdef MIPS_MIXED_CLASSIC_SCAN
+#include "../Mips/MipsMapping.h"
+#endif
+
 #ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
 #include "../RISCV/RISCVModule.h"
 #endif
@@ -73,7 +77,11 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 
 #ifdef ARM_MIXED_A32_SCAN
 CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) cs_err CAPSTONE_API
+#ifdef MIPS_MIXED_CLASSIC_SCAN
+cs_option_with_arm_scan(csh handle, cs_opt_type type, size_t value)
+#else
 __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+#endif
 {
 	/* Restore ordinary ARM selection before the detail wrapper can install
 	 * ARM_getInstructionDetail when leaving the pure decoder. */
@@ -88,6 +96,21 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
 		if (ud->arch == CS_ARCH_ARM)
 			ARM_selectA32ScanDecoder(ud);
+	}
+	return err;
+}
+#endif
+
+#ifdef MIPS_MIXED_CLASSIC_SCAN
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) cs_err CAPSTONE_API
+__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+{
+	const cs_err err = cs_option_with_arm_scan(handle, type, value);
+	if (err == CS_ERR_OK &&
+	    (type == CS_OPT_MODE || type == CS_OPT_TEXT || type == CS_OPT_DETAIL)) {
+		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
+		if (ud->arch == CS_ARCH_MIPS)
+			Mips_selectScanDecoder(ud);
 	}
 	return err;
 }

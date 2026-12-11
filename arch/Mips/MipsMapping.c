@@ -1040,6 +1040,59 @@ void Mips_set_mem_access(MCInst *MI, bool status)
 #undef MIPS_CAPTURE_DETAIL_SLOT
 #undef MIPS_DETAIL_SLOT
 
+#ifdef MIPS_MIXED_CLASSIC_SCAN
+/* Only the stock MIPS disassembler is replaced at the option boundary. */
+static __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) bool
+Mips_getClassicScanInstruction(csh handle, const uint8_t *code, size_t length,
+			       MCInst *instr, uint16_t *size, uint64_t address,
+			       void *info)
+{
+	const cs_struct *h = instr->csh;
+	if (length >= 4 && !instr->flat_insn->detail) {
+		const uint32_t word = readBytes32(instr, code);
+		const unsigned major = word >> 26;
+		const cs_mode mode = h->mode & ~CS_MODE_BIG_ENDIAN;
+		/* Each primary opcode here consumes the full word in its mode.
+		 * All other words retain the ordinary reader. */
+		static const uint16_t opcodes[64]
+			__attribute__((section(".cs_mips_mixed_scan_rodata"))) = {
+#define MIPS_SCAN_OP(n, id) [n] = id,
+#define MIPS_SCAN_OP64(n, id) [n] = id,
+			MIPS_COMMON_SCAN_OPS(MIPS_SCAN_OP, MIPS_SCAN_OP64)
+#undef MIPS_SCAN_OP64
+#undef MIPS_SCAN_OP
+		};
+		const uint64_t requires64 = (UINT64_C(1) << 25) |
+					    (UINT64_C(1) << 55) |
+					    (UINT64_C(1) << 63);
+		const unsigned opcode = opcodes[major];
+		const bool wide = mode == CS_MODE_MIPS64 || mode == CS_MODE_MIPS64R2;
+		if (opcode && (wide || !(requires64 & (UINT64_C(1) << major)))) {
+			Mips_init_cs_detail(instr);
+			MCInst_setOpcode(instr, opcode);
+			instr->flat_insn->id = mips_insns[opcode].mapid;
+			*size = 4;
+			return true;
+		}
+	}
+	__attribute__((musttail)) return Mips_getInstruction(handle, code, length,
+						     instr, size, address, info);
+}
+
+__attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) void
+Mips_selectScanDecoder(cs_struct *handle)
+{
+	const cs_mode mode = handle->mode & ~CS_MODE_BIG_ENDIAN;
+	if (handle->disasm == Mips_getInstruction ||
+	    handle->disasm == Mips_getClassicScanInstruction) {
+		const bool classic = mode == CS_MODE_MIPS32 || mode == CS_MODE_MIPS64 ||
+				     mode == CS_MODE_MIPS32R2 || mode == CS_MODE_MIPS64R2;
+		handle->disasm = handle->no_text && !handle->detail_opt && classic ?
+				 Mips_getClassicScanInstruction : Mips_getInstruction;
+	}
+}
+#endif
+
 #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
 static bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
 			       MCInst *instr, uint16_t *size, uint64_t address,

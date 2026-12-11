@@ -331,5 +331,10 @@ SECTIONS
     *(.cs_x86_att_vex3_output_text)
     *(.cs_x86_att_vex3_output_rodata)
   }
+  .cs_mips_mixed_scan :
+  {
+    *(.cs_mips_mixed_scan_text)
+    *(.cs_mips_mixed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;
