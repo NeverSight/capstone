@@ -3981,6 +3981,59 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
 #undef CS_DECODE_LIKELY
 #undef CS_DECODE_UNLIKELY
 
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+/* The backend owns the normalized, prefixed and truncated cases. */
+__attribute__((noinline, nouwtable, section(".cs_x86_ordinary_evex_text")))
+static int decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
+				 size_t size, cs_mode mode)
+{
+	const unsigned map = mmFromEVEX2of4(code[1]);
+	if (map == 0 || (code[1] & 4) || (mode & (CS_MODE_16 | CS_MODE_32)))
+		return decodeInstruction(insn, code, size, mode);
+
+	insn->code = code;
+	insn->codeSize = size;
+	insn->readerCursor = 5;
+	insn->mode = MODE_64BIT;
+	insn->numImmediatesConsumed = 0;
+	insn->vectorExtensionType = TYPE_EVEX;
+	memcpy(insn->vectorExtensionPrefix, code, 4);
+	insn->rexPrefix = 0x40 | (wFromEVEX3of4(code[2]) << 3) |
+			  (rFromEVEX2of4(code[1]) << 2) |
+			  (xFromEVEX2of4(code[1]) << 1) | bFromEVEX2of4(code[1]);
+	setInstructionSizes(insn, false, false);
+
+	/* EVEX map selectors match the first three escaped opcode types. */
+	typedef char X86EVEXMapTypes[TWOBYTE == 1 && THREEBYTE_38 == 2 &&
+				    THREEBYTE_3A == 3 ? 1 : -1];
+	(void)sizeof(X86EVEXMapTypes);
+	insn->opcodeType = (OpcodeType)map;
+	insn->opcode = code[4];
+
+	const unsigned flags = code[3];
+	const uint16_t attributes = ATTR_64BIT | ATTR_EVEX |
+		mandatoryPrefixAttributes(ppFromEVEX3of4(code[2])) |
+		((flags & 0x80) ? ATTR_EVEXKZ : 0) |
+		((flags & 0x10) ? ATTR_EVEXB : 0) |
+		((flags & 0x07) ? ATTR_EVEXK : 0) |
+		((flags & 0x20) ? ATTR_EVEXL : 0) |
+		((flags & 0x40) ? ATTR_EVEXL2 : 0) |
+		((insn->rexPrefix & 8) ? ATTR_REXW : 0);
+	if (getIDWithAttrMask(&insn->instructionID, insn, attributes) ||
+	    !insn->instructionID)
+		return X86_SCAN_INVALID;
+	insn->spec = specifierForUID(insn->instructionID);
+	if (readOperands(insn) || finishDecodedInstruction(insn, true))
+		return X86_SCAN_INVALID;
+	return X86_SCAN_RAW_READY;
+}
+
+CAPSTONE_INTERNAL int
+X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
+			 size_t size, cs_mode mode)
+	__attribute__((alias("decodeOrdinaryEVEX64")));
+#endif
+
 #undef X86_DECODE_INLINE
 
 #endif

@@ -692,6 +692,13 @@ typedef struct InternalInstruction {
 int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
 		      size_t codeSize, cs_mode mode);
 
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+/* Decode with a fresh raw state and a complete, unprefixed EVEX header. */
+CAPSTONE_INTERNAL int
+X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
+			 size_t size, cs_mode mode);
+#endif
+
 struct MCInst;
 
 /* Private scan result; raw decoding retains its existing 0/-1 contract. */

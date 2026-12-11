@@ -636,7 +636,11 @@ decodeBareOrNormalizedEVEX(InternalInstruction *insn, const uint8_t *code,
 			  uint8_t *original_compare)
 {
 	if (bareEvexNeedsNoNormalization(code, size, mode))
+#ifdef X86_AMD64_EARLY_BARE_SCAN
+		return X86_decodeOrdinaryEVEX64(insn, code, size, mode);
+#else
 		return decodeInstruction(insn, code, size, mode);
+#endif
 	__attribute__((musttail)) return decodeEVEXInstruction(
 		insn, code, size, mode, compare_normalized, original_compare);
 }

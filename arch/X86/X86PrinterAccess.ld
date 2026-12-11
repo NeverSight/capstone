@@ -386,5 +386,9 @@ SECTIONS
   {
     *(.cs_ppc_short_metadata_text)
   }
+  .cs_x86_ordinary_evex :
+  {
+    *(.cs_x86_ordinary_evex_text)
+  }
 }
 INSERT AFTER .bss;
