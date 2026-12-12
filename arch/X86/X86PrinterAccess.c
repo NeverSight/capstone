@@ -31,8 +31,12 @@ struct X86ATTOutputForm {
 };
 
 #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
+#ifdef X86_ATT_PREORDERED_ACCESS
+#define X86_ATT_ORDER_ROW_DATA __attribute__((section(".cs_x86_att_access_order_rodata"), aligned(1)))
+#endif
 #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data"), aligned(8)))
 #include "X86GenPackedOpcodeAccess.inc"
+#undef X86_ATT_ORDER_ROW_DATA
 #undef X86_ACCESS_ROW_DATA
 #define CAPSTONE_OPCODE_ACCESS_INDEX_ONLY
 #include "X86GenOpcodeAccess.inc"
@@ -70,6 +74,23 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
 	*eflags = access_row_flags(row);
 	return row->access;
 }
+
+#ifdef X86_ATT_PREORDERED_ACCESS
+CAPSTONE_INTERNAL CS_PRESERVE_MOST void X86_getATTOperandAccessGeneric(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags);
+
+/* Visit the same slot even while a custom formatter observes this record. */
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_att_access_order_text")))
+void CS_PRESERVE_MOST
+X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags)
+{
+	if (id >= ARR_SIZE(opcode_access_index))
+		__attribute__((musttail)) return X86_getATTOperandAccessGeneric(h, id, access, eflags);
+	const unsigned index = opcode_access_index[id];
+	if (index)
+		*eflags = access_row_flags(&x86_access_rows[index]);
+	memcpy(access, x86_att_access_order[index], CS_X86_MAXIMUM_OPERAND_SIZE);
+}
+#endif
 
 #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
 static const uint8_t att_gpr_numbers[] X86_ATT_FORM_DATA = {

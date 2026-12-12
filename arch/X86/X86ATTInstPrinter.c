@@ -286,7 +286,14 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 }
 
 // convert Intel access info to AT&T access info
-static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+#ifdef X86_ATT_PREORDERED_ACCESS
+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable,
+    section(".cs_x86_att_access_order_text")))
+void X86_getATTOperandAccessGeneric
+#else
+static void get_op_access
+#endif
+(cs_struct *h, unsigned int id, uint8_t *access,
 			  uint64_t *eflags)
 {
 	uint8_t count, i;
@@ -316,6 +323,20 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
 			access[i] = 0;
 	}
 }
+
+#ifdef X86_ATT_PREORDERED_ACCESS
+CAPSTONE_INTERNAL void CS_PRESERVE_MOST
+X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags) __attribute__((weak));
+
+static __attribute__((noinline, nouwtable, section(".cs_x86_att_access_order_text")))
+void get_op_access(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags)
+{
+	if (X86_getATTOperandAccess)
+		X86_getATTOperandAccess(h, id, access, eflags);
+	else
+		X86_getATTOperandAccessGeneric(h, id, access, eflags);
+}
+#endif
 
 static void fixup_evex_opmask_access(MCInst *MI)
 {
@@ -1298,5 +1319,12 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 #endif
 	}
 }
+
+#ifdef X86_ATT_PREORDERED_ACCESS
+__asm__(".pushsection .text,\"ax\",@progbits\n"
+        ".subsection 1\n"
+        ".fill 581, 1, 0x90\n"
+        ".popsection");
+#endif
 
 #endif

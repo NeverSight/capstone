@@ -1448,6 +1448,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             # Keep the unindented printer return on the measured mixed x86-64 build.
             set_property(SOURCE SStream.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_STREAM_FAST_TRIM>")
+            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86PrinterAccess.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_PREORDERED_ACCESS>")
             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY

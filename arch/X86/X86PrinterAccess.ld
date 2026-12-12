@@ -390,5 +390,10 @@ SECTIONS
   {
     *(.cs_x86_ordinary_evex_text)
   }
+  .cs_x86_att_access_order :
+  {
+    *(.cs_x86_att_access_order_text)
+    *(.cs_x86_att_access_order_rodata)
+  }
 }
 INSERT AFTER .bss;
