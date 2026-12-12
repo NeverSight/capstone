@@ -985,6 +985,17 @@ The printer retains its previous text section size to keep the following
 decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
 after access-table changes to verify the generated ordering.
 
+The mixed Linux x86-64 static Release scan iterator queries the validated PE32
+SSE rows after the existing instruction and feature checks have routed an
+encoding to the legacy prefix fallback. The fast path accepts exact 32-bit mode
+and one mandatory prefix followed by the `0F` map. An unrecognized row,
+truncated encoding, or other mode tail-calls the original prefix decoder.
+The iterator still owns cursor updates and skip-data. Native bulk and raw
+instruction decoding retain their original entry, and ATT/Intel text and
+detail do not use this shortcut. The ELF alias holds the canonical prefix
+decoder in its existing local emission order; using a C alias hoists it and
+moves the surrounding scan functions under Clang 18.
+
 The x86 postprinter finds the first memory operand and presence of mask
 registers in one pass. Broadcast and mask-only repairs reuse these facts, while
 narrowing, x87 and RCL repairs retain their original order and conditions.
