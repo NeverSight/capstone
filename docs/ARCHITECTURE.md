@@ -926,6 +926,12 @@ The prechecked append bodies assert their contracts in debug builds. Direct
 printer tests compare complete streams and instruction/detail state with the
 generic path at every stream index, including capacity and markup boundaries.
 
+In the mixed Linux x86-64 Release build, short prechecked Intel mnemonic
+copies include the source terminator. Two fixed-size copies cover the exact
+extent and preserve the following stream bytes. The printer generator verifies
+the minimum length and terminator of each admitted row. Other token lengths
+use the ordinary bounded append.
+
 Within this prechecked instantiation, hexadecimal magnitudes are written
 directly into the final stream. The existing extent covers the optional minus,
 `0x` prefix and at most sixteen digits. The helper preserves the terminator,
