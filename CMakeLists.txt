@@ -1461,7 +1461,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
             set_property(SOURCE arch/X86/X86IntelInstPrinterPrechecked.c APPEND PROPERTY
-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRECHECKED_MNEMONIC_COPY>")
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRECHECKED_MNEMONIC_COPY;X86_PRECHECKED_INITIAL_ADDRESS_DETAIL>")
             target_sources(capstone_x86_printer_access PRIVATE
                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"

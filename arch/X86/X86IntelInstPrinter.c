@@ -20,7 +20,7 @@
 /* Keep the following backends at the same addresses in the mixed static ELF. */
 #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
 #ifdef CAPSTONE_SSTREAM_PRECHECKED
-#define X86_INTEL_OPERAND_PADDING "80"
+#define X86_INTEL_OPERAND_PADDING "352"
 #elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
 #define X86_INTEL_OPERAND_PADDING "240"
 #else
@@ -1249,6 +1249,21 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 	int reg;
 
 	if (detail_is_set(MI)) {
+#ifdef X86_PRECHECKED_INITIAL_ADDRESS_DETAIL
+		/* No custom formatter can observe partial writes on this path. */
+		cs_x86 *x86 = &MI->flat_insn->detail->x86;
+		cs_x86_op *operand = &x86->operands[x86->op_count];
+		const unsigned int index = MCOperand_getReg(IndexReg);
+		const unsigned int base = X86_register_map(MCOperand_getReg(BaseReg));
+		operand->type = X86_OP_MEM;
+		operand->size = MI->x86opsize;
+		operand->mem.base = base;
+		operand->mem.segment = X86_REG_INVALID;
+		if (index != X86_EIZ)
+			operand->mem.index = X86_register_map(index);
+		operand->mem.scale = (int)ScaleVal;
+		operand->mem.disp = 0;
+#else
 		MI->flat_insn->detail->x86
 			.operands[MI->flat_insn->detail->x86.op_count]
 			.type = X86_OP_MEM;
@@ -1276,6 +1291,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
 
 #ifndef CAPSTONE_DIET
 		set_early_operand_access(MI);
+#endif
 #endif
 	}
 
