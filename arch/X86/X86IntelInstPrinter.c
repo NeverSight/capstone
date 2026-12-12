@@ -20,7 +20,7 @@
 /* Keep the following backends at the same addresses in the mixed static ELF. */
 #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
 #ifdef CAPSTONE_SSTREAM_PRECHECKED
-#define X86_INTEL_OPERAND_PADDING "64"
+#define X86_INTEL_OPERAND_PADDING "80"
 #elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
 #define X86_INTEL_OPERAND_PADDING "240"
 #else

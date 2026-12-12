@@ -33022,7 +33022,29 @@ static void printInstruction(MCInst *MI, SStream *O)
     X86_Intel_printInstructionGeneral(MI, O);
     return;
   }
+#ifdef X86_PRECHECKED_MNEMONIC_COPY
+  /* Copy the short token and its NUL without changing the tail. */
+  size_t length = (record >> 14) & 31;
+  if (length) {
+    const char *name = AsmStrs + (record & 16383) - 1;
+    char *out = O->buffer + O->index;
+    if (length >= 7) {
+      if (length < 15) {
+        memcpy(out, name, 8);
+        memcpy(out + length - 7, name + length - 7, 8);
+      } else {
+        SStream_concat0_n(O, name, length);
+        length = 0;
+      }
+    } else {
+      memcpy(out, name, 4);
+      memcpy(out + length - 3, name + length - 3, 4);
+    }
+    O->index += length;
+  }
+#else
   SStream_concat0_n(O, AsmStrs + (record & 16383) - 1, (size_t)((record >> 14) & 31));
+#endif
   X86RecipeHandlers[recipe](MI, O);
 }
 #else

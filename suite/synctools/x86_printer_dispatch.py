@@ -207,6 +207,16 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
         recipe_shift + len(quick).bit_length() <= 32, "Recipe record exceeds uint32_t"
     )
 
+    strings = mnemonic.string_bytes(text)
+    for path, value in zip(paths, values):
+        offset = (value & string_mask) - 1
+        length = (value >> length_shift) & length_mask
+        if path in indices and length:
+            require(
+                length >= 3 and 0 <= offset < len(strings) - length
+                and strings[offset + length] == 0,
+                "Prechecked Intel mnemonic lacks the minimum size or terminator",
+            )
     result = header + tables
     for index, path in enumerate(quick, 1):
         result += f"\nstatic void X86Recipe{index}(MCInst *MI, SStream *O)\n{{\n"
@@ -233,8 +243,30 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
         "  }\n"
     )
     result += (
+        "#ifdef X86_PRECHECKED_MNEMONIC_COPY\n"
+        "  /* Copy the short token and its NUL without changing the tail. */\n"
+        f"  size_t length = (record >> {offset_bits}) & {length_mask};\n"
+        "  if (length) {\n"
+        f"    const char *name = AsmStrs + (record & {string_mask}) - 1;\n"
+        "    char *out = O->buffer + O->index;\n"
+        "    if (length >= 7) {\n"
+        "      if (length < 15) {\n"
+        "        memcpy(out, name, 8);\n"
+        "        memcpy(out + length - 7, name + length - 7, 8);\n"
+        "      } else {\n"
+        "        SStream_concat0_n(O, name, length);\n"
+        "        length = 0;\n"
+        "      }\n"
+        "    } else {\n"
+        "      memcpy(out, name, 4);\n"
+        "      memcpy(out + length - 3, name + length - 3, 4);\n"
+        "    }\n"
+        "    O->index += length;\n"
+        "  }\n"
+        "#else\n"
         f"  SStream_concat0_n(O, AsmStrs + (record & {string_mask}) - 1, "
         f"(size_t)((record >> {offset_bits}) & {length_mask}));\n"
+        "#endif\n"
     )
     result += "  X86RecipeHandlers[recipe](MI, O);\n}\n"
     return result
