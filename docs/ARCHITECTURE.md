@@ -981,6 +981,9 @@ flags and operand access at the usual points, which preserves the detail
 visible to custom formatters.
 Raw archive users and opcode IDs outside the generated table use the canonical
 access resolver. The EVEX mask fixup still reads the original Intel-order row.
+In this build the canonical AT&T printer maps a register operand once and
+uses that public ID for both the operand record and the size table. The
+memory-register path and the access/EFLAGS assignments are unchanged.
 The printer retains its previous text section size to keep the following
 decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
 after access-table changes to verify the generated ordering.
