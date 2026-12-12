@@ -695,11 +695,25 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 					.mem.base = X86_register_map(reg);
 			} else {
 				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+#ifdef X86_ATT_REUSE_REGISTER_DETAIL
+				const x86_reg mapped = X86_register_map(reg);
+#endif
 
 				MI->flat_insn->detail->x86
 					.operands[MI->flat_insn->detail->x86
 							  .op_count]
 					.type = X86_OP_REG;
+#ifdef X86_ATT_REUSE_REGISTER_DETAIL
+				MI->flat_insn->detail->x86
+					.operands[MI->flat_insn->detail->x86
+							  .op_count]
+					.reg = mapped;
+				MI->flat_insn->detail->x86
+					.operands[MI->flat_insn->detail->x86
+							  .op_count]
+					.size =
+					MI->csh->regsize_map[mapped];
+#else
 				MI->flat_insn->detail->x86
 					.operands[MI->flat_insn->detail->x86
 							  .op_count]
@@ -710,6 +724,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 					.size =
 					MI->csh->regsize_map[X86_register_map(
 						reg)];
+#endif
 
 				get_op_access(
 					MI->csh, MCInst_getOpcode(MI), access,
