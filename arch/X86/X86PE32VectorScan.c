@@ -124,3 +124,33 @@ X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCIns
 	__attribute__((musttail)) return X86_decodeFeatureExtensionSlow(
 		ud, code, size, instr, length, opcode);
 }
+
+#define CAPSTONE_PE32_SECONDARY_SCAN
+#define X86_PE32_SCAN_PREFIX_ONLY
+#include "X86PackedScanPlan.h"
+#undef X86_PE32_SCAN_PREFIX_ONLY
+#undef CAPSTONE_PE32_SECONDARY_SCAN
+
+
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodeLegacyPrefixedCanonical(csh ud, const uint8_t *code, size_t size,
+			      cs_insn *insn, X86ScanResult *result);
+
+/* The original prefix owner is retained for encodings outside the packed rows. */
+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable,
+    section(".cs_x86_pe32_sse_scan_text"))) bool
+X86_decodePE32MandatoryPrefix(csh ud, const uint8_t *code, size_t size,
+			   cs_insn *insn, X86ScanResult *result)
+{
+	if (((const cs_struct *)(uintptr_t)ud)->mode == CS_MODE_32 &&
+	    size >= 3 && code[1] == 0x0f &&
+	    (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
+		const uint32_t record = readEarlySSE32(code, size);
+		if (record) {
+			*result = (X86ScanResult){ 0, record >> 8, (uint8_t)record, 0 };
+			return true;
+		}
+	}
+	__attribute__((musttail)) return X86_decodeLegacyPrefixedCanonical(
+		ud, code, size, insn, result);
+}

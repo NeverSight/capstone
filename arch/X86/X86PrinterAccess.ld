@@ -399,5 +399,9 @@ SECTIONS
   {
     *(.cs_riscv_compressed_scan_rodata)
   }
+  .cs_x86_pe32_sse_scan :
+  {
+    *(.cs_x86_pe32_sse_scan_text)
+  }
 }
 INSERT AFTER .bss;

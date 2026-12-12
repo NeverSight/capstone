@@ -3760,6 +3760,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
 	return initial;
 }
 
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+X86_decodePE32MandatoryPrefix(csh ud, const uint8_t *code, size_t size,
+			      cs_insn *insn, X86ScanResult *result);
+#endif
+
 X86_DECODE_INLINE bool
 getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
 				     size_t code_len, cs_insn *insn,
@@ -3802,8 +3808,14 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
 		return completeTerminalScanResult(result, instructionID,
 						  status);
 	if (opcodeOffset && opcodeOffset != SIZE_MAX)
+	{
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+		if (readerFlags)
+			return X86_decodePE32MandatoryPrefix(ud, code, code_len, insn, result);
+#endif
 		return decodeLegacyPrefixedResult(ud, code, code_len, insn,
 						  result);
+	}
 	if (code_len && (code[0] == 0xc4 || code[0] == 0xc5) &&
 	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
 		return decodeVexTerminalResult(ud, code, code_len, insn, result,
@@ -4036,4 +4048,10 @@ X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
 
 #undef X86_DECODE_INLINE
 
+
+#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
+__asm__(".globl X86_decodeLegacyPrefixedCanonical\n"
+	".hidden X86_decodeLegacyPrefixedCanonical\n"
+	".set X86_decodeLegacyPrefixedCanonical, decodeLegacyPrefixedResult");
+#endif
 #endif

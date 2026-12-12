@@ -1,8 +1,9 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-#ifndef CS_X86_PACKED_SCAN_PLAN_H
+#if !defined(CS_X86_PACKED_SCAN_PLAN_H) || defined(X86_PE32_SCAN_PREFIX_ONLY)
 #define CS_X86_PACKED_SCAN_PLAN_H
+#ifndef X86_PE32_SCAN_PREFIX_ONLY
 
 /* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
 static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
@@ -134,10 +135,17 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
 	return finishVexPlan(code, size, 3, payload, plan);
 }
 
+#endif
+
 #ifdef CAPSTONE_PE32_SECONDARY_SCAN
 /* The legacy SSE prefix selects a projected 32-bit 0F map. All
  * packed extents start at the secondary opcode, as in the 64-bit reader. */
+#if defined(X86_PE32_SCAN_PREFIX_ONLY)
+static inline __attribute__((always_inline)) uint32_t
+readEarlySSE32(const uint8_t *code, size_t size)
+#else
 static inline uint32_t readSecondary32(const uint8_t *code, size_t size)
+#endif
 {
 	const uint32_t *plans;
 	unsigned offset;
