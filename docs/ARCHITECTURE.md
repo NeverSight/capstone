@@ -932,6 +932,10 @@ extent and preserve the following stream bytes. The printer generator verifies
 the minimum length and terminator of each admitted row. Other token lengths
 use the ordinary bounded append.
 
+The prechecked Intel address printer initializes each memory operand through
+one detail slot. The built-in formatter cannot inspect the intermediate
+state. The general printer retains its ordered writes for custom formatters.
+
 Within this prechecked instantiation, hexadecimal magnitudes are written
 directly into the final stream. The existing extent covers the optional minus,
 `0x` prefix and at most sixteen digits. The helper preserves the terminator,
