@@ -172,6 +172,56 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
 				     x86_simple_registers[3], true);
 }
 
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+/* Keep the shared immediate writer with its only caller in this unit. */
+#pragma clang section text = ".cs_x86_amd64_immediate_text"
+#include "X86RegisterImmediateOutput.h"
+
+/* Map the immediate forms back to the generated register-pair rows.
+ * The REX prefix changes the byte bank, but only ModR/M and opcode
+ * registers take REX.B. These accumulator forms name AL or EAX. */
+static __attribute__((noinline)) bool
+writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *length, uint8_t rex,
+		       uint8_t opcode)
+{
+	unsigned offset = 1 + (rex != 0);
+	unsigned reg = 0, width = 1;
+	uint8_t modrm = 0, pair;
+	if ((opcode & 0xf8) == 0xb0) {
+		pair = 0x88;
+		reg = ((rex & 1) << 3) | (opcode & 7);
+	} else if (opcode == 0x80 || opcode == 0xf6) {
+		modrm = code[offset++];
+		if (modrm < 0xc0 || size <= offset ||
+		    (opcode == 0xf6 && (modrm & 0x38)))
+			return false;
+		pair = opcode == 0x80 ? (modrm & 0x38) : 0x84;
+		reg = ((rex & 1) << 3) | (modrm & 7);
+	} else if ((opcode & 0xc6) == 0x04 || (opcode & 0xfe) == 0xa8) {
+		if (opcode & 1) {
+			/* REX.W sign-extends imm32; keep that in the ordinary printer. */
+			if ((rex & 8) || size < offset + 4)
+				return false;
+			width = 4;
+		}
+		pair = opcode < 0x40 ? (opcode & 0x39) : (0x84 | (opcode & 1));
+	} else {
+		return false;
+	}
+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const unsigned row =
+		(x86_amd64_modrm_plans[0][pair] & X86_SCALAR_PLAN_MASK) >> 2;
+	const unsigned bank = width == 4 ? 2 : (rex != 0);
+	writeUnsignedRegisterImmediate(insn, &x86_simple_outputs[row],
+				       &x86_simple_registers[bank][reg], code,
+				       rex, modrm, offset, width, length);
+	return true;
+}
+#pragma clang section text = ".cs_x86_amd64_text"
+#endif
+
 /* The scalar plans have already declined this instruction. A single opcode
  * lookup supplies the mnemonic, operand order and all implicit effects. */
 static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
@@ -194,8 +244,17 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 	}
 	if (primary != 0x0f) {
 		const uint8_t mr = code[has_rex + 1];
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+		if ((primary & 0xfe) != 0xc6)
+			return writeScalarImmediate64(handle, code, size, insn,
+						      insn_size, rex_byte,
+						      primary);
+		if (mr >= 0xc0 || (mr & 0x38) ||
+		    X86_OUTPUT_UNSUPPORTED(handle, false))
+#else
 		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+#endif
 			return false;
 		const unsigned prefix_class =
 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;

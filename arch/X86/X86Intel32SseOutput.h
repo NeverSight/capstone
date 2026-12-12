@@ -323,8 +323,14 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 	const struct X86LegacyVectorRow32 (*rows)[2];
 	const uint8_t *plans;
 	if (lead == 0x0f) {
-		rows = intel32_plain_rows;
-		plans = intel32_plain_plans[0];
+		/* 0F 12/16 use different rows for an XMM or memory source. */
+		if ((opcode & 0xfb) == 0x12) {
+			rows = intel32_plain_memory_rows;
+			plans = intel32_plain_memory_plans[0];
+		} else {
+			rows = intel32_plain_rows;
+			plans = intel32_plain_plans[0];
+		}
 	} else if (lead == 0x66 ||
 		   (lead == 0xf3 && (opcode == 0x6f || (opcode & 0xfe) == 0x7e))) {
 		rows = intel32_legacy_rows;

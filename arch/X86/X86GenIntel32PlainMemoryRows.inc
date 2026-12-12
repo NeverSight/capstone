@@ -2,7 +2,7 @@
 static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE32_EXTRA_ROWS = {
 	{ { 0 } },
 	{
-		{ 0 },
+		{ X86_INS_MOVHLPS, "movhlps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
 		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
 	},
 	{
@@ -10,7 +10,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
 		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
 	},
 	{
-		{ 0 },
+		{ X86_INS_MOVLHPS, "movlhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
 		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
 	},
 	{

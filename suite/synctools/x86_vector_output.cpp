@@ -1855,7 +1855,10 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 					   (xmm_half && (op & 1)) || (xmm_dword && op == 0x7e);
 			std::puts("\t{");
 			for (unsigned mem = 0; mem < 2; ++mem) {
-				if (memory_only && !mem) {
+				// Unprefixed 0F 12/16 select MOVHLPS/MOVLHPS for
+				// register sources. The 66 forms are memory only.
+				const bool half_move = intel && !prefix && xmm_half && !(op & 1);
+				if (memory_only && !mem && !half_move) {
 					std::puts("\t\t{ 0 },");
 					continue;
 				}

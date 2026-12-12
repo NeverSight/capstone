@@ -413,5 +413,10 @@ SECTIONS
   {
     *(.cs_x86_public_packed_scan_rodata)
   }
+  /* A text-only fallback must not displace the packed scan readers or tables. */
+  .cs_x86_amd64_immediate :
+  {
+    *(.cs_x86_amd64_immediate_text)
+  }
 }
 INSERT AFTER .bss;
