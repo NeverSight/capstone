@@ -279,7 +279,51 @@ static bool check(void)
 	return true;
 }
 
+static bool check_pe32_sse_prefix(void)
+{
+	static const struct {
+		uint8_t bytes[9];
+		uint8_t size;
+		unsigned id;
+	} cases[] = {
+		{ { 0x66, 0x0f, 0xfd, 0xc1 }, 4, X86_INS_PADDW },
+		{ { 0x66, 0x0f, 0x73, 0xf8, 0x80 }, 5, X86_INS_PSLLDQ },
+		{ { 0x66, 0x0f, 0x6f, 0x04, 0x25, 0, 0, 0, 0x80 },
+		  9, X86_INS_MOVDQA },
+		{ { 0xf2, 0x0f, 0x10, 0x45, 0xff }, 5, X86_INS_MOVSD },
+		{ { 0xf3, 0x0f, 0x2a, 0xc2 }, 4, X86_INS_CVTSI2SS },
+	};
+	csh handle;
+	CHECK(cs_open(CS_ARCH_X86, CS_MODE_32, &handle) == CS_ERR_OK);
+	CHECK(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK);
+	cs_insn *insn = cs_malloc(handle);
+	CHECK(insn);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		for (size_t n = 0; n <= cases[i].size; ++n) {
+			const uint8_t *cursor = cases[i].bytes;
+			size_t left = n;
+			const uint64_t start = UINT64_C(0xfffffffd);
+			uint64_t address = start;
+			const bool full = n == cases[i].size;
+			CHECK(cs_disasm_iter(handle, &cursor, &left, &address,
+					     insn) == full);
+			if (full) {
+				CHECK(insn->id == cases[i].id && insn->size == n);
+				CHECK(cursor == cases[i].bytes + n &&
+				      address == start + n && left == 0);
+				CHECK(memcmp(insn->bytes, cases[i].bytes, n) == 0);
+			} else {
+				CHECK(cursor == cases[i].bytes && address == start &&
+				      left == n);
+			}
+		}
+	}
+	cs_free(insn, 1);
+	cs_close(&handle);
+	return true;
+}
+
 int main(void)
 {
-	return check() && check_mixed_modes() ? 0 : 1;
+	return (check() && check_mixed_modes() && check_pe32_sse_prefix()) ? 0 : 1;
 }
