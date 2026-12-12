@@ -1117,7 +1117,11 @@ static bool check_pe32_simd(csh handles[2])
 		{ 8, { 0x0f, 0x17, 0x84, 0x95, 0xff, 0xff, 0xff, 0xff } }, /* MOVHPS SIB store */
 		{ 6, { 0x66, 0x0f, 0x13, 0x44, 0x88, 0x80 } }, /* MOVLPD store */
 		{ 5, { 0x66, 0x0f, 0x7e, 0x40, 0x80 } }, /* MOVD store */
-		{ 3, { 0x0f, 0x16, 0xc0 } }, /* MOVLHPS register fallback */
+		{ 3, { 0x0f, 0x16, 0xc0 } }, /* MOVLHPS same register */
+		{ 3, { 0x0f, 0x12, 0xc5 } }, /* MOVHLPS */
+		{ 3, { 0x0f, 0x16, 0xc4 } }, /* MOVLHPS */
+		{ 4, { 0x66, 0x0f, 0x12, 0xc5 } }, /* MOVLPD requires memory */
+		{ 4, { 0x66, 0x0f, 0x16, 0xc4 } }, /* MOVHPD requires memory */
 		{ 5, { 0x66, 0x0f, 0x71, 0xe7, 0x00 } }, /* PSRAW XMM7 */
 		{ 5, { 0x66, 0x0f, 0x72, 0xe0, 0xff } }, /* PSRAD unsigned imm8 */
 		{ 5, { 0x66, 0x0f, 0x73, 0xf9, 0x10 } }, /* PSLLDQ XMM1 */
@@ -1151,6 +1155,23 @@ static bool check_absolute_addresses32(csh handles[2])
 	static const uint32_t addresses[] = {
 		0, 9, 10, 0x502dc4, 0x7fffffff, 0x80000000u, UINT32_MAX
 	};
+	/* No ModR/M: high moffs32 addresses must not be sign-extended.
+	 * Include the adjacent accumulator TEST and byte MOV immediate forms. */
+	static const uint8_t direct[] = { 0xa0, 0xa1, 0xa2, 0xa3, 0xa8,
+					  0xa9, 0xb0, 0xb4, 0xb7 };
+	for (size_t op = 0; op < ARR_SIZE(direct); ++op) {
+		for (size_t i = 0; i < ARR_SIZE(addresses); ++i) {
+			uint32_t v = addresses[i];
+			const uint8_t code[] = { direct[op], (uint8_t)v,
+						 (uint8_t)(v >> 8),
+						 (uint8_t)(v >> 16),
+						 (uint8_t)(v >> 24) };
+			for (size_t n = 1; n <= sizeof(code); ++n)
+				if (!compare(handles, code, n,
+					     (unsigned)(op + i)))
+					return false;
+		}
+	}
 	static const uint8_t opcodes[] = { 0x00, 0x03, 0x38, 0x3b, 0x84, 0x89,
 					   0x8b, 0x8d, 0xc6, 0xc7, 0xff };
 	for (unsigned op = 0; op < sizeof(opcodes); ++op) {
@@ -1304,6 +1325,32 @@ static bool check_alu_memory(csh handles[2], cs_mode mode)
 			}
 		}
 	}
+	return true;
+}
+
+static bool check_register_immediates64(csh handles[2])
+{
+	static const struct {
+		uint8_t size;
+		uint8_t bytes[6];
+	} forms[] = {
+		{ 2, { 0xb4, 0x80 } }, /* AH */
+		{ 3, { 0x40, 0xb4, 0x80 } }, /* SPL */
+		{ 3, { 0x41, 0xb0, 0xff } }, /* R8B */
+		{ 4, { 0x41, 0x80, 0xfc, 0x80 } }, /* CMP R12B */
+		{ 4, { 0x41, 0xf6, 0xc7, 0xff } }, /* TEST R15B */
+		{ 3, { 0x41, 0x04, 0xff } }, /* ADD AL */
+		{ 3, { 0x49, 0xa8, 0x80 } }, /* TEST AL */
+		{ 6, { 0x41, 0x3d, 0, 0, 0, 0x80 } }, /* CMP EAX */
+		{ 6, { 0x49, 0x3d, 0, 0, 0, 0x80 } }, /* CMP RAX */
+		{ 5, { 0xa9, 0xff, 0xff, 0xff, 0xff } }, /* TEST EAX */
+		{ 6, { 0x48, 0xa9, 0xff, 0xff, 0xff, 0xff } }, /* TEST RAX */
+	};
+	for (size_t i = 0; i < ARR_SIZE(forms); ++i)
+		for (size_t n = 0; n <= forms[i].size; ++n)
+			if (!compare(handles, forms[i].bytes, n,
+				     0xa5 + (unsigned)i))
+				return false;
 	return true;
 }
 
@@ -1837,7 +1884,8 @@ static bool check_mode(cs_mode mode)
 		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
 	      !check_group3_registers32(handles))) ||
 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
-		     !check_extend64(handles)) ||
+		     (!check_extend64(handles) ||
+		      !check_register_immediates64(handles))) ||
 		    (private_iter != X86_disasmIter &&
 		     !check_indirect_memory(handles, mode)) ||
 		    !check_alu_immediates(handles, mode) ||

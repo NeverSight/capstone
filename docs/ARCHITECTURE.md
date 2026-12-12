@@ -575,6 +575,25 @@ register operands. The cache also marks the two-register forms, so
 the printer still emits their operands in order. An unavailable cache
 or an out-of-range opcode uses the ordinary lookup.
 
+The mixed static Intel printer reuses the generated register-pair rows
+for AMD64 byte immediates and accumulator ALU and TEST immediates.
+REX selects the byte register bank, but REX.B never extends AL or EAX.
+Sign-extended REX.W accumulator immediates stay on the ordinary path.
+The immediate writers follow the packed scan sections in the linker
+script so changes to those writers do not move the scan tables.
+
+The PE32 Intel miss table also selects the scalar writer for MOV byte
+immediates, accumulator TEST and unprefixed A0 through A3. These last
+four encodings have no ModR/M byte. The address starts at byte one,
+and both displacement fields contain the unsigned 32-bit offset, even
+when bit 31 is set. ModR/M-based addresses retain their original signed
+displacements.
+
+In PE32, unprefixed 0F 12 and 0F 16 share a row pair per opcode.
+The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
+MOVLPS or MOVHPS for a memory source. The generator fills only the
+unprefixed register slots; the 66-prefixed loads still require memory.
+
 The mixed static PE32 AT&T formatter uses the generated legacy
 SIMD writer for the low-word shuffle. It admits the instruction on the
 scalar formatter's miss edge and keeps the following executable sections
