@@ -77,6 +77,12 @@ mode, extension and operand checks as in a RISC-V-only build. Changing the
 options selects the appropriate decoder before the next instruction. The
 normal callback handles formatted and detailed requests and scan misses.
 
+The compressed scan uses a mode-specific opcode table for forms whose register
+or immediate constraint fits one field mask. The combined register and
+immediate forms retain their individual checks. A missing row or failed
+constraint goes to the same canonical decoder, which handles extension
+precedence, reserved encodings and detail output.
+
 Regenerate `RISCVGenDirectDecoder.inc` with
 `suite/synctools/fixed_len_decoder.py` after editing the canonical feature
 or operand tables. The scan code and table occupy their own ELF section
