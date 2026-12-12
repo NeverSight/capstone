@@ -274,16 +274,16 @@ def packed_opcode_access_rows(accesses):
         row = ", ".join(map(str, values))
         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
     rows += ["};", "", "#ifdef X86_ATT_ORDER_ROW_DATA",
-             "static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]",
+             "static const struct X86ATTAccess x86_att_access_order[]",
              "\tX86_ATT_ORDER_ROW_DATA = {"]
-    for _, values in accesses:
+    for flags, values in accesses:
         require(0 in values, "Missing terminator in opcode permissions")
         count = values.index(0)
         require(not any(values[count:]), "Nonzero permission after the terminator")
         reversed_access = [value if value != 128 else 0 for value in reversed(values[:count])]
-        reversed_access += [0] * (len(values) - count)
+        reversed_access += [0] * (len(values) - 1 - count)
         row = ", ".join(map(str, reversed_access))
-        rows.append(f"\t{{ {row} }},")
+        rows.append(f"\t{{ {{ {row} }}, {flags_values.index(flags)} }},")
     return "\n".join(rows + ["};", "#endif", ""])
 
 

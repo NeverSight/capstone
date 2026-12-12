@@ -32,6 +32,11 @@ struct X86ATTOutputForm {
 
 #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
 #ifdef X86_ATT_PREORDERED_ACCESS
+/* The canonical access record ends with a zero terminator. */
+struct X86ATTAccess {
+	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE - 1];
+	uint8_t flags;
+};
 #define X86_ATT_ORDER_ROW_DATA __attribute__((section(".cs_x86_att_access_order_rodata"), aligned(1)))
 #endif
 #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data"), aligned(8)))
@@ -86,10 +91,16 @@ X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t
 	if (id >= ARR_SIZE(opcode_access_index))
 		__attribute__((musttail)) return X86_getATTOperandAccessGeneric(h, id, access, eflags);
 	const unsigned index = opcode_access_index[id];
+	const struct X86ATTAccess *row = &x86_att_access_order[index];
 	if (index)
-		*eflags = access_row_flags(&x86_access_rows[index]);
-	memcpy(access, x86_att_access_order[index], CS_X86_MAXIMUM_OPERAND_SIZE);
+		*eflags = x86_access_flags[row->flags];
+	memcpy(access, row->access, sizeof(row->access));
+	access[sizeof(row->access)] = 0;
 }
+__asm__(".pushsection .cs_x86_att_access_order_text,\"ax\",@progbits\n"
+        ".subsection 1\n"
+        ".fill 17, 1, 0x90\n"
+        ".popsection");
 #endif
 
 #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
