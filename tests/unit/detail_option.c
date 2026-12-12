@@ -457,6 +457,9 @@ int main(void)
 		tms_add, sizeof(tms_add));
 	success &= test_iter(CS_ARCH_AARCH64, CS_MODE_ARM, aarch64_code,
 			     sizeof(aarch64_code));
+	static const uint8_t ppc64le_addi[] = { 0x01, 0x00, 0x63, 0x38 };
+	success &= test_iter(CS_ARCH_PPC, CS_MODE_64, ppc64le_addi,
+			     sizeof(ppc64le_addi));
 	const uint8_t truncated[] = { 0x0f, 0xc4, 0xc5 };
 	for (unsigned p = 0; p < sizeof(truncated); ++p)
 		for (unsigned allocated = 0; allocated < 2; ++allocated)

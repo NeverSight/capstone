@@ -403,5 +403,15 @@ SECTIONS
   {
     *(.cs_x86_pe32_sse_scan_text)
   }
+  /* Do not interleave standalone scan tables with other ISA readers. */
+  .cs_x86_public_iter_text :
+  {
+    *(.cs_x86_public_amd64_text)
+    *(.cs_x86_public_packed_scan_text)
+  }
+  .cs_x86_public_iter_rodata :
+  {
+    *(.cs_x86_public_packed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;

@@ -115,6 +115,12 @@ typedef struct insn_map {
 enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
 #endif
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+typedef bool (*cs_public_iter_reader)(csh, const uint8_t **, size_t *,
+				     uint64_t *, cs_insn *);
+CAPSTONE_INTERNAL void cs_select_public_iter(cs_struct *handle);
+#endif
+
 struct cs_struct {
 	cs_arch arch;
 	cs_mode mode;
@@ -160,6 +166,9 @@ struct cs_struct {
 	uint32_t LITBASE; ///< The LITBASE register content. Bit 0 (LSB) indicatess if it is set. Bit[23:8] are the literal base address.
 	const void *alias_opcode_table; // immutable alias table
 	size_t alias_opcode_count; // cached sorted prefix length
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	cs_public_iter_reader public_iter;
+#endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 	X86ScanAdapter x86_scan_adapter;
 	void *x86_scan_adapter_data;

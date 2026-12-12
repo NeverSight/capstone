@@ -856,7 +856,9 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
 	}
 }
 
-#ifdef CS_X86_SHARED_ITERATOR
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#define select_iter_record(handle) cs_select_public_iter(handle)
+#elif defined(CS_X86_SHARED_ITERATOR)
 static void select_iter_record(cs_struct *handle);
 #else
 #define select_iter_record(handle) ((void)0)
@@ -1011,7 +1013,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 			     PostPrinter_t postprinter, const uint8_t *code,
 			     bool stream_length_valid)
 {
-#ifdef CAPSTONE_SPLIT_ALIAS_TEXT
+#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
 	const char *text = OS->buffer;
 #define CS_SPLIT_TEXT text
 	/* Alias writers begin their mnemonic with a tab. When splitting a
@@ -1167,13 +1169,20 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 		MCInst_InitX86(&mci);
 	} else
 #endif
-#ifdef CAPSTONE_HAS_MIPS
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	/* This mixed target contains only ARM, AArch64, MIPS, PPC, RISC-V
+	 * and the x86 case above. All five other decoders construct active
+	 * operands before reading them. Keep the first slot and all metadata
+	 * initialized, without clearing the unused operand capacity. */
+	MCInst_InitStorage(&mci, handle->arch, false);
+#elif defined(CAPSTONE_HAS_MIPS)
 	if (handle->arch == CS_ARCH_MIPS)
 		/* MIPS constructs each MCOperand before reading it. The public
 		 * detail and alias records are reset by the MIPS decoder. */
 		MCInst_InitStorage(&mci, CS_ARCH_MIPS, false);
 	else
 #endif
+#ifndef X86_MIXED_PUBLIC_ITER_ROUTE
 #ifdef CAPSTONE_ARM_INIT_CONSTRUCTED_OPERANDS
 		/* ARM constructs each operand before reading or inserting it. */
 		MCInst_InitStorage(&mci, CS_ARCH_ARM, false);
@@ -1213,6 +1222,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	MCInst_InitConstructedOperands(&mci, handle->arch);
 #else
 	MCInst_Init(&mci, handle->arch);
+#endif
 #endif
 	mci.csh = handle;
 	mci.address = insn->address;
@@ -1259,15 +1269,26 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #else
 			const bool known_length = false;
 #endif
-#if defined(CS_KNOWN_PRINTER_EXTENT) || defined(CS_MIPS_VISIBLE_OPERANDS)
-			if (known_length) {
+#if defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+			/* An allocation hook can change the formatter mid-print.
+			 * In that case, and for post-printers, preserve the full
+			 * zeroed buffer. Alias rewrites can shorten the visible
+			 * string, so the index is not a length guarantee. */
+			const bool private_stream =
+				handle->arch != CS_ARCH_X86 &&
+				!handle->post_printer && cs_vsnprintf == vsnprintf &&
+				cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
+				cs_mem_realloc == realloc && cs_mem_free == free;
+#else
+			const bool private_stream = known_length;
+#endif
+			if (private_stream) {
 				ss.buffer[0] = '\0';
 				ss.index = 0;
 				ss.is_closed = false;
 				ss.markup_stream = false;
 				ss.prefixed_by_markup = false;
 			} else
-#endif
 				SStream_Init(&ss);
 			SStream_opt_unum(&ss, handle->imm_unsigned);
 			handle->printer(&mci, &ss, handle->printer_info);
@@ -1485,6 +1506,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 
 	case CS_OPT_SKIPDATA:
 		handle->skipdata = (value == CS_OPT_ON);
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+		select_iter_record(handle);
+#endif
 		if (handle->skipdata) {
 			if (handle->skipdata_size == 0) {
 				// set the default skipdata size
@@ -1592,7 +1616,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 		return CS_ERR_ARCH;
 
 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-#ifdef CS_X86_SHARED_ITERATOR
+#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
 		select_iter_record(handle);
 #endif

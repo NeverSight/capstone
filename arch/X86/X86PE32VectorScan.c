@@ -49,6 +49,15 @@ static inline __attribute__((always_inline)) uint32_t readVex3Plan32(const uint8
 	return finishVexPlan(code, size, 4, payload, plan);
 }
 
+#ifdef X86_MIXED_PUBLIC_PACKED_SCAN
+/* The public scan dispatcher already checked the exact mode and bare C4. */
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_packed_scan_text")))
+uint32_t X86_readBareVex3Scan32(const uint8_t *code, size_t size)
+{
+	return readVex3Plan32(code, size);
+}
+#endif
+
 /* Only complete VEX encodings and known secondary SIMD records are fast. */
 static bool tryPE32VectorScan(const uint8_t *code, size_t size, MCInst *instr, uint16_t *length)
 {

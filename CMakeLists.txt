@@ -1479,6 +1479,21 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
+            if(NOT CAPSTONE_BUILD_CSTEST AND NOT CAPSTONE_BUILD_CSTOOL)
+                target_compile_definitions(capstone_build_settings INTERFACE
+                    "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_ITER_ROUTE>")
+                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c
+                    arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c APPEND PROPERTY
+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_AMD64_TEXT>")
+                if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                    set_property(SOURCE arch/X86/X86PublicPackedIterator.c arch/X86/X86PE32VectorScan.c
+                        APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_PACKED_SCAN>")
+                    target_sources(capstone PRIVATE
+                        "$<$<CONFIG:Release>:arch/X86/X86PublicPackedIterator.c>")
+                    set_property(SOURCE arch/X86/X86PublicPackedIterator.c
+                        APPEND PROPERTY COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+                endif()
+            endif()
             target_sources(capstone_x86_native PRIVATE
                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"

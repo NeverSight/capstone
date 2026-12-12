@@ -468,4 +468,16 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
 #endif
 	return X86_disasmIter(ud, code, size, address, insn);
 }
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+/* The mixed public caller already checked the handle, ISA, width and text
+ * option. Individual record writers still check the live formatter hooks. */
+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
+bool X86_disasmIterPrepared32(csh ud, const uint8_t **code, size_t *size,
+				uint64_t *address, cs_insn *insn)
+{
+	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
+				    address, insn, false);
+}
+#endif
+
 #endif

@@ -220,7 +220,8 @@ CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
 
 CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 					  const uint8_t **code, size_t *size,
-					  uint64_t *address, cs_insn *insn)
+					  uint64_t *address, cs_insn *insn,
+						  bool allow_scan)
 {
 	uint16_t insn_size;
 	bool r;
@@ -228,7 +229,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	handle->errnum = CS_ERR_OK;
 
 #ifndef CS_PUBLIC_ITER_SELECT
-	const bool scan = use_x86_scan(handle);
+	const bool scan = allow_scan && use_x86_scan(handle);
 #endif
 	insn->address = *address;
 #ifdef CAPSTONE_DIET
@@ -265,17 +266,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	return true;
 }
 
-CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
-					  size_t *size, uint64_t *address,
-					  cs_insn *insn)
+CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
+						 const uint8_t **code, size_t *size,
+						 uint64_t *address, cs_insn *insn,
+						 bool allow_scan)
 {
-	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
 	cs_detail *detail;
 	bool r;
-
-	if (*size == 0 || !handle)
-		return false;
-
 	// An instruction cs_malloc() allocated while detail was on keeps its
 	// detail after detail is turned off.  Much of the decoder tests only
 	// whether that pointer is set, so a decode without detail hides it, as
@@ -305,10 +302,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
 #else
 	if (CS_DECODE_LIKELY(!handle->detail_opt))
 		insn->detail = NULL;
-	r = cs_disasm_iter_body(handle, code, size, address, insn);
+	r = cs_disasm_iter_body(handle, code, size, address, insn, allow_scan);
 #endif
 	insn->detail = detail;
 	return r;
+}
+
+CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+						  size_t *size, uint64_t *address,
+						  cs_insn *insn)
+{
+	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
+	if (*size == 0 || !handle)
+		return false;
+	return cs_disasm_iter_valid(handle, code, size, address, insn, true);
 }
 
 #endif
