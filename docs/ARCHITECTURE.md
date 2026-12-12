@@ -335,6 +335,11 @@ zero writes. `MCInst_Init` still clears the complete object for other callers.
 Public instruction/detail arrays retain their existing clearing and
 callback-visible state. These choices do not change decoding or legality checks.
 
+The six-backend Linux x86-64 static Release iterator build with Clang 18 and
+GNU ld uses the first-slot initializer for ARM, AArch64, MIPS, PowerPC and
+RISC-V. These decoders construct each active operand before reading it.
+This is a property of that exact backend set, not a default for new backends.
+
 In a PowerPC-only build, the decoder initializes the first operand and the
 internal metadata. It constructs the remaining operands as it appends them.
 Printers and detail mapping read the constructed operand count.
@@ -988,6 +993,16 @@ The printer retains its previous text section size to keep the following
 decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
 after access-table changes to verify the generated ordering.
 
+When built without cstool and cstest, this mixed target selects a public
+iterator at open and refreshes the selection on changes to mode, syntax,
+text, detail or skip-data. Only the function is cached. Each call still uses
+the current instruction, detail storage and formatting hooks. Exact 32-bit
+and 64-bit x86 readers share the existing scan plans or text writers.
+Unrecognized scan plans fall back before consuming any input. Builds with a
+scan adapter keep the adapter path. The prepared 32-bit reader can call the
+optional AT&T record writer, so GNU section GC retains that writer when the
+printer archive supplies it. The installed archive need not supply it.
+
 The mixed Linux x86-64 static Release scan iterator queries the validated PE32
 SSE rows after the existing instruction and feature checks have routed an
 encoding to the legacy prefix fallback. The fast path accepts exact 32-bit mode
@@ -1009,9 +1024,16 @@ The private x86 output stream initializes its empty string and scalar state
 without clearing the unused character tail when the active userspace formatter
 is the system `vsnprintf`. Its readers consume only the terminated text prefix.
 Custom formatters retain the complete clear because they can inspect the whole
-destination capacity. Other architectures, DIET and custom-runtime builds keep
-`SStream_Init`; the shared stream API and public output-array clearing are
-unchanged.
+destination capacity.
+
+In the six-backend iterator build above, a non-x86 printer can also start
+with an empty string instead of a cleared buffer when no postprinter is
+installed and all memory and formatting hooks are the system defaults.
+An allocation hook could change the formatter during printing. In that case
+the full buffer must already be clear. Splitting a finished string without
+a postprinter skips leading spaces and tabs in place and reads through the
+first NUL, since alias rewrites can leave the cursor past the visible text.
+The shared stream API and public output-array clearing are unchanged.
 
 ### Disassembling process
 
