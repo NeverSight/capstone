@@ -973,9 +973,12 @@ path too. AT&T keeps its separate ordering and mask handling.
 
 The six-backend Linux x86-64 static Release build with Clang 18 and GNU ld
 uses preordered AT&T operand access rows. The generator reverses the
-canonical sequence up to its terminator, translates `CS_AC_IGNORE` to zero
-and pads the ordered record. The printer still writes flags and operand access
-at the usual points, which preserves the detail visible to custom formatters.
+canonical sequence up to its terminator and translates `CS_AC_IGNORE` to
+zero. The final byte of the six-byte row stores the index into the shared
+EFLAGS table. The resolver restores the zero terminator when copying the
+access values and preserves EFLAGS for a missing row. The printer writes
+flags and operand access at the usual points, which preserves the detail
+visible to custom formatters.
 Raw archive users and opcode IDs outside the generated table use the canonical
 access resolver. The EVEX mask fixup still reads the original Intel-order row.
 The printer retains its previous text section size to keep the following
