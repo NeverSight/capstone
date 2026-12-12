@@ -210,5 +210,68 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
 	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
 }
 #endif
+
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* Unprefixed A0..A3 carry an unsigned moffs32, not the signed
+ * displacement of a ModR/M absolute address. */
+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_i386_accumulator_text"))) bool
+X86_writeAccumulator32(const uint8_t *code, size_t size, cs_insn *insn,
+		       uint16_t *length)
+{
+	const unsigned opcode = code[0];
+	const bool test = (opcode & 0xfe) == 0xa8;
+	const bool byte_mov = (opcode & 0xf8) == 0xb0;
+	const bool dword = !byte_mov && (opcode & 1);
+	const bool moffs = !test && !byte_mov;
+	if (size < (moffs || dword ? 5u : 2u))
+		return false;
+	const unsigned pair = (test ? 0x84 : 0x88) | dword;
+	const struct X86SimpleOutput *row =
+		&x86_simple_outputs[x86_simple_plans[0][0][pair] >> 2];
+	const struct X86SimpleRegister *reg =
+		&x86_simple_registers[dword ? 2 : 0][byte_mov ? opcode & 7 : 0];
+	if (!moffs) {
+		writeUnsignedRegisterImmediate(insn, row, reg, code, 0, 0, 1,
+					       dword ? 4 : 1, length);
+		return true;
+	}
+	const bool load = !(opcode & 2);
+	uint32_t address;
+	memcpy(&address, code + 1, sizeof(address));
+	insn->id = row->id;
+	*length = insn->size = 5;
+	memcpy(insn->bytes, code, 5);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	if (load) {
+		memcpy(out, reg->name, reg->length);
+		out += reg->length;
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	memcpy(out, dword ? "dword ptr [" : "byte ptr [", 10 + dword);
+	out = writeUnsignedImmediate(out + 10 + dword, address);
+	*out++ = ']';
+	if (!load) {
+		memcpy(out, ", ", 2);
+		memcpy(out + 2, reg->name, reg->length);
+	}
+	if (insn->detail) {
+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, 0,
+				      load ? reg->reg : 0, load ? 0 : reg->reg);
+		cs_x86 *x = &insn->detail->x86;
+		x->encoding.modrm_offset = 0;
+		x->encoding.disp_offset = 1;
+		x->encoding.disp_size = 4;
+		cs_x86_op *mem = &x->operands[load ? 1 : 0];
+		mem->type = X86_OP_MEM;
+		mem->mem.scale = 1;
+		mem->mem.disp = x->disp = address;
+	}
+	return true;
+}
+#endif
 #endif
 #endif

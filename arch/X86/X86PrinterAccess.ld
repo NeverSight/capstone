@@ -418,5 +418,9 @@ SECTIONS
   {
     *(.cs_x86_amd64_immediate_text)
   }
+  .cs_x86_i386_accumulator :
+  {
+    *(.cs_x86_i386_accumulator_text)
+  }
 }
 INSERT AFTER .bss;

@@ -220,11 +220,18 @@ bool decodeIntel32AdditionalOutput(cs_struct *handle, const uint8_t *code, size_
 		handle, code, size, insn, length, batch);
 }
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+CAPSTONE_INTERNAL bool X86_writeAccumulator32(const uint8_t *code, size_t size,
+					       cs_insn *insn, uint16_t *length);
+#endif
+
 enum IntelVectorMiss32 {
 	X86_INTEL32_VECTOR_NONE,
 	X86_INTEL32_VECTOR_LEGACY,
 	X86_INTEL32_VECTOR_VEX2,
 	X86_INTEL32_VECTOR_VEX3,
+	/* Distinguish scalar rows without a second vector dispatch table. */
+	X86_INTEL32_ACCUMULATOR = 0x80,
 };
 
 static const uint8_t intel32_vector_miss[256] = {
@@ -234,6 +241,22 @@ static const uint8_t intel32_vector_miss[256] = {
 	[0xf3] = X86_INTEL32_VECTOR_LEGACY,
 	[0xc5] = X86_INTEL32_VECTOR_VEX2,
 	[0xc4] = X86_INTEL32_VECTOR_VEX3,
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	[0xa0] = X86_INTEL32_ACCUMULATOR,
+	[0xa1] = X86_INTEL32_ACCUMULATOR,
+	[0xa2] = X86_INTEL32_ACCUMULATOR,
+	[0xa3] = X86_INTEL32_ACCUMULATOR,
+	[0xa8] = X86_INTEL32_ACCUMULATOR,
+	[0xa9] = X86_INTEL32_ACCUMULATOR,
+	[0xb0] = X86_INTEL32_ACCUMULATOR,
+	[0xb1] = X86_INTEL32_ACCUMULATOR,
+	[0xb2] = X86_INTEL32_ACCUMULATOR,
+	[0xb3] = X86_INTEL32_ACCUMULATOR,
+	[0xb4] = X86_INTEL32_ACCUMULATOR,
+	[0xb5] = X86_INTEL32_ACCUMULATOR,
+	[0xb6] = X86_INTEL32_ACCUMULATOR,
+	[0xb7] = X86_INTEL32_ACCUMULATOR,
+#endif
 };
 
 /* The fixed-width reader already tried the ordinary register and memory forms. */
@@ -265,6 +288,12 @@ bool __wrap_X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 		    writeIntel32Vex3Lane(handle, code, size, insn, length))
 			return true;
 		break;
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	case X86_INTEL32_ACCUMULATOR:
+		if (X86_writeAccumulator32(code, size, insn, length))
+			return true;
+		break;
+#endif
 	}
 
 fallback: {
