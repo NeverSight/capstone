@@ -1521,6 +1521,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_SHORT_METADATA>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
+            set_property(SOURCE arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_COMPRESSED_SCAN_ROWS>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/Mips/MipsMapping.c APPEND PROPERTY

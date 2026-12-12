@@ -395,5 +395,9 @@ SECTIONS
     *(.cs_x86_att_access_order_text)
     *(.cs_x86_att_access_order_rodata)
   }
+  .cs_riscv_compressed_scan :
+  {
+    *(.cs_riscv_compressed_scan_rodata)
+  }
 }
 INSERT AFTER .bss;

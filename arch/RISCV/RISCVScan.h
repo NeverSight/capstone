@@ -7,6 +7,58 @@
 
 #if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
 	defined(RISCV_MIXED_UNCONDITIONAL_OPCODES))
+#ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
+/* The high half of each row is a nonzero-field test. Setting a field mask
+ * for every row avoids a separate branch for the unconditional forms. */
+#define RISCV_SCAN_ROW(index, opcode, mask) \
+	[index] = ((uint32_t)(mask) << 16) | (opcode)
+#define RISCV_SCAN_COMPRESSED_ROWS \
+	RISCV_SCAN_ROW(0x00, RISCV_C_ADDI4SPN, 0x1fe0), \
+	RISCV_SCAN_ROW(0x08, RISCV_C_LW, 0xffff), \
+	RISCV_SCAN_ROW(0x18, RISCV_C_SW, 0xffff), \
+	RISCV_SCAN_ROW(0x09, RISCV_C_LI, 0x0f80), \
+	RISCV_SCAN_ROW(0x15, RISCV_C_J, 0xffff), \
+	RISCV_SCAN_ROW(0x19, RISCV_C_BEQZ, 0xffff), \
+	RISCV_SCAN_ROW(0x1d, RISCV_C_BNEZ, 0xffff), \
+	RISCV_SCAN_ROW(0x0a, RISCV_C_LWSP, 0x0f80), \
+	RISCV_SCAN_ROW(0x1a, RISCV_C_SWSP, 0xffff)
+
+__attribute__((section(".cs_riscv_compressed_scan_rodata")))
+static const uint32_t compressedScanRows[2][32] = {
+	{ RISCV_SCAN_COMPRESSED_ROWS },
+	{ RISCV_SCAN_COMPRESSED_ROWS,
+	  RISCV_SCAN_ROW(0x0c, RISCV_C_LD, 0xffff),
+	  RISCV_SCAN_ROW(0x1c, RISCV_C_SD, 0xffff),
+	  RISCV_SCAN_ROW(0x0e, RISCV_C_LDSP, 0x0f80),
+	  RISCV_SCAN_ROW(0x1e, RISCV_C_SDSP, 0xffff) },
+};
+
+#undef RISCV_SCAN_ROW
+#undef RISCV_SCAN_COMPRESSED_ROWS
+_Static_assert(INSTRUCTION_LIST_END <= UINT16_MAX,
+	       "compressed scan opcode fits its row");
+
+/* The shared scan row keeps the canonical decoder's register and immediate
+ * restrictions. The two compound layouts inspect their individual fields. */
+static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
+{
+	const unsigned index = ((word >> 13) << 2) | (word & 3);
+	const uint32_t row =
+		compressedScanRows[RISCV_getFeatureBits(mode, RISCV_Feature64Bit)][index];
+	if (word & (row >> 16))
+		return (uint16_t)row;
+
+	const unsigned rd = (word >> 7) & 31;
+	if (index == 0x01)
+		return rd && (word & 0x107c) ? RISCV_C_ADDI : 0;
+	if (index == 0x12 && rd) {
+		if (!(word & 0x7c))
+			return (word & 0x1000) ? RISCV_C_JALR : RISCV_C_JR;
+		return (word & 0x1000) ? RISCV_C_ADD : RISCV_C_MV;
+	}
+	return 0;
+}
+#else
 /* The ordinary decoder retains reserved immediates, zero-register hints
  * and encodings whose operation differs between RV32 and RV64. */
 static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
@@ -68,6 +120,7 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 		return 0;
 	}
 }
+#endif
 
 #endif
 
@@ -134,6 +187,15 @@ RISCV_SCAN_TEXT void RISCV_selectScanDecoder(cs_struct *handle)
 					RISCV_LLVM_getInstruction;
 	}
 }
+
+
+#ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
+/* Keep the adjacent mixed decoder at its original address. */
+__asm__(".pushsection .cs_riscv_mixed_scan_text,\"ax\",@progbits\n"
+	".subsection 1\n"
+	".fill 119, 1, 0x90\n"
+	".popsection");
+#endif
 
 #undef RISCV_SCAN_TEXT
 
