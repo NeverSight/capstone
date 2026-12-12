@@ -965,6 +965,17 @@ custom formatter can observe partial detail or change options, so it retains
 the earlier assignments as well; kernel and custom-runtime builds retain that
 path too. AT&T keeps its separate ordering and mask handling.
 
+The six-backend Linux x86-64 static Release build with Clang 18 and GNU ld
+uses preordered AT&T operand access rows. The generator reverses the
+canonical sequence up to its terminator, translates `CS_AC_IGNORE` to zero
+and pads the ordered record. The printer still writes flags and operand access
+at the usual points, which preserves the detail visible to custom formatters.
+Raw archive users and opcode IDs outside the generated table use the canonical
+access resolver. The EVEX mask fixup still reads the original Intel-order row.
+The printer retains its previous text section size to keep the following
+decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
+after access-table changes to verify the generated ordering.
+
 The x86 postprinter finds the first memory operand and presence of mask
 registers in one pass. Broadcast and mask-only repairs reuse these facts, while
 narrowing, x87 and RCL repairs retain their original order and conditions.
