@@ -298,13 +298,16 @@ static bool check_pe32_sse_prefix(void)
 	CHECK(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK);
 	cs_insn *insn = cs_malloc(handle);
 	CHECK(insn);
+	/* The reduced decoder omits these SSE forms. Even complete bytes
+	 * must leave its cursor unchanged. */
+	const bool sse = !cs_support(CS_SUPPORT_X86_REDUCE);
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
 		for (size_t n = 0; n <= cases[i].size; ++n) {
 			const uint8_t *cursor = cases[i].bytes;
 			size_t left = n;
 			const uint64_t start = UINT64_C(0xfffffffd);
 			uint64_t address = start;
-			const bool full = n == cases[i].size;
+			const bool full = sse && n == cases[i].size;
 			CHECK(cs_disasm_iter(handle, &cursor, &left, &address,
 					     insn) == full);
 			if (full) {
