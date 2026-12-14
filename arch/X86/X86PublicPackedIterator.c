@@ -19,7 +19,9 @@
 #define X86_PE32_SCAN_DATA
 #endif
 #endif
+#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_rodata")))
 #include "X86GenBatchPrimary.inc"
+#undef X86_LEGACY16_SCAN
 #undef X86_PE32_SCAN_DATA
 #include "X86FeatureExtension.h"
 #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
@@ -98,3 +100,5 @@ bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
 	cs_disasm_iter_advance(code, size, address, length);
 	return true;
 }
+
+#include "X86Legacy16Output.h"

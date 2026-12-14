@@ -3925,6 +3925,7 @@ X86_disasmIterATT64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 CAPSTONE_INTERNAL bool
 X86_disasmIterPrepared32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 #ifndef CAPSTONE_X86_SCAN_ADAPTER
+CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle);
 CAPSTONE_INTERNAL bool
 X86_disasmIterPacked32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 CAPSTONE_INTERNAL bool
@@ -3952,8 +3953,12 @@ void cs_select_public_iter(cs_struct *handle)
 	}
 	handle->public_iter = cs_disasm_iter_default;
 	const cs_mode mode = handle->mode;
-	if (mode != CS_MODE_32 && mode != CS_MODE_64)
+	if (mode != CS_MODE_32 && mode != CS_MODE_64) {
+#ifndef CAPSTONE_X86_SCAN_ADAPTER
+		X86_selectLegacy16(handle);
+#endif
 		return;
+	}
 	if (handle->no_text) {
 #ifndef CAPSTONE_X86_SCAN_ADAPTER
 		if (!handle->detail_opt && handle->insn_id == X86_get_insn_id &&

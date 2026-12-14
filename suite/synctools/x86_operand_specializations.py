@@ -964,13 +964,15 @@ def emit_batch_primary(suffix):
     group_bit = 1 << 31
 
     def opcode_plans(context, secondary):
-        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
+        mode16 = context.startswith("X86_TERMINAL_16")
+        legacy = mode16 or context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
                              "X86_BATCH_32_F2", "X86_BATCH_32_F3")
         direct = []
         index = next(i for i, row in enumerate(contexts) if row[0] == context)
         has_opsize = contexts[index][3]
-        immediate_size = 2 if has_opsize and "REXW" not in context else 4
-        extents = {handler: (reads_modrm, terminal_immediate_bytes(tail, immediate_size, 4 if legacy else 8))
+        immediate_size = 2 if has_opsize != mode16 and "REXW" not in context else 4
+        address_size = 2 if mode16 and "ADSIZE" not in context else 4 if legacy else 8
+        extents = {handler: (reads_modrm, terminal_immediate_bytes(tail, immediate_size, address_size))
                    for handler, (reads_modrm, tail) in widths.items()}
         for opcode, (first, kind) in enumerate(rows[index][int(secondary)]):
             if secondary:
@@ -1077,6 +1079,65 @@ def emit_batch_primary(suffix):
     lines.append("static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {")
     for group in indexed or [[0] * 16]:
         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+    lines += ["};", "#endif", "#ifdef X86_LEGACY16_SCAN"]
+    indexed.clear()
+    # The primary map depends on operand size. On the 0F map, address
+    # size selects the table and an operand override defers near Jcc.
+    # Prove all eight projections before sharing storage.
+    def maps16(secondary):
+        return [
+            opcode_plans("X86_TERMINAL_16" + prefix, secondary)
+            for prefix in ("", "_OPSIZE", "_ADSIZE", "_OPSIZE_ADSIZE")
+        ]
+
+    primary = maps16(False)
+    escaped = maps16(True)
+    tables.require(primary[:2] == primary[2:], "Address-dependent 16-bit primary plan")
+    for plain, overridden in zip(escaped[::2], escaped[1::2]):
+        expected = plain.copy()
+        expected[0x80:0x90] = [0] * 16
+        tables.require(overridden == expected, "Operand-dependent 16-bit escape plan")
+
+    # Only the address-override escape map admits additional opcodes.
+    # Reserve bit three of the extent for those entries. A width of 8
+    # or a disagreement between two nonzero plans invalidates the fold.
+    for plain, overridden in zip(escaped[0], escaped[2]):
+        tables.require(not plain or plain == overridden, "Conflicting 16-bit escape plan")
+
+    # Use eleven bits for the public ID. Bit four says to read ModR/M.
+    # A nonzero cell with no fixed bytes is a group, not an instruction.
+    def pack16(plan):
+        if plan & group_bit:
+            group = plan & ~group_bit
+            tables.require(group < 2048, "16-bit group index overflow")
+            return (group << 5) | 0x10
+        public_id = plan >> 8
+        tables.require(not plan or (public_id < 2048 and plan & 7 and not plan & 0xe8),
+                       "16-bit scan plan overflow")
+        return (public_id << 5) | (plan & 31)
+
+    maps = [[pack16(v) for v in row] for row in primary[:2]]
+    maps.append([pack16(plan) | (8 if plan and not plain else 0)
+                 for plain, plan in zip(escaped[0], escaped[2])])
+    lines.append("static const uint16_t x86Legacy16Scan[3][256] X86_LEGACY16_SCAN = {")
+    for direct in maps:
+        lines.append("\t{")
+        for start in range(0, 256, 8):
+            lines.append("\t\t" + ", ".join(f"0x{v:04x}u" for v in direct[start:start+8]) + ",")
+        lines.append("\t},")
+    lines.append("};\nstatic const uint16_t x86Legacy16Groups[][16] X86_LEGACY16_SCAN = {")
+    for group in indexed:
+        lines.append("\t{ " + ", ".join(f"0x{pack16(v):04x}u" for v in group) + " },")
+    # One byte gives both the ModR/M group slot and the 16-bit displacement.
+    lines.append("};\nstatic const uint8_t x86Legacy16ModRM[256] X86_LEGACY16_SCAN = {")
+    modrm = []
+    for mr in range(256):
+        mod, rm = mr >> 6, mr & 7
+        displacement = (2 if rm == 6 else 0, 1, 2, 0)[mod]
+        slot = ((mr >> 3) & 7) + (8 if mod == 3 else 0)
+        modrm.append((slot << 2) | displacement)
+    for start in range(0, 256, 16):
+        lines.append("\t" + ", ".join(str(v) for v in modrm[start:start+16]) + ",")
     return "\n".join(lines + ["};", "#endif"])
 
 

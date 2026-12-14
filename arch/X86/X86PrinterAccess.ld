@@ -422,5 +422,14 @@ SECTIONS
   {
     *(.cs_x86_i386_accumulator_text)
   }
+  .cs_x86_legacy16_text :
+  {
+    *(.cs_x86_legacy16_text)
+  }
+  .cs_x86_legacy16_rodata :
+  {
+    *(.cs_x86_legacy16_rodata)
+    *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
+  }
 }
 INSERT AFTER .bss;
