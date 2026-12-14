@@ -2065,8 +2065,143 @@ done:
 	return ok;
 }
 
+/* Compare both public dialects against the ordinary decoder, including
+ * retained detail and truncation before every byte of the address or tail. */
+static bool check_legacy16(void)
+{
+	static const struct {
+		uint8_t size;
+		uint8_t bytes[9];
+	} cases[] = {
+		{ 3, { 0x36, 0x88, 0xc7 } },
+		{ 5, { 0x26, 0x89, 0x06, 0xff, 0xff } },
+		{ 6, { 0x2e, 0x66, 0x8a, 0x16, 0, 0x80 } },
+		{ 9, { 0x65, 0x67, 0x8b, 4, 0x25, 0, 0, 0, 0x80 } },
+		{ 4, { 0x26, 0x3e, 0x8b, 0x07 } },
+		{ 5, { 0x26, 0x66, 0x66, 0x8b, 0x07 } },
+		{ 3, { 0xa0, 0xff, 0xff } },
+		{ 4, { 0x26, 0xa1, 0, 0x80 } },
+		{ 5, { 0x2e, 0x66, 0xa2, 0xf0, 0x7f } },
+		{ 6, { 0x67, 0xa3, 0, 0, 0, 0x80 } },
+		{ 8, { 0x64, 0x67, 0x66, 0xa1, 0xff, 0xff, 0xff, 0xff } },
+		{ 8, { 0x65, 0x66, 0x67, 0xa3, 1, 0, 0, 0 } },
+		{ 1, { 0xa4 } },
+		{ 1, { 0xa5 } },
+		{ 2, { 0xf3, 0xa4 } },
+		{ 2, { 0xf3, 0xa5 } },
+		{ 2, { 0xf2, 0xa4 } },
+		{ 3, { 0xf3, 0x66, 0xa5 } },
+		{ 5, { 0xea, 0x1f, 6, 0, 0 } },
+		{ 5, { 0x9a, 0xff, 0xff, 1, 0 } },
+		{ 8, { 0x66, 0xea, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } },
+		{ 8, { 0x66, 0x9a, 4, 0x10, 0, 0x80, 0xfe, 9 } },
+		{ 2, { 0xf6, 0xf5 } },
+		{ 3, { 0x66, 0xf6, 0xf5 } },
+		{ 2, { 0xf7, 0xe3 } },
+		{ 4, { 0xf7, 0x36, 0x10, 0x7c } },
+		{ 5, { 0x66, 0xf7, 0x3e, 0, 0x80 } },
+		{ 6, { 0x66, 0x67, 0xf7, 0x64, 0x24, 0xf0 } },
+		{ 3, { 0x67, 0xf6, 0x33 } },
+		{ 4, { 0xf6, 0x16, 0x9, 0 } },
+		{ 1, { 0x06 } },
+		{ 2, { 0x66, 0x5a } },
+		{ 2, { 0x8e, 0xd8 } },
+		{ 2, { 0x8e, 0xc8 } },
+		{ 2, { 0x8c, 0xc8 } },
+		{ 2, { 0x8b, 0x02 } },
+		{ 4, { 0x8d, 0xb4, 0, 0x80 } },
+		{ 4, { 0x8b, 0x06, 0x80, 0xff } },
+		{ 3, { 0x8e, 0x56, 0x80 } },
+		{ 7, { 0x26, 0x67, 0x66, 0x89, 0x44, 0x24, 4 } },
+		{ 5, { 0x66, 0x67, 0x8b, 0x14, 0xb7 } },
+		{ 8, { 0x67, 0x66, 0x8b, 5, 0, 0, 0, 0x80 } },
+		{ 9, { 0x67, 0x66, 0x8b, 4, 0x8d, 0, 0, 0, 0x80 } },
+		{ 6, { 0x67, 0x66, 0x0f, 0xb6, 4, 0x24 } },
+		{ 4, { 0x66, 0x0f, 0xbf, 0xc2 } },
+		{ 4, { 0x66, 0x0f, 0xaf, 0xd1 } },
+		{ 3, { 0x83, 0xe0, 0xff } },
+		{ 3, { 0x83, 0xd0, 0xff } },
+		{ 6, { 0x66, 0xb8, 0xff, 0xff, 0xff, 0xff } },
+		{ 3, { 0x66, 0xd1, 0xf3 } },
+		{ 4, { 0x66, 0xc1, 0xf3, 1 } },
+		{ 3, { 0x66, 0x6a, 0x80 } },
+		{ 2, { 0xe6, 0x70 } },
+		{ 2, { 0xcd, 0x13 } },
+		{ 4, { 0x83, 0x66, 0xfe, 0xff } },
+		{ 4, { 0xf6, 0x45, 0x30, 4 } },
+		{ 9, { 0x66, 0xc7, 6, 0x8d, 0, 0xfe, 0xfe, 0xff, 0 } },
+		{ 2, { 0x74, 0xfe } },
+		{ 4, { 0x0f, 0x84, 0, 0x80 } },
+		{ 6, { 0x66, 0xe8, 0, 0x80, 0, 0 } },
+		{ 6, { 0x66, 0xe9, 0, 0x80, 0, 0 } },
+		{ 2, { 0xe2, 0xdf } },
+		{ 4, { 0x66, 0x66, 0x85, 0xc0 } },
+		{ 3, { 0xf0, 0x01, 0x00 } },
+		{ 3, { 0x0f, 0x38, 0 } },
+	};
+	csh handles[2] = { 0 };
+	bool ok = false;
+	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+	if (cs_open(CS_ARCH_X86, CS_MODE_16, &handles[0]) ||
+	    cs_open(CS_ARCH_X86, CS_MODE_16, &handles[1]) ||
+	    cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
+		goto done;
+	for (unsigned att = 0; att < 2; ++att) {
+		cs_opt_value syntax = att ? CS_OPT_SYNTAX_ATT :
+					    CS_OPT_SYNTAX_INTEL;
+		cs_err a = cs_option(handles[0], CS_OPT_SYNTAX, syntax);
+		cs_err b = cs_option(handles[1], CS_OPT_SYNTAX, syntax);
+		if (att && a == CS_ERR_X86_ATT && b == CS_ERR_X86_ATT)
+			continue;
+		if (a || b)
+			goto done;
+		for (unsigned phase = 0; phase < 4; ++phase) {
+			for (unsigned side = 0; side < 2; ++side) {
+				if (cs_option(handles[side], CS_OPT_DETAIL,
+					      phase & 1 ? CS_OPT_OFF :
+							  CS_OPT_ON) ||
+				    cs_option(handles[side], CS_OPT_TEXT,
+					      phase & 2 ? CS_OPT_OFF :
+							  CS_OPT_ON))
+					goto done;
+			}
+			for (unsigned op = 0x40; op < 0x60; ++op) {
+				const uint8_t bytes[] = { 0x66, (uint8_t)op };
+				for (unsigned off = 0; off <= 1; ++off) {
+					if (!compare_at(handles, bytes + off,
+							2 - off, 0xa5, 0x1000))
+						goto done;
+				}
+			}
+			for (unsigned i = 0; i < ARR_SIZE(cases); ++i) {
+				for (size_t n = 0; n <= cases[i].size; ++n) {
+					if (!compare_at(handles, cases[i].bytes,
+							n, 0xa5,
+							UINT64_MAX - 3))
+						goto done;
+				}
+			}
+		}
+	}
+	for (unsigned side = 0; side < 2; ++side) {
+		if (cs_option(handles[side], CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL) ||
+		    cs_option(handles[side], CS_OPT_TEXT, CS_OPT_ON) ||
+		    cs_option(handles[side], CS_OPT_DETAIL, CS_OPT_ON))
+			goto done;
+	}
+	ok = check_callbacks(handles);
+done:
+	for (unsigned side = 0; side < 2; ++side)
+		if (handles[side])
+			cs_close(&handles[side]);
+	return ok;
+}
+
 int main(void)
 {
+	private_iter = cs_disasm_iter;
+	if (!check_legacy16())
+		return 1;
 	private_iter = X86_disasmIter32;
 	if (!check_mode(CS_MODE_32))
 		return 1;

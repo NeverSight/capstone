@@ -569,6 +569,24 @@ groups. The generator derives the rows from the full instruction
 mapping. The canonical mapper handles longer lists and instructions
 whose details depend on the mode or operands.
 
+In the mixed static Linux x86-64 Release build, exact `CS_MODE_16` uses
+a separate public iterator. Text-off scans without detail use the public ID
+and fixed extent projected by `x86_operand_specializations.py`, plus the
+ModR/M address tail. A segment prefix on MOV (88-8B) does not change
+that extent. Absolute MOV offsets (A0-A3) take the address width
+independently of the operand width. Intel and AT&T output share the
+address and immediate readers, but use separate operand order, mnemonic
+and access records. INC, DEC, PUSH and POP share one row per opcode group,
+dialect and width. The low opcode bits supply the register for both the
+operand spelling and the detail record.
+Far pointers keep selector and offset order distinct from the two encoded
+fields. MOVS uses generated memory and implicit-register records. The
+unary F6/F7 forms take one operand; only the TEST form has an immediate.
+Regenerate these with `x86_simple_output.cpp --legacy16` against a full
+x86 build with AT&T support. A custom mnemonic keeps generation on the
+ordinary decoder. Unrecognized encodings, unsupported options and text-off
+requests with live detail stay on the ordinary path.
+
 The Intel printer in the mixed static Linux x86-64 build uses the
 per-handle operand cache to recognize opcodes without embedded
 register operands. The cache also marks the two-register forms, so

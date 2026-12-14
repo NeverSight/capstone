@@ -422,6 +422,18 @@ int main(void)
 						       CS_OPT_SYNTAX_ATT,
 						       mov_add_ret,
 						       sizeof(mov_add_ret));
+	/* Reuse a text-only cache after enabling detail. Cross the boundary
+	 * between direct 16-bit output and the ordinary prefix reader. */
+	static const uint8_t real16[] = {
+		0x8b, 0x02, 0xf3, 0xa5, 0x66, 0xf7, 0xe3, 0x67, 0x8b,
+		0x44, 0x24, 4,	  0x66, 0x66, 0x85, 0xc0, 0x75, 0xfc,
+	};
+	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_16,
+						       CS_OPT_SYNTAX_INTEL,
+						       real16, sizeof(real16));
+	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_16,
+						       CS_OPT_SYNTAX_ATT,
+						       real16, sizeof(real16));
 	/* ite eq; moveq r0, r1; movne r0, r2; mov r0, r3 */
 	static const uint8_t thumb_it[] = { 0x0c, 0xbf, 0x08, 0x46,
 					    0x10, 0x46, 0x18, 0x46 };
