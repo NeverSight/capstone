@@ -4,8 +4,11 @@
 /* The caller validated VEX2, consumed ModR/M and selected memory output. */
 #ifdef X86_VEX32_INDEXED_OUTPUT
 __attribute__((noinline, section(".cs_x86_intel32_vector_text")))
+CAPSTONE_INTERNAL
+#else
+static
 #endif
-static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *insn,
+bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *insn,
 				   uint16_t *insn_size)
 {
 	const unsigned flags = code[1], modrm = code[3];
@@ -30,8 +33,13 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
 	if (sib && ((!mod && base_n == 5) || (index_n == 4 && address != 0x24)))
 		return false;
 #else
-	if (rm == 4 || (!mod && rm == 5))
+	if (rm == 4 || (!mod && rm == 5)) {
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+		return X86_writeVex32IndexedMemory(code, size, insn, insn_size);
+#else
 		return false;
+#endif
+	}
 #endif
 	const unsigned plan = vex32_memory_plans[flags & 7][code[2]];
 	if (!plan)

@@ -23,7 +23,7 @@ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn 
 #define X86_VEX32_DISPLACEMENT X86_writePaddedDisplacement
 CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
 #define X86_VEX32_ABSOLUTE X86_writeVex32Absolute
-#define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
+#define X86_VEX32_MEMORY_WRITE X86_writeVex32IndexedMemory
 #include "X86Vex32MemoryOutput.h"
 #undef X86_VEX32_MEMORY_WRITE
 #undef X86_VEX32_ABSOLUTE
@@ -280,7 +280,7 @@ bool __wrap_X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
 		break;
 	case X86_INTEL32_VECTOR_VEX2:
 		if (size >= 4 && (code[1] & 0xc0) == 0xc0 && code[3] < 0xc0 &&
-		    writeVex32IndexedMemory(code, size, insn, length))
+		    X86_writeVex32IndexedMemory(code, size, insn, length))
 			return true;
 		break;
 	case X86_INTEL32_VECTOR_VEX3:
