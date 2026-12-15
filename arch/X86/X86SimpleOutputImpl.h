@@ -215,10 +215,16 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 			    (code[3] & 0x10))
 				return X86_FIXED_ROUNDED(code, insn, insn_size);
 #endif
+#if defined(X86_I386_MODRM_PLANS) && defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+			return X86_writeLegacyVectorOutput32(
+				code, size, insn, insn_size, x86_simple_registers[3],
+				wide);
+#else
 			return X86_writeVectorOutput(code, size, insn,
 						     insn_size,
 						     x86_simple_registers[3],
 						     wide);
+#endif
 		}
 #if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
 #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)

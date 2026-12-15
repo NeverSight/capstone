@@ -301,3 +301,21 @@ fallback: {
 		handle, code, size, insn, length, batch);
 }
 }
+
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* The fixed i386 iterator has checked the live Intel options. Route
+ * 66 0F memory forms, PSHUFD and packed immediate shifts straight to
+ * the i386 writer. Keep NOP and register pairs on the common path. */
+__attribute__((section(".cs_x86_i386_sse_leaf_text")))
+CAPSTONE_INTERNAL bool
+X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+			      uint16_t *length,
+			      const struct X86SimpleRegister *regs, bool wide)
+{
+	if (!wide && size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
+	    code[2] != 0x1f &&
+	    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+		return writeIntel32Vector(code, size, insn, length, 0x66);
+	return X86_writeVectorOutput(code, size, insn, length, regs, wide);
+}
+#endif

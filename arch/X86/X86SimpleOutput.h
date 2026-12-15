@@ -89,6 +89,13 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
 		      bool wide);
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+CAPSTONE_INTERNAL bool
+X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+			      uint16_t *length,
+			      const struct X86SimpleRegister *regs, bool wide);
+#endif
+
 /* The caller has identified a VEX prefix in the fixed-mode iterator. */
 CAPSTONE_INTERNAL bool
 X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
