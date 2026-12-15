@@ -958,6 +958,30 @@ static bool check_vex_sib_transfers(csh handles[2])
 	return true;
 }
 
+/* Compare every truncated SIB/disp32 tail with the canonical Intel printer.
+ * The last two SIBs must still take the no-base and exposed EIZ fallbacks. */
+static bool check_vex2_indexed_memory(csh handles[2])
+{
+	static const struct {
+		uint8_t size;
+		uint8_t bytes[9];
+	} cases[] = {
+		{ 6, { 0xc5, 0xd9, 0xdb, 0x64, 0x24, 0x40 } },
+		{ 5, { 0xc5, 0xfd, 0x7f, 0x04, 0x08 } },
+		{ 6, { 0xc5, 0xfe, 0x7f, 0x54, 0x71, 0x80 } },
+		{ 8, { 0xc5, 0xd9, 0x75, 0x15, 0, 0, 0, 0x80 } },
+		{ 5, { 0xc5, 0xfa, 0x7e, 0x04, 0xca } },
+		{ 9, { 0xc5, 0xf9, 0x7e, 0x84, 0x95, 0xff, 0xff, 0xff, 0xff } },
+		{ 9, { 0xc5, 0xfd, 0x6f, 0x04, 0x55, 0x10, 0, 0, 0 } },
+		{ 5, { 0xc5, 0xfd, 0x6f, 0x04, 0x60 } },
+	};
+	for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
+		for (size_t n = 1; n <= cases[i].size; ++n)
+			if (!compare(handles, cases[i].bytes, n, 0x5a))
+				return false;
+	return true;
+}
+
 static bool check_vex2_base_memory(csh handles[2])
 {
 	const uint32_t disps[] = { 0,	       1,	  9,	10,
@@ -1891,7 +1915,8 @@ static bool check_mode(cs_mode mode)
 		    !check_alu_immediates(handles, mode) ||
 		    !check_legacy_vectors(handles, mode) ||
 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
-		     !check_vex2_base_memory(handles)) ||
+		     (!check_vex2_base_memory(handles) ||
+		      !check_vex2_indexed_memory(handles))) ||
 		    (private_iter != X86_disasmIter &&
 		     !check_mov_memory_immediates(handles, mode)) ||
 		    !check_vex_register_forms(handles) ||
