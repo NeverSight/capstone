@@ -107,12 +107,11 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
 	return out + r->length;
 }
 
+/* A successful short read contains at least one byte. Do not
+ * overwrite the first byte when the opcode has a one-byte tail. */
 static inline __attribute__((always_inline)) void
-legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
-	       const char *mnemonic)
+legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
 {
-	insn->id = id;
-	insn->size = (uint16_t)length;
 	if (length < 4) {
 		if (length == 1)
 			insn->bytes[0] = code[0];
@@ -123,6 +122,15 @@ legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
 		}
 	} else
 		copy_insn_bytes(insn, code, true);
+}
+
+static inline __attribute__((always_inline)) void
+legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
+	       const char *mnemonic)
+{
+	insn->id = id;
+	insn->size = (uint16_t)length;
+	legacy16Copy(insn, code, length);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, mnemonic, sizeof(legacy16_rows[0].mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -583,6 +591,22 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 			return false;
 	}
 	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
+	/* Embedded registers do not carry an immediate or ModR/M. */
+	if ((opcode & 0xe0) == 0x40) {
+		if (segment || addr32)
+			return false;
+		const struct X86SimpleRegister *reg =
+			&legacy16_regs[1 + op32][opcode & 7];
+		legacy16Record(insn, code, 1 + op32, row);
+		legacy16Register(insn->op_str, reg, att);
+		if (detail) {
+			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+					      reg->reg, 0);
+			if (op32)
+				detail->x86.prefix[2] = X86_PREFIX_OPSIZE;
+		}
+		return true;
+	}
 	const unsigned form = plan & 3;
 	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
 		if (segment || addr32)
@@ -590,21 +614,6 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 		if (opcode == 0x9a || opcode == 0xea) {
 			return legacy16Far(code, size, insn, detail, row, at,
 					   op32, att);
-		}
-		/* Embedded registers do not carry an immediate or ModR/M. */
-		if ((opcode & 0xe0) == 0x40) {
-			const struct X86SimpleRegister *reg =
-				&legacy16_regs[1 + op32][opcode & 7];
-			legacy16Record(insn, code, at, row);
-			legacy16Register(insn->op_str, reg, att);
-			if (detail) {
-				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
-						      reg->reg, 0);
-				if (op32)
-					detail->x86.prefix[2] =
-						X86_PREFIX_OPSIZE;
-			}
-			return true;
 		}
 		const unsigned n = row->imm_size;
 		if (size < at + n)
@@ -883,7 +892,8 @@ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
 	const unsigned length = word & 31;
 	insn->size = (uint16_t)length;
 	insn->id = word >> 5;
-	fill_insn_without_text(insn, 0, first, true);
+	legacy16Copy(insn, first, length);
+	insn->mnemonic[0] = insn->op_str[0] = '\0';
 	cs_disasm_iter_advance(code, size, address, length);
 	return true;
 }
