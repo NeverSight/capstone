@@ -19,7 +19,7 @@
 #define X86_PE32_SCAN_DATA
 #endif
 #endif
-#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_rodata")))
+#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_scan_rodata")))
 #include "X86GenBatchPrimary.inc"
 #undef X86_LEGACY16_SCAN
 #undef X86_PE32_SCAN_DATA

@@ -60,7 +60,10 @@ static inline char *legacy16Top(char *out, unsigned byte)
 	return out;
 }
 
-static inline char *legacy16Unsigned(char *out, uint32_t n, bool hex)
+/* Both printers use this for addresses, immediates and far pointers.
+ * Keep one copy of the variable-length conversion. */
+static __attribute__((noinline)) char *legacy16Unsigned(char *out, uint32_t n,
+							bool hex)
 {
 	if (!hex && n <= HEX_THRESHOLD) {
 		*out++ = (char)('0' + n);
@@ -868,6 +871,7 @@ static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
 								address, insn);
 }
 
+#pragma clang section text = ".cs_x86_legacy16_scan_text"
 static inline __attribute__((always_inline)) bool
 legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
 		    uint64_t *address, cs_insn *insn, uint32_t word)

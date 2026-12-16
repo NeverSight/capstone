@@ -424,6 +424,9 @@ SECTIONS
   }
   .cs_x86_legacy16_text :
   {
+    /* The scanner and its plans must not move with the printers. */
+    *(.cs_x86_legacy16_scan_text)
+    *(.cs_x86_legacy16_scan_rodata)
     *(.cs_x86_legacy16_text)
   }
   .cs_x86_legacy16_rodata :
