@@ -107,21 +107,26 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
 	return out + r->length;
 }
 
-/* A successful short read contains at least one byte. Do not
- * overwrite the first byte when the opcode has a one-byte tail. */
+/* A scan publishes exactly the checked 1..15 bytes. For lengths of
+ * four or more the first and last chunks can overlap, never overread. */
 static inline __attribute__((always_inline)) void
-legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
+legacy16CopyScan(cs_insn *insn, const uint8_t *code, unsigned length)
 {
-	if (length < 4) {
-		if (length == 1)
-			insn->bytes[0] = code[0];
-		else {
+	if (length <= 2) {
+		if (length == 2)
 			memcpy(insn->bytes, code, 2);
-			if (length == 3)
-				insn->bytes[2] = code[2];
-		}
-	} else
-		copy_insn_bytes(insn, code, true);
+		else
+			insn->bytes[0] = code[0];
+	} else if (length == 3) {
+		memcpy(insn->bytes, code, 2);
+		insn->bytes[2] = code[2];
+	} else if (length < 8) {
+		memcpy(insn->bytes, code, 4);
+		memcpy(insn->bytes + length - 4, code + length - 4, 4);
+	} else {
+		memcpy(insn->bytes, code, 8);
+		memcpy(insn->bytes + length - 8, code + length - 8, 8);
+	}
 }
 
 static inline __attribute__((always_inline)) void
@@ -130,7 +135,7 @@ legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
 {
 	insn->id = id;
 	insn->size = (uint16_t)length;
-	legacy16Copy(insn, code, length);
+	copy_insn_bytes(insn, code, true);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, mnemonic, sizeof(legacy16_rows[0].mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -894,7 +899,7 @@ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
 	const unsigned length = word & 31;
 	insn->size = (uint16_t)length;
 	insn->id = word >> 5;
-	legacy16Copy(insn, first, length);
+	legacy16CopyScan(insn, first, length);
 	insn->mnemonic[0] = insn->op_str[0] = '\0';
 	cs_disasm_iter_advance(code, size, address, length);
 	return true;
