@@ -574,9 +574,17 @@ a separate public iterator. Text-off scans without detail use the public ID
 and fixed extent projected by `x86_operand_specializations.py`, plus the
 ModR/M address tail. A segment prefix on MOV (88-8B) does not change
 that extent. Absolute MOV offsets (A0-A3) take the address width
-independently of the operand width. Intel and AT&T output share the
-address and immediate readers, but use separate operand order, mnemonic
-and access records. INC, DEC, PUSH and POP share one row per opcode group,
+independently of the operand width. Both printers use the matching
+88-8B MOV record for operand order, size and access. An absolute offset
+has no ModR/M byte and stays unsigned in detail, unlike a displacement.
+Intel and AT&T share address and immediate readers, but use separate
+operand order, mnemonic and access records. The generator checks the
+ModR/M and immediate offsets before sharing records across operand-size
+overrides. The reader writes the actual offsets from the prefix and
+opcode lengths. The linker places the scanner and its lookup tables
+before the printers so that changing a writer cannot separate the
+scanner from its tables.
+INC, DEC, PUSH and POP share one row per opcode group,
 dialect and width. The low opcode bits supply the register for both the
 operand spelling and the detail record.
 Far pointers keep selector and offset order distinct from the two encoded
