@@ -615,6 +615,13 @@ and both displacement fields contain the unsigned 32-bit offset, even
 when bit 31 is set. ModR/M-based addresses retain their original signed
 displacements.
 
+On the mixed Linux x86-64 static Release path, the Intel PE32 reader
+uses the existing 0F map for unprefixed packed floating-point operations
+and SHUFPS. The vector entry tests 66 0F first, then routes the remaining
+unprefixed plans except 0F 1F to the existing i386 writer. That writer
+still checks the ModR/M byte, addressing and any immediate. NOP and
+ordinary 66-prefixed register pairs keep their shared writer.
+
 In PE32, unprefixed 0F 12 and 0F 16 share a row pair per opcode.
 The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
 MOVLPS or MOVHPS for a memory source. The generator fills only the
