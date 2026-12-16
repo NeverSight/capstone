@@ -11,6 +11,7 @@
 // The exhaustive x86_simple_output unit compares the result to normal decoding.
 #include "../../arch/X86/X86ATT64OutputPlan.h"
 #include "../../arch/X86/X86SimpleOutput.h"
+#include "x86_packed_float.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -2082,6 +2083,11 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
 static void emit_i386_modrm_plans(const PlanTable &plans)
 {
 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
+		     "#ifdef X86_MIXED_PUBLIC_ITER_ROUTE\n"
+		     "enum { X86_I386_PACKED = X86_PLAN_VECTOR };\n"
+		     "#else\n"
+		     "enum { X86_I386_PACKED = 0 };\n"
+		     "#endif\n"
 		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
 	for (unsigned cls : { 0u, 3u }) {
 		std::cout << "\t{\n";
@@ -2101,7 +2107,17 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
 			}
 			if (opcode % 8 == 0)
 				std::cout << "\t\t";
-			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+			// Use only vacant 0F slots. The existing vector writer owns
+			// the ModR/M, address, and SHUFPS immediate checks.
+			if (cls == 3 &&
+			    (x86_packed_float(opcode) || opcode == 0xc6)) {
+				if (record)
+					throw std::runtime_error(
+						"conflicting i386 vector plan");
+				std::cout << "X86_I386_PACKED";
+			} else
+				std::cout << record;
+			std::cout << ',' << (opcode % 8 == 7 ? '\n' : ' ');
 		}
 		std::cout << "\t},\n";
 	}

@@ -583,6 +583,11 @@ static const uint16_t x86_push_rows[2][2] = {
 };
 
 #ifdef X86_I386_MODRM_PLANS
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+enum { X86_I386_PACKED = X86_PLAN_VECTOR };
+#else
+enum { X86_I386_PACKED = 0 };
+#endif
 static const uint16_t x86_i386_modrm_plans[2][256] = {
 	{
 		61445, 61449, 61446, 61450, 0, 0, 0, 0,
@@ -621,16 +626,16 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
 	{
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0,
+		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 2047,
 		0, 0, 0, 0, 0, 0, 0, 0,
+		X86_I386_PACKED, X86_I386_PACKED, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
+		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
@@ -643,7 +648,7 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, X86_I386_PACKED, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0, 0,

@@ -303,19 +303,30 @@ fallback: {
 }
 
 #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-/* The fixed i386 iterator has checked the live Intel options. Route
- * 66 0F memory forms, PSHUFD and packed immediate shifts straight to
- * the i386 writer. Keep NOP and register pairs on the common path. */
+/* The fixed i386 reader has checked the live Intel options and
+ * both bytes of any 0F plan. The vector writer checks the ModR/M
+ * and any following bytes. Keep NOP and 66-prefixed register
+ * pairs on the shared path. */
 __attribute__((section(".cs_x86_i386_sse_leaf_text")))
 CAPSTONE_INTERNAL bool
 X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
 			      uint16_t *length,
 			      const struct X86SimpleRegister *regs, bool wide)
 {
-	if (!wide && size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
-	    code[2] != 0x1f &&
-	    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
-		return writeIntel32Vector(code, size, insn, length, 0x66);
+	if (!wide && size >= 4) {
+		uint16_t prefix;
+		memcpy(&prefix, code, sizeof(prefix));
+		if (prefix == 0x0f66) {
+			if (code[2] != 0x1f &&
+			    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+				return writeIntel32Vector(code, size, insn,
+							  length, 0x66);
+			return X86_writeVectorOutput(code, size, insn, length,
+						     regs, false);
+		}
+	}
+	if (!wide && code[0] == 0x0f && code[1] != 0x1f)
+		return writeIntel32Vector(code, size, insn, length, 0x0f);
 	return X86_writeVectorOutput(code, size, insn, length, regs, wide);
 }
 #endif

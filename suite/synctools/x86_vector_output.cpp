@@ -4,6 +4,7 @@
 // Build against full x86 Capstone and redirect stdout to X86GenVectorOutput.inc.
 #include <capstone/capstone.h>
 #include "../../arch/X86/X86EvexAdmission.h"
+#include "x86_packed_float.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -1779,9 +1780,6 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 {
 	if (cs_option(decoder.handle, CS_OPT_SYNTAX, intel ? CS_OPT_SYNTAX_INTEL : CS_OPT_SYNTAX_ATT))
 		throw std::runtime_error("cannot select x86 syntax");
-	constexpr uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
-				       0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
-				       0x5c, 0x5d, 0x5e, 0x5f };
 	const bool mmx = family == ATT32LegacyFamily::MMX;
 	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
 	const bool word_shuffle = family == ATT32LegacyFamily::WordShuffle;
@@ -1826,7 +1824,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 				std::find(std::begin(packed_integer), std::end(packed_integer), op) !=
 					std::end(packed_integer);
 			const bool packed_float = !scalar && prefix != 0xf3 &&
-				std::find(std::begin(packed), std::end(packed), op) != std::end(packed);
+						  x86_packed_float(op);
 			const bool scalar_float = scalar &&
 				(op == 0x10 || op == 0x11 || (prefix == 0xf2 && op == 0x12) ||
 				 op == 0x58 || op == 0x59 || (op >= 0x5c && op <= 0x5f));
