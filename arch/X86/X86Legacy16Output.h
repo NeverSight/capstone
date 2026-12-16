@@ -111,9 +111,13 @@ legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
 	insn->id = id;
 	insn->size = (uint16_t)length;
 	if (length < 4) {
-		insn->bytes[0] = code[0];
-		if (length > 1)
-			memcpy(insn->bytes + length - 2, code + length - 2, 2);
+		if (length == 1)
+			insn->bytes[0] = code[0];
+		else {
+			memcpy(insn->bytes, code, 2);
+			if (length == 3)
+				insn->bytes[2] = code[2];
+		}
 	} else
 		copy_insn_bytes(insn, code, true);
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
@@ -202,18 +206,17 @@ static bool legacy16Far(const uint8_t *code, size_t size, cs_insn *insn,
 
 struct Legacy16Operand {
 	const struct X86SimpleRegister *reg;
-	int64_t imm;
 	unsigned width;
 };
 
 static inline char *legacy16Operand(char *out, const struct Legacy16Operand *op,
-				    bool att)
+				    int64_t imm, bool att)
 {
 	if (op->reg)
 		return legacy16Register(out, op->reg, att);
 	if (att)
 		*out++ = '$';
-	return legacy16Number(out, op->imm);
+	return legacy16Number(out, imm);
 }
 
 static inline void legacy16SetImmediate(cs_x86 *x, unsigned i, int64_t imm,
@@ -234,18 +237,21 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
 			   struct Legacy16Operand other, bool reg_first,
 			   bool addr32, bool op32, bool att, unsigned segment)
 {
-	const uint8_t mr = code[at];
+	/* A0-A3 carry an unsigned address in place of ModR/M. */
+	const uint8_t opcode = code[at - 1];
+	const bool moffs = (opcode & 0xfc) == 0xa0;
+	const uint8_t mr = moffs ? 0 : code[at];
 	const unsigned mod = mr >> 6, rm = mr & 7;
 	const bool sib = addr32 && rm == 4;
-	const bool absolute = !mod && !addr32 && rm == 6;
-	const unsigned offset = at + 1 + sib;
-	const unsigned width = mod == 2 ? (addr32 ? 4 : 2) : absolute ? 2 : mod;
+	const bool absolute = moffs || (!mod && !addr32 && rm == 6);
+	const unsigned offset = at + !moffs + sib;
+	const unsigned width = mod == 2 || absolute ? (addr32 ? 4 : 2) : mod;
 	const unsigned tail = offset + width;
 	if (size < tail + other.width || (addr32 && !mod && rm == 5))
 		return false;
 	const struct X86SimpleRegister *base = NULL, *index = NULL;
 	unsigned scale = 0;
-	if (addr32) {
+	if (addr32 && !moffs) {
 		unsigned b = rm;
 		if (sib) {
 			const uint8_t s = code[offset - 1];
@@ -265,24 +271,26 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
 			index = &legacy16_regs[1][6 + (rm & 1)];
 	}
 	const bool escaped = at >= 2 && code[at - 2] == 0x0f;
-	const uint8_t opcode = code[at - 1];
+	int64_t imm = 0;
 	if (other.width) {
-		other.imm = legacy16Value(code + tail, other.width);
+		imm = legacy16Value(code + tail, other.width);
 		if (opcode == 0x83)
-			other.imm = legacy16SignExtended(row, (int8_t)other.imm,
-							 op32);
+			imm = legacy16SignExtended(row, (int8_t)imm, op32);
 	}
-	int32_t disp = 0;
-	if (width == 1)
+	int64_t disp = 0;
+	if (moffs)
+		disp = legacy16Value(code + offset, width);
+	else if (width == 1)
 		disp = (int8_t)code[offset];
 	else if (width == 2)
 		disp = (int16_t)legacy16Value(code + offset, 2);
 	else if (width == 4)
 		disp = X86_readDisp32(code + offset);
+	const uint32_t address = addr32 ? (uint32_t)disp : (uint16_t)disp;
 	legacy16Record(insn, code, tail + other.width, row);
 	char *out = insn->op_str;
 	if (reg_first) {
-		out = legacy16Operand(out, &other, att);
+		out = legacy16Operand(out, &other, imm, att);
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
@@ -303,7 +311,7 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
 	}
 	if (att) {
 		if (absolute)
-			out = legacy16Unsigned(out, (uint16_t)disp, false);
+			out = legacy16Unsigned(out, address, false);
 		else {
 			if (disp)
 				out = legacy16Number(out, disp);
@@ -324,18 +332,18 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
 	} else {
 		*out++ = '[';
 		if (absolute)
-			out = legacy16Unsigned(out, (uint16_t)disp, false);
+			out = legacy16Unsigned(out, address, false);
 		else {
 			out = legacy16Register(out, base, false);
 			if (index)
 				out = X86_writeScaledIndex(out, index, scale);
-			out = X86_writeDisplacement(out, disp);
+			out = X86_writeDisplacement(out, (int32_t)disp);
 		}
 		*out++ = ']';
 	}
 	if (!reg_first && row->operand_count == 2) {
 		memcpy(out, ", ", 2);
-		legacy16Operand(out + 2, &other, att);
+		legacy16Operand(out + 2, &other, imm, att);
 	}
 	if (detail) {
 		unsigned reg = other.reg ? other.reg->reg : 0;
@@ -353,9 +361,9 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
 			x->prefix[3] = X86_PREFIX_ADDRSIZE;
 			x->addr_size = 4;
 		}
-		x->encoding.modrm_offset = (uint8_t)at;
+		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)at;
 		if (other.width)
-			legacy16SetImmediate(x, !reg_first, other.imm, tail,
+			legacy16SetImmediate(x, !reg_first, imm, tail,
 					     other.width);
 		cs_x86_op *mem = &x->operands[reg_first];
 		mem->type = X86_OP_MEM;
@@ -447,6 +455,17 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
 			       (opcode & 1);
 		}
 		r = mr & 7;
+	} else if ((opcode & 0xfc) == 0xa0) {
+		/* The MOV pair gives the accumulator order in either syntax. */
+		pair = 0x88 | ((opcode & 3) ^ 2);
+		const unsigned plan = plans->primary[op32][pair];
+		const struct X86SimpleRegister *acc =
+			&legacy16_regs[byte ? 0 : 1 + op32][0];
+		return legacy16Memory(code, size, insn, detail, offset,
+				      &legacy16_rows[plan >> 2],
+				      (struct Legacy16Operand){ .reg = acc },
+				      (plan & 3) == X86_SIMPLE_REG_RM, addr32,
+				      op32, att, segment);
 	} else
 		return false;
 	const unsigned width = opcode == 0xd1		       ? 0 :
@@ -539,12 +558,16 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 	unsigned plan = plans->primary[op32][opcode];
 	const bool escaped = opcode == 0x0f;
 	const bool segment_move = (opcode == 0x8c || opcode == 0x8e);
-	const unsigned at = lead + 1 + escaped;
+	unsigned at = lead + 1;
 	uint8_t sub = 0;
-	if (escaped) {
-		if (size < at)
+	if (!plan) {
+		if (!escaped)
+			return legacy16Immediate(code, size, insn, detail, lead,
+						 opcode, op32, addr32, att,
+						 segment);
+		if (size <= at)
 			return false;
-		sub = code[lead + 1];
+		sub = code[at++];
 		if (!op32 && (sub & 0xf0) == 0x80)
 			plan = (plans->near_jcc[sub & 15] << 2) |
 			       X86_SIMPLE_RELATIVE;
@@ -555,9 +578,6 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 			       (att ? X86_SIMPLE_RM_REG : X86_SIMPLE_REG_RM);
 		} else
 			return false;
-	} else if (!plan) {
-		return legacy16Immediate(code, size, insn, detail, lead, opcode,
-					 op32, addr32, att, segment);
 	}
 	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
 	const unsigned form = plan & 3;
@@ -568,24 +588,29 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 			return legacy16Far(code, size, insn, detail, row, at,
 					   op32, att);
 		}
+		/* Embedded registers do not carry an immediate or ModR/M. */
+		if ((opcode & 0xe0) == 0x40) {
+			const struct X86SimpleRegister *reg =
+				&legacy16_regs[1 + op32][opcode & 7];
+			legacy16Record(insn, code, at, row);
+			legacy16Register(insn->op_str, reg, att);
+			if (detail) {
+				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+						      reg->reg, 0);
+				if (op32)
+					detail->x86.prefix[2] =
+						X86_PREFIX_OPSIZE;
+			}
+			return true;
+		}
 		const unsigned n = row->imm_size;
 		if (size < at + n)
 			return false;
-		legacy16Record(insn, code, n ? at + n : 1 + op32, row);
-		/* INC, DEC, PUSH and POP need one row per operation and
-		 * width. Use the same register for the spelling and detail. */
-		const struct X86SimpleRegister *embedded =
-			(opcode & 0xe0) == 0x40 ?
-				&legacy16_regs[1 + op32][opcode & 7] :
-				NULL;
+		legacy16Record(insn, code, at + n, row);
 		if (detail)
-			X86_writeSimpleDetail(
-				detail, row, opcode, 0, 0,
-				embedded ? embedded->reg : row->ops[0].reg,
-				row->ops[1].reg);
-		if (embedded)
-			legacy16Register(insn->op_str, embedded, att);
-		else if (!n)
+			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+					      row->ops[0].reg, row->ops[1].reg);
+		if (!n)
 			memcpy(insn->op_str, row->operands,
 			       sizeof(row->operands));
 		else {
