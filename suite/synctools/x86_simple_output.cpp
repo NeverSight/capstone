@@ -902,9 +902,19 @@ void emit_legacy16()
 							 b = mr & 7;
 						if (!reverse)
 							std::swap(a, b);
+						auto &insn = decode(bytes, 2);
+						auto &offset =
+							insn.detail->x86
+								.encoding
+								.modrm_offset;
+						if (offset != 1 + prefix)
+							throw std::runtime_error(
+								"unexpected ModR/M offset");
+						// The reader supplies the actual offset, including 66.
+						offset = 1;
 						row.observe(describe(
-							decode(bytes, 2), op, 0,
-							mr, &regs[a], &regs[b],
+							insn, op, 0, mr,
+							&regs[a], &regs[b],
 							false, false, false, 0,
 							0, att));
 					}
@@ -1033,6 +1043,8 @@ void emit_legacy16()
 					    x.encoding.imm_offset != 1 + prefix)
 						throw std::runtime_error(
 							"unexpected 16-bit immediate");
+					// This offset also comes from the input, not the row.
+					x.encoding.imm_offset = 1;
 					insn.op_str[0] = 0;
 					x.operands[i].type = X86_OP_REG;
 					x.operands[i].imm = 0;

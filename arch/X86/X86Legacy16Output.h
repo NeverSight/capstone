@@ -693,10 +693,9 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
 		if (detail) {
 			X86_writeSimpleDetail(detail, row, opcode, 0, mr,
 					      a->reg, b->reg);
-			if (escaped) {
+			detail->x86.encoding.modrm_offset = (uint8_t)at;
+			if (escaped)
 				detail->x86.opcode[1] = sub;
-				detail->x86.encoding.modrm_offset = (uint8_t)at;
-			}
 		}
 	}
 	if (detail && op32)
