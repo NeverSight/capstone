@@ -736,8 +736,10 @@ static inline uint32_t legacy16Extent(const uint8_t *code, size_t size,
 	unsigned tail = modrm & 3;
 	if (addr32 && !addressBytes(code, size, off + 1, &tail))
 		return 0;
-	const unsigned length = off + tail + (plan & 15);
-	return length <= size ? (plan & ~31u) | length : 0;
+	/* Only the extent tag is removed. The verified fixed length
+	 * plus prefixes and address bytes fits in the low five bits. */
+	const unsigned extra = off + tail;
+	return extra + (plan & 15) <= size ? (plan & ~0x10u) + extra : 0;
 }
 
 /* The address override, escape map and special opcodes need additional
