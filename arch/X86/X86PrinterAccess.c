@@ -703,14 +703,6 @@ static const uint8_t att32_mnemonic_mask[32]
 };
 #endif
 
-#ifdef __x86_64__
-/* The mixed image keeps the surrounding backend entries at these offsets. */
-__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-	".subsection 1\n"
-	".fill 50, 1, 0x90\n"
-	".popsection");
-#endif
-
 #define X86_ATT32_INDEXED 0
 #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
 #define X86_ATT32_RECORD X86_decodeATT32Record

@@ -36,11 +36,13 @@ SECTIONS
     *(.cs_riscv_register_append_text)
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_record_text)
-    *(.cs_x86_att_record_mask_rodata)
     /* Co-locate the small VEX memory and immediate selectors with operand
        lookup; do not grow the page-aligned opcode index or move ARM/PPC. */
     *(.cs_x86_att_vex_memory_rows)
     *(.cs_x86_vector_immediate_plans)
+    /* The PE32 reader loads a 16-byte window from this mask. Keep
+       the window with fixed-size data rather than at the code tail. */
+    *(.cs_x86_att_record_mask_rodata)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {

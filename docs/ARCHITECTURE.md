@@ -667,6 +667,11 @@ SIMD writer for the low-word shuffle. It admits the instruction on the
 scalar formatter's miss edge and keeps the following executable sections
 at their existing addresses. Other encodings use the original fallback.
 
+On x86-64 the PE32 AT&T writer masks a 16-byte mnemonic load.
+The mixed GNU link places its sliding mask after the fixed-size VEX
+and immediate tables, instead of appending NOPs to the writer.
+The ordinary and indexed readers keep their existing admission rules.
+
 The pure PE32 scan also tries the same generated VEX3 records at feature
 selection for bare C4 instructions. The record must certify the complete
 length and the public ID, and source-owned opcode families still reach
