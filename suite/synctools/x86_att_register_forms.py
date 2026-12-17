@@ -268,7 +268,9 @@ def packed_opcode_access_rows(accesses):
     rows.extend(f"\tUINT64_C({flags})," for flags in flags_values)
     rows += ["};", "",
              "static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {"]
-    for flags, values in accesses:
+    # The Intel resolver rejects unmapped opcodes before indexing.
+    # AT&T still copies the zero row when no mapping exists.
+    for flags, values in accesses[1:]:
         require(all(value in (0, 1, 2, 3, 128) for value in values), "Unexpected opcode permissions")
         row = ", ".join(map(str, values))
         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
@@ -306,6 +308,11 @@ def generate(x86):
         implicit.update(re.findall(r"\{\s*X86_(\w+),", block))
     att = (x86 / "X86ATTInstPrinter.c").read_text()
     special = set(re.findall(r"case X86_(\w+):", att)) | {"UD1", "CALLpcrel32"}
+    printer = (x86 / "X86PrinterAccess.c").read_text()
+    alu = printer.split("} att_alu_plans[]", 1)[1].split("};", 1)[0]
+    plans = re.findall(r"X86_INS_\w+,\s*X86_(\w+),", alu)
+    require(plans and all(indexes[names.index(name)] for name in plans),
+            "AT&T ALU plan without an operand access row")
     features = (x86 / "X86FeatureExtension.h").read_text()
     feature_start = int(re.search(r"#define X86_FEATURE_OPCODE_BASE (0x[0-9a-f]+)U", features)[1], 16)
 

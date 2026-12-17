@@ -47,6 +47,13 @@ struct X86ATTAccess {
 #include "X86GenOpcodeAccess.inc"
 #undef CAPSTONE_OPCODE_ACCESS_INDEX_ONLY
 
+/* The opcode index reserves zero for a miss. Only the AT&T table
+ * needs a physical row for that case. */
+static inline const struct X86OpcodeAccess *access_row(unsigned index)
+{
+	return &x86_access_rows[index - 1];
+}
+
 static inline uint64_t access_row_flags(const struct X86OpcodeAccess *row)
 {
 	const unsigned flags = row->flags;
@@ -75,7 +82,7 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
 	unsigned index = opcode_access_index[id];
 	if (!index)
 		return NULL;
-	const struct X86OpcodeAccess *row = &x86_access_rows[index];
+	const struct X86OpcodeAccess *row = access_row(index);
 	*eflags = access_row_flags(row);
 	return row->access;
 }
@@ -312,7 +319,7 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
 		cs_x86 *x86 = &mi->flat_insn->detail->x86;
 		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
 			goto fallback;
-		const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
+		const struct X86OpcodeAccess *row = access_row(form->access);
 		x86->eflags = access_row_flags(row);
 		/* The generator verifies one access entry per printed operand. */
 		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
@@ -903,7 +910,8 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
 		if (handle->detail_opt & CS_OPT_ON) {
 			cs_x86 *x86 = &detail->x86;
-			const struct X86OpcodeAccess *row = &x86_access_rows[opcode_access_index[plan->opcode]];
+			const struct X86OpcodeAccess *row =
+				access_row(opcode_access_index[plan->opcode]);
 			x86->eflags = access_row_flags(row);
 			x86->addr_size = 4;
 			x86->opcode[0] = lead;

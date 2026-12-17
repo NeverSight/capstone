@@ -1069,6 +1069,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
 access values and preserves EFLAGS for a missing row. The printer writes
 flags and operand access at the usual points, which preserves the detail
 visible to custom formatters.
+The packed Intel resolver tests for a missing opcode before lookup, so
+its table contains only mapped rows. AT&T retains the empty row for
+branch-free operand access copying. The generator checks the register and
+ALU plans that use mapped rows directly.
 Raw archive users and opcode IDs outside the generated table use the canonical
 access resolver. The EVEX mask fixup still reads the original Intel-order row.
 In this build the canonical AT&T printer maps a register operand once and

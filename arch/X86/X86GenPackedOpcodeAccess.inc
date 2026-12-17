@@ -63,7 +63,6 @@ static const uint64_t x86_access_flags[] X86_ACCESS_ROW_DATA = {
 };
 
 static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {
-	{ 0, { 0, 0, 0, 0, 0, 0 } },
 	{ 1, { 0, 0, 0, 0, 0, 0 } },
 	{ 2, { 128, 0, 0, 0, 0, 0 } },
 	{ 3, { 0, 0, 0, 0, 0, 0 } },
