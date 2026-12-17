@@ -137,8 +137,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 			memcpy(insn->bytes + X86_ATT32_DISP_OFFSET, &disp, sizeof(disp));
 		}
 	}
-	const unsigned form_index = (plan & 255) - (memory ? 0 : X86_ATT_REGISTER_FIRST - 1);
-	const struct X86ATTOutputForm *form = &att_output_forms[form_index];
+	const struct X86ATTOutputForm *form = &att_output_forms[plan & 255];
 	const unsigned vector_base = wide ? 8 : 0;
 	const unsigned regs[] = { ((modrm >> 3) & 7) + vector_base, vvvv + vector_base,
 				  rm + vector_base };

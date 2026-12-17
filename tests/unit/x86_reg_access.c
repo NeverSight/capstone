@@ -1502,6 +1502,89 @@ done:
 #endif
 
 #ifndef CAPSTONE_X86_REDUCE
+static bool check_scatter_access(csh handle, cs_mode mode, bool att)
+{
+	static const unsigned ids[4][2] = {
+		{ X86_INS_VPSCATTERDD, X86_INS_VPSCATTERDQ },
+		{ X86_INS_VPSCATTERQD, X86_INS_VPSCATTERQQ },
+		{ X86_INS_VSCATTERDPS, X86_INS_VSCATTERDPD },
+		{ X86_INS_VSCATTERQPS, X86_INS_VSCATTERQPD },
+	};
+	static const x86_reg bank[] = { X86_REG_XMM0, X86_REG_YMM0,
+					X86_REG_ZMM0 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RCX : X86_REG_ECX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool ok = true;
+	for (unsigned form = 0; form < 24; ++form) {
+		const unsigned opcode = form / 6, w = form / 3 % 2,
+			       ll = form % 3;
+		const bool qindex = opcode & 1;
+		const x86_reg src = bank[ll - (ll && qindex && !w)] + 2;
+		const x86_reg index = bank[ll - (ll && !qindex && w)] + 4;
+		const uint8_t bytes[] = { 0x62,
+					  0xf2,
+					  0x7d | (w << 7),
+					  0x0b | (ll << 5),
+					  0xa0 + opcode,
+					  0x54,
+					  0xa1,
+					  1 };
+		const uint8_t *code = bytes;
+		size_t left = sizeof(bytes);
+		uint64_t address = 0x1000;
+		if (!cs_disasm_iter(handle, &code, &left, &address, insn) ||
+		    left || insn->id != ids[opcode][w]) {
+			fprintf(stderr,
+				"scatter decode mode=%u AT&T=%u form=%u\n",
+				mode, att, form);
+			ok = false;
+			continue;
+		}
+		const cs_x86 *x = &insn->detail->x86;
+		const cs_x86_op *data = NULL, *memory = NULL, *mask = NULL;
+		for (unsigned i = 0; i < x->op_count; ++i) {
+			const cs_x86_op *op = &x->operands[i];
+			if (op->type == X86_OP_MEM)
+				memory = op;
+			else if (op->type == X86_OP_REG && op->reg == src)
+				data = op;
+			else if (op->type == X86_OP_REG &&
+				 op->reg == X86_REG_K3)
+				mask = op;
+		}
+		cs_regs reads, writes;
+		uint8_t nr = 0, nw = 0;
+		const cs_err status =
+			cs_regs_access(handle, insn, reads, &nr, writes, &nw);
+		unsigned present = 0;
+		for (unsigned i = 0; i < nr; ++i)
+			present |= (reads[i] == src) |
+				   ((reads[i] == X86_REG_K3) << 1) |
+				   ((reads[i] == base) << 2) |
+				   ((reads[i] == index) << 3);
+		if (x->op_count != 3 || !data || !memory || !mask ||
+		    data->access != CS_AC_READ ||
+		    mask->access != CS_AC_READ_WRITE ||
+		    memory->access != CS_AC_WRITE || memory->mem.base != base ||
+		    memory->mem.index != index || memory->mem.scale != 4 ||
+		    memory->mem.disp != (4 << w) || status != CS_ERR_OK ||
+		    nr != 4 || present != 15 || nw != 1 ||
+		    writes[0] != X86_REG_K3) {
+			fprintf(stderr,
+				"scatter effects mode=%u AT&T=%u form=%u %s %s memory=%u mask=%u source=%u regs=%u/%u\n",
+				mode, att, form, insn->mnemonic, insn->op_str,
+				memory ? memory->access : 0,
+				mask ? mask->access : 0,
+				data ? data->access : 0, nr, nw);
+			ok = false;
+		}
+	}
+	cs_free(insn, 1);
+	return ok;
+}
+
 static bool check_gather_access(csh handle, cs_mode mode, bool att)
 {
 	static const unsigned ids[4][2] = {
@@ -1628,6 +1711,7 @@ int main(void)
 		success &= check_evex_arithmetic_rounding(handle, mode, false);
 		success &= check_evex_shuffle_access(handle, mode, false);
 		success &= check_evex_getexp_access(handle, mode, false);
+		success &= check_scatter_access(handle, mode, false);
 		success &= check_gather_access(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
 		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
@@ -1638,6 +1722,7 @@ int main(void)
 		success &= check_evex_arithmetic_rounding(handle, mode, true);
 		success &= check_evex_shuffle_access(handle, mode, true);
 		success &= check_evex_getexp_access(handle, mode, true);
+		success &= check_scatter_access(handle, mode, true);
 		success &= check_gather_access(handle, mode, true);
 #endif
 		cs_close(&handle);

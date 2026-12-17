@@ -203,6 +203,16 @@ The masked EVEX VSHUFPS and VSHUFPD operand access rows use
 `unit_x86_reg_access` checks merging and zeroing, both vector inputs,
 the writemask and the immediate in both assembly syntaxes.
 
+The EVEX VSCATTER and VPSCATTER stores use
+`suite/auto-sync/inc_patches/X86/17_evex_scatter_access.patch`.
+The mask is read and updated as elements are stored. `unit_x86_reg_access`
+checks memory, mask, vector source and VSIB address registers in both syntaxes.
+
+The low byte of a PE32 SIMD register plan, like a memory plan, indexes
+`att_output_forms` directly. Adding an access descriptor does not renumber
+these plans. Regenerate `X86GenATT32VexRegister.inc` with
+`suite/synctools/x86_att_register_records.c` if the register forms change.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.

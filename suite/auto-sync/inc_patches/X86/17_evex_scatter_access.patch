@@ -1,0 +1,171 @@
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -60676,4 +60676,4 @@
+ {	/* X86_VPSCATTERDDZ128mr, X86_INS_VPSCATTERDD: vpscatterdd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60681,4 +60681,4 @@
+ {	/* X86_VPSCATTERDDZ256mr, X86_INS_VPSCATTERDD: vpscatterdd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60686,4 +60686,4 @@
+ {	/* X86_VPSCATTERDDZmr, X86_INS_VPSCATTERDD: vpscatterdd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60691,4 +60691,4 @@
+ {	/* X86_VPSCATTERDQZ128mr, X86_INS_VPSCATTERDQ: vpscatterdq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60696,4 +60696,4 @@
+ {	/* X86_VPSCATTERDQZ256mr, X86_INS_VPSCATTERDQ: vpscatterdq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60701,4 +60701,4 @@
+ {	/* X86_VPSCATTERDQZmr, X86_INS_VPSCATTERDQ: vpscatterdq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60706,4 +60706,4 @@
+ {	/* X86_VPSCATTERQDZ128mr, X86_INS_VPSCATTERQD: vpscatterqd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60711,4 +60711,4 @@
+ {	/* X86_VPSCATTERQDZ256mr, X86_INS_VPSCATTERQD: vpscatterqd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60716,4 +60716,4 @@
+ {	/* X86_VPSCATTERQDZmr, X86_INS_VPSCATTERQD: vpscatterqd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60721,4 +60721,4 @@
+ {	/* X86_VPSCATTERQQZ128mr, X86_INS_VPSCATTERQQ: vpscatterqq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60726,4 +60726,4 @@
+ {	/* X86_VPSCATTERQQZ256mr, X86_INS_VPSCATTERQQ: vpscatterqq */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -60731,4 +60731,4 @@
+ {	/* X86_VPSCATTERQQZmr, X86_INS_VPSCATTERQQ: vpscatterqq */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72361,4 +72361,4 @@
+ {	/* X86_VSCATTERDPDZ128mr, X86_INS_VSCATTERDPD: vscatterdpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72366,4 +72366,4 @@
+ {	/* X86_VSCATTERDPDZ256mr, X86_INS_VSCATTERDPD: vscatterdpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72371,4 +72371,4 @@
+ {	/* X86_VSCATTERDPDZmr, X86_INS_VSCATTERDPD: vscatterdpd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72376,4 +72376,4 @@
+ {	/* X86_VSCATTERDPSZ128mr, X86_INS_VSCATTERDPS: vscatterdps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72381,4 +72381,4 @@
+ {	/* X86_VSCATTERDPSZ256mr, X86_INS_VSCATTERDPS: vscatterdps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72386,4 +72386,4 @@
+ {	/* X86_VSCATTERDPSZmr, X86_INS_VSCATTERDPS: vscatterdps */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72431,4 +72431,4 @@
+ {	/* X86_VSCATTERQPDZ128mr, X86_INS_VSCATTERQPD: vscatterqpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72436,4 +72436,4 @@
+ {	/* X86_VSCATTERQPDZ256mr, X86_INS_VSCATTERQPD: vscatterqpd */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72441,4 +72441,4 @@
+ {	/* X86_VSCATTERQPDZmr, X86_INS_VSCATTERQPD: vscatterqpd */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72446,4 +72446,4 @@
+ {	/* X86_VSCATTERQPSZ128mr, X86_INS_VSCATTERQPS: vscatterqps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72451,4 +72451,4 @@
+ {	/* X86_VSCATTERQPSZ256mr, X86_INS_VSCATTERQPS: vscatterqps */
+-	0,
+-	{ CS_AC_WRITE, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+@@ -72456,4 +72456,4 @@
+ {	/* X86_VSCATTERQPSZmr, X86_INS_VSCATTERQPS: vscatterqps */
+-	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	0,
++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
+ },

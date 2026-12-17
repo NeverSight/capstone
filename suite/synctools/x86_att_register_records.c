@@ -136,7 +136,10 @@ static uint32_t project(csh ud, unsigned form, unsigned opcode, bool *error)
 		}
 		recipe |= n << (2 * i);
 	}
-	const uint32_t plan = first_index | (public_id << X86_VEX_RECORD_PUBLIC_SHIFT) |
+	/* Match the one-based output form used by memory plans. New access
+	 * descriptors must not renumber independent register plans. */
+	const unsigned form_id = first_index - X86_ATT_REGISTER_FIRST + 1;
+	const uint32_t plan = form_id | (public_id << X86_VEX_RECORD_PUBLIC_SHIFT) |
 			      (recipe << X86_VEX_RECORD_RECIPE_SHIFT) |
 			      (group == X86_GRP_AVX2 ? X86_VEX_RECORD_AVX2 : 0) |
 			      (no_vlx ? X86_VEX_RECORD_NOVLX : 0);

@@ -104,7 +104,7 @@ def memory_layout(steps):
     return address | count << 2 | {32: 0, 128: 2, 256: 3}[width] << 4 | i << 6, count
 
 
-def output_rows(register_opcodes, register_forms, memory_forms, access_count, opcode_count):
+def output_rows(register_opcodes, register_forms, memory_forms, opcode_count):
     require(len(register_forms) < 255, "AT&T formatter uses byte selectors")
     rows = []
     deltas = [0]
@@ -164,7 +164,6 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
         require(match == selected.get(opcode, 0), f"Lost AT&T format coverage for opcode {opcode}")
 
     output = ["/* Derived from the canonical AT&T writer and operand access records. */",
-              f"#define X86_ATT_REGISTER_FIRST {access_count}",
               f"#define X86_ATT_MEMORY_FIRST {memory_first}",
               "static const uint8_t att_output_index[448] X86_ATT_INDEX_DATA = {"]
     output += [f"\t[{slot}] = {entry}," for slot, entry in sorted(index.items())]
@@ -231,7 +230,7 @@ def compact_register_plans(source, forms, accesses):
     def with_permissions(word):
         if not word:
             return 0
-        first_index = (word & 255) - len(accesses)
+        first_index = (word & 255) - 1
         require(0 <= first_index < len(forms), "Unknown raw register form")
         _, operands, access = forms[first_index]
         flags, permissions = accesses[access]
@@ -383,7 +382,7 @@ def generate(x86):
             "X86GenATTAccessRows.inc": "\n".join(rows + [""]),
             "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
             "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
-                                                      len(accesses), len(indexes)),
+                                                      len(indexes)),
             "X86GenATT32CompactRegister.inc": compact_register_plans(
                 (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
 
