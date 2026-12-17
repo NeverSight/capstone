@@ -1320,6 +1320,111 @@ done:
 #endif
 
 #ifndef CAPSTONE_X86_REDUCE
+static bool check_evex_shuffle_access(csh handle, cs_mode mode, bool att)
+{
+	const x86_reg vectors[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+	const x86_reg base = mode == CS_MODE_64 ? X86_REG_RBX : X86_REG_EBX;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return false;
+	bool result = false;
+	for (unsigned w = 0; w < 2; ++w) {
+		for (unsigned shape = 0; shape < 9; ++shape) {
+			const unsigned ll = shape % 3;
+			const bool memory = shape >= 3;
+			const bool broadcast = shape >= 6;
+			const x86_reg dst = vectors[ll] + 3;
+			const x86_reg src = vectors[ll] + 2;
+			const x86_reg rm = memory ? base : vectors[ll] + 5;
+			for (unsigned mask = 0; mask < 3; ++mask) {
+				const bool merging = mask == 1;
+				const bool zero = mask == 2;
+				const uint8_t bytes[] = {
+					0x62,
+					0xf1,
+					w ? 0xed : 0x6c,
+					0x08 | (ll << 5) | (broadcast << 4) |
+						(mask != 0) | (zero << 7),
+					0xc6,
+					memory ? 0x1b : 0xdd,
+					0xff,
+				};
+				const uint8_t *code = bytes;
+				size_t left = sizeof(bytes);
+				uint64_t address = 0x1000;
+				if (!cs_disasm_iter(handle, &code, &left,
+						    &address, insn) ||
+				    left ||
+				    insn->id != (w ? X86_INS_VSHUFPD :
+						     X86_INS_VSHUFPS))
+					goto mismatch;
+
+				const cs_x86 *x = &insn->detail->x86;
+				const cs_x86_op *out =
+					&x->operands[att ? 3 : 0];
+				const cs_x86_op *k = &x->operands[att ? 4 : 1];
+				const cs_x86_op *first =
+					&x->operands[att ? 2 : 1 + (mask != 0)];
+				const cs_x86_op *last =
+					&x->operands[att ? 1 : 2 + (mask != 0)];
+				const cs_x86_op *imm =
+					&x->operands[att ? 0 : 3 + (mask != 0)];
+				cs_regs reads, writes;
+				uint8_t nr, nw;
+				if (x->op_count != 4 + (mask != 0) ||
+				    x->eflags || out->type != X86_OP_REG ||
+				    out->reg != dst ||
+				    out->access != (merging ? CS_AC_READ_WRITE :
+							      CS_AC_WRITE) ||
+				    (mask && (k->type != X86_OP_REG ||
+					      k->reg != X86_REG_K1 ||
+					      k->access != CS_AC_READ ||
+					      k->avx_zero_opmask != zero)) ||
+				    first->type != X86_OP_REG ||
+				    first->reg != src ||
+				    first->access != CS_AC_READ ||
+				    last->access != CS_AC_READ ||
+				    (memory ? last->type != X86_OP_MEM ||
+						      last->mem.base != rm :
+					      last->type != X86_OP_REG ||
+						      last->reg != rm) ||
+				    imm->type != X86_OP_IMM || imm->access ||
+				    imm->imm != 0xff ||
+				    cs_regs_access(handle, insn, reads, &nr,
+						   writes, &nw) != CS_ERR_OK ||
+				    nr != 2 + (mask != 0) + merging ||
+				    nw != 1 || writes[0] != dst)
+					goto mismatch;
+				unsigned at = 0;
+				if (att) {
+					if (reads[at++] != rm ||
+					    reads[at++] != src ||
+					    (merging && reads[at++] != dst) ||
+					    (mask && reads[at] != X86_REG_K1))
+						goto mismatch;
+				} else if ((merging && reads[at++] != dst) ||
+					   (mask &&
+					    reads[at++] != X86_REG_K1) ||
+					   reads[at++] != src ||
+					   reads[at] != rm) {
+					goto mismatch;
+				}
+				continue;
+mismatch:
+				fprintf(stderr,
+					"EVEX shuffle access mode=%u AT&T=%u bytes=62f1%02x%02xc6%02xff\n",
+					mode, att, bytes[2], bytes[3],
+					bytes[5]);
+				goto done;
+			}
+		}
+	}
+	result = true;
+done:
+	cs_free(insn, 1);
+	return result;
+}
+
 static bool check_evex_getexp_access(csh handle, cs_mode mode, bool att)
 {
 	const unsigned ids[] = { X86_INS_VGETEXPPS, X86_INS_VGETEXPPD };
@@ -1521,6 +1626,7 @@ int main(void)
 		success &= check_evex_logical_access(handle, mode, false);
 		success &= check_evex_float_arithmetic(handle, mode, false);
 		success &= check_evex_arithmetic_rounding(handle, mode, false);
+		success &= check_evex_shuffle_access(handle, mode, false);
 		success &= check_evex_getexp_access(handle, mode, false);
 		success &= check_gather_access(handle, mode, false);
 #ifndef CAPSTONE_X86_ATT_DISABLE
@@ -1530,6 +1636,7 @@ int main(void)
 		success &= check_evex_logical_access(handle, mode, true);
 		success &= check_evex_float_arithmetic(handle, mode, true);
 		success &= check_evex_arithmetic_rounding(handle, mode, true);
+		success &= check_evex_shuffle_access(handle, mode, true);
 		success &= check_evex_getexp_access(handle, mode, true);
 		success &= check_gather_access(handle, mode, true);
 #endif

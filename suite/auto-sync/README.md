@@ -198,6 +198,11 @@ The VEX and EVEX gather operand access rows use
 `suite/auto-sync/inc_patches/X86/15_gather_operand_access.patch`.
 `unit_x86_reg_access` covers every gather opcode, width, and both assembly syntaxes.
 
+The masked EVEX VSHUFPS and VSHUFPD operand access rows use
+`suite/auto-sync/inc_patches/X86/16_evex_shuffle_mask_access.patch`.
+`unit_x86_reg_access` checks merging and zeroing, both vector inputs,
+the writemask and the immediate in both assembly syntaxes.
+
 When x86 operand access or flag effects change, rebuild the full x86 static
 archive. Link `suite/synctools/x86_access_rows.c` directly against
 `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
