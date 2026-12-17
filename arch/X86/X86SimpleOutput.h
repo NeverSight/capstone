@@ -302,30 +302,6 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
 #endif
 }
 
-/* The first 16 bytes contain the ID followed by the complete spelling.
- * Shifting the ID away also supplies the four trailing zero bytes without
- * loading any operand data. Keep the rest of the public field cleared. */
-static inline void X86_writeSimpleHeader(cs_insn *insn,
-					 const struct X86SimpleOutput *row)
-{
-#ifdef X86_AMD64_PACKED_HEX
-	_Static_assert(offsetof(struct X86SimpleOutput, mnemonic) == 4 &&
-		       sizeof(row->mnemonic) == 12 && sizeof(insn->mnemonic) == 32,
-		       "simple mnemonic layout");
-	__m128i entry;
-	memcpy(&entry, row, sizeof(entry));
-	insn->id = (unsigned)_mm_cvtsi128_si32(entry);
-	entry = _mm_srli_si128(entry, 4);
-	memcpy(insn->mnemonic, &entry, sizeof(entry));
-	memset(insn->mnemonic + sizeof(entry), 0,
-	       sizeof(insn->mnemonic) - sizeof(entry));
-#else
-	insn->id = row->id;
-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-#endif
-}
-
 #if defined(__GNUC__)
 __attribute__((always_inline))
 #endif

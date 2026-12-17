@@ -284,7 +284,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
 		return false;
 	uint64_t target = 0;
 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
-	X86_writeSimpleHeader(insn, row);
+#ifdef X86_AMD64_PACKED_HEX
+	writeSimpleHeader64(insn, row);
+#else
+	insn->id = row->id;
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+#endif
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	insn->bytes[0] = code[0];
 	if (form == X86_SIMPLE_FIXED) {

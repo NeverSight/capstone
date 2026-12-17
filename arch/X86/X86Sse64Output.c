@@ -20,7 +20,6 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
 #endif
 #ifdef X86_AMD64_PACKED_HEX
 #define X86_AMD64_REGISTER_HEX
-#define X86_AMD64_COPY_LEGACY_SSE
 #endif
 #include "../../cs_priv.h"
 #include "X86ScanAdapter.h"
@@ -229,6 +228,24 @@ writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 
 #ifdef X86_AMD64_PACKED_HEX
+/* The first 16 bytes contain the ID followed by the complete spelling.
+ * Shifting the ID away also supplies the four trailing zero bytes without
+ * loading any operand data. Keep the rest of the public field cleared. */
+static inline void writeSimpleHeader64(cs_insn *insn,
+					 const struct X86SimpleOutput *row)
+{
+	_Static_assert(offsetof(struct X86SimpleOutput, mnemonic) == 4 &&
+		       sizeof(row->mnemonic) == 12 && sizeof(insn->mnemonic) == 32,
+		       "simple mnemonic layout");
+	__m128i entry;
+	memcpy(&entry, row, sizeof(entry));
+	insn->id = (unsigned)_mm_cvtsi128_si32(entry);
+	entry = _mm_srli_si128(entry, 4);
+	memcpy(insn->mnemonic, &entry, sizeof(entry));
+	memset(insn->mnemonic + sizeof(entry), 0,
+	       sizeof(insn->mnemonic) - sizeof(entry));
+}
+
 static inline void writeLegacyXMMPair(cs_insn *insn, unsigned first,
 				      unsigned second)
 {
@@ -324,20 +341,20 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 	const unsigned first = entry->reverse ? rm : reg,
 		       second = entry->reverse ? reg : rm;
 	*insn_size = insn->size = (uint16_t)length;
-#ifdef X86_AMD64_COPY_LEGACY_SSE
+#ifdef X86_AMD64_PACKED_HEX
 	if (has_rex)
 		memcpy(insn->bytes, code, 4);
 	else {
 		memcpy(insn->bytes, code, 2);
 		insn->bytes[2] = mr;
 	}
-#else
-	memcpy(insn->bytes, code, length);
-#endif
-	X86_writeSimpleHeader(insn, row);
-#ifdef X86_AMD64_PACKED_HEX
+	writeSimpleHeader64(insn, row);
 	writeLegacyXMMPair(insn, first, second);
 #else
+	insn->id = row->id;
+	memcpy(insn->bytes, code, length);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *next = writeVectorRegister(insn->op_str, 0, first);
 	memcpy(next, ", ", 2);
