@@ -13,8 +13,8 @@
 
 CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
 
-/* The caller selected EVEX 0F38 opcode 90-93 with a memory VSIB. */
-CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
+/* The caller selected EVEX 0F38 opcode 90-93 or A0-A3 with a memory VSIB. */
+CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
 	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
 	uint16_t *length, const struct X86SimpleRegister *regs)
 {
@@ -34,17 +34,18 @@ CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
 	if (size < extent)
 		return false;
 
-	const unsigned destination = ((modrm >> 3) & 7) |
+	const unsigned vector_number = ((modrm >> 3) & 7) |
 				     ((rxb & 4) << 1) | (~p0 & 16);
 	const unsigned index = ((sib >> 3) & 7) | ((rxb & 2) << 2) | ((~p2 & 8) << 1);
-	if (destination == index)
+	const bool scatter = code[4] >= 0xa0;
+	if (!scatter && vector_number == index)
 		return false;
 	const unsigned opcode = code[4] & 3, w = p1 >> 7;
-	const unsigned dest_bank = ll - (ll && (opcode & 1) && !w);
+	const unsigned vector_bank = ll - (ll && (opcode & 1) && !w);
 	const unsigned index_bank = ll - (ll && !(opcode & 1) && w);
 	const unsigned scale = sib >> 6;
 	const bool qword_memory = !ll && (opcode & 1) && !w;
-	const unsigned width = 16u << dest_bank;
+	const unsigned width = 16u << vector_bank;
 	const unsigned memory_size = qword_memory ? 8 : width;
 	const struct X86SimpleRegister *base = &regs[base_number | ((rxb & 1) << 3)];
 	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 7) :
@@ -52,33 +53,41 @@ CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
 	static const struct {
 		uint16_t id;
 		char name[12];
-	} rows[4][2] = {
+	} rows[8][2] = {
 		{{ X86_INS_VPGATHERDD, "vpgatherdd" }, { X86_INS_VPGATHERDQ, "vpgatherdq" }},
 		{{ X86_INS_VPGATHERQD, "vpgatherqd" }, { X86_INS_VPGATHERQQ, "vpgatherqq" }},
 		{{ X86_INS_VGATHERDPS, "vgatherdps" }, { X86_INS_VGATHERDPD, "vgatherdpd" }},
 		{{ X86_INS_VGATHERQPS, "vgatherqps" }, { X86_INS_VGATHERQPD, "vgatherqpd" }},
+		{{ X86_INS_VPSCATTERDD, "vpscatterdd" }, { X86_INS_VPSCATTERDQ, "vpscatterdq" }},
+		{{ X86_INS_VPSCATTERQD, "vpscatterqd" }, { X86_INS_VPSCATTERQQ, "vpscatterqq" }},
+		{{ X86_INS_VSCATTERDPS, "vscatterdps" }, { X86_INS_VSCATTERDPD, "vscatterdpd" }},
+		{{ X86_INS_VSCATTERQPS, "vscatterqps" }, { X86_INS_VSCATTERQPD, "vscatterqpd" }},
 	};
+	const unsigned row = opcode + (scatter ? 4 : 0);
 	*length = insn->size = (uint16_t)extent;
-	insn->id = rows[opcode][w].id;
+	insn->id = rows[row][w].id;
 	memcpy(insn->bytes, code, 7);
 	if (disp_size == 4)
 		memcpy(insn->bytes + 7, code + 7, 4);
 	else if (disp_size == 1)
 		insn->bytes[7] = code[7];
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, rows[opcode][w].name, sizeof(rows[opcode][w].name));
+	memcpy(insn->mnemonic, rows[row][w].name, sizeof(rows[row][w].name));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 
-	char *out = writeVectorRegister(insn->op_str, dest_bank, destination);
-	memcpy(out, " {k0}, ", 7);
-	out[3] += (char)k;
-	out += 7;
+	char *out = insn->op_str;
+	if (!scatter) {
+		out = writeVectorRegister(out, vector_bank, vector_number);
+		memcpy(out, " {k0}, ", 7);
+		out[3] += (char)k;
+		out += 7;
+	}
 	if (qword_memory) {
 		memcpy(out, "qword ptr [", 11);
 		out += 11;
 	} else {
 		memcpy(out, "xmmword ptr [", 13);
-		out[0] = "xyz"[dest_bank];
+		out[0] = "xyz"[vector_bank];
 		out += 13;
 	}
 	memcpy(out, base->name, sizeof(base->name));
@@ -89,7 +98,13 @@ CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
 		*out++ = '*';
 		*out++ = (char)('0' + (1u << scale));
 	}
-	*X86_writeCommonDisplacement(out, disp) = ']';
+	out = X86_writeCommonDisplacement(out, disp);
+	*out++ = ']';
+	if (scatter) {
+		memcpy(out, " {k0}, ", 7);
+		out[3] += (char)k;
+		writeVectorRegister(out + 7, vector_bank, vector_number);
+	}
 
 	if (insn->detail) {
 		cs_detail *detail = insn->detail;
@@ -115,19 +130,22 @@ CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
 		x->encoding.disp_size = (uint8_t)disp_size;
 		x->op_count = 3;
 		cs_x86_op *op = x->operands;
-		op[0].type = op[1].type = X86_OP_REG;
-		op[0].reg = (x86_reg)(bank[dest_bank] + destination);
-		op[0].size = (uint8_t)width;
-		op[0].access = op[1].access = CS_AC_READ_WRITE;
+		cs_x86_op *vector = &op[scatter ? 2 : 0];
+		cs_x86_op *memory = &op[scatter ? 0 : 2];
+		vector->type = op[1].type = X86_OP_REG;
+		vector->reg = (x86_reg)(bank[vector_bank] + vector_number);
+		vector->size = (uint8_t)width;
+		vector->access = scatter ? CS_AC_READ : CS_AC_READ_WRITE;
 		op[1].reg = (x86_reg)(X86_REG_K0 + k);
 		op[1].size = (uint8_t)(1 + (!w && !(opcode & 1) && ll == 2));
-		op[2].type = X86_OP_MEM;
-		op[2].size = (uint8_t)memory_size;
-		op[2].access = CS_AC_READ;
-		op[2].mem.base = x->sib_base;
-		op[2].mem.index = index_reg;
-		op[2].mem.scale = (int)(1u << scale);
-		op[2].mem.disp = disp;
+		op[1].access = CS_AC_READ_WRITE;
+		memory->type = X86_OP_MEM;
+		memory->size = (uint8_t)memory_size;
+		memory->access = scatter ? CS_AC_WRITE : CS_AC_READ;
+		memory->mem.base = x->sib_base;
+		memory->mem.index = index_reg;
+		memory->mem.scale = (int)(1u << scale);
+		memory->mem.disp = disp;
 	}
 	return true;
 }

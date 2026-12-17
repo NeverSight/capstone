@@ -878,6 +878,43 @@ static bool check_evex_memory_modrm(csh handles[2], uint8_t opcode,
 	return true;
 }
 
+static bool check_evex_vsib(csh handles[2])
+{
+	/* A scatter source can alias its VSIB index, unlike a gather
+	 * destination. Exercise the no-base fallback and both displacements. */
+	static const uint8_t sibs[] = { 0x12, 0x25, 0xa1, 0xfe };
+	for (unsigned form = 0; form < 16; ++form) {
+		const unsigned opcode =
+			(form < 8 ? 0x90 : 0xa0) + ((form >> 1) & 3);
+		for (unsigned ll = 0; ll < 4; ++ll) {
+			for (unsigned mod = 0; mod < 4; ++mod) {
+				for (unsigned i = 0; i < ARR_SIZE(sibs); ++i) {
+					const uint8_t bytes[] = {
+						0x62,
+						i < 2 ? 0xf2 : 0x02,
+						0x7d | ((form & 1) << 7),
+						(ll << 5) |
+							(i < 2 ? 0x0b : 0x07),
+						opcode,
+						(mod << 6) | 0x14,
+						sibs[i],
+						0x80,
+						0,
+						0,
+						0x80,
+					};
+					for (size_t n = 6; n <= sizeof(bytes);
+					     ++n)
+						if (!compare(handles, bytes, n,
+							     n + form))
+							return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
 static bool check_evex_memory_moves(csh handles[2])
 {
 	static const uint8_t opcodes[][2] = { { 0x6f, 0x7f },
@@ -2076,6 +2113,7 @@ static bool check_mode(cs_mode mode)
 		    (mode == CS_MODE_64 &&
 		     (!check_vex_rip_loads(handles) ||
 		      !check_sse_rip_memory(handles) ||
+		      !check_evex_vsib(handles) ||
 		      (private_iter == X86_disasmIterText &&
 		       (!check_plain_evex_registers(handles) ||
 			!check_evex_immediate_shifts(handles) ||

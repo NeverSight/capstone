@@ -632,6 +632,12 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
 MOVLPS or MOVHPS for a memory source. The generator fills only the
 unprefixed register slots; the 66-prefixed loads still require memory.
 
+The mixed AMD64 Intel writer shares VSIB address decoding between EVEX
+gathers and scatters. The data vector is a read/write destination on
+gather and a source on scatter. Only gather requires a distinct index
+register. Both update the writemask. No-base addressing, incomplete
+displacements and unsupported options use the ordinary decoder.
+
 On mixed static AMD64 builds, the AT&T iterator handles unmasked
 VEX and EVEX register shifts with an immediate (map 0F, 71–73) on the
 vector miss path. ModR/M.reg selects the operation and the inverted
