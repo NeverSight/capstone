@@ -32,6 +32,15 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 	__attribute__((section(".cs_x86_vector_immediate_plans")))
 #endif
 #include "X86GenEvexShiftOutput.inc"
+
+#ifdef X86_AMD64_FINAL_SCALAR_MISS
+/* The mixed AT&T writer uses these same immutable register rows. */
+extern CAPSTONE_INTERNAL __typeof__(evex_shift_plans) X86_evex_shift_plans
+	__attribute__((alias("evex_shift_plans")));
+extern CAPSTONE_INTERNAL __typeof__(evex_shift_rows) X86_evex_shift_rows
+	__attribute__((alias("evex_shift_rows")));
+#endif
+
 #include "../../cs_disasm_internal.h"
 #ifdef X86_AMD64_FINAL_SCALAR_MISS
 #include "X86AMD64ScalarMiss.h"

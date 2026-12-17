@@ -450,5 +450,14 @@ SECTIONS
     *(.cs_x86_legacy16_rodata)
     *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
   }
+  /* Keep the AMD64 AT&T miss writers out of shared ISA readers. */
+  .cs_x86_att64_stack :
+  {
+    *(.cs_x86_att64_stack_text)
+  }
+  .cs_x86_att64_shift :
+  {
+    *(.cs_x86_att64_shift_text)
+  }
 }
 INSERT AFTER .bss;

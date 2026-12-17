@@ -30,6 +30,18 @@ struct PaddingOutput {
 };
 
 #include "X86GenVectorOutput.inc"
+
+#ifdef X86_EVEX_INT_BROADCAST
+/* Export the generated rows without changing their internal linkage.
+ * C aliases cause Clang to emit these first, moving unrelated lookups. */
+__asm__(".globl X86_vex_shift_plans\n"
+	".hidden X86_vex_shift_plans\n"
+	".set X86_vex_shift_plans, vex_shift_plans\n"
+	".globl X86_vex_shift_rows\n"
+	".hidden X86_vex_shift_rows\n"
+	".set X86_vex_shift_rows, vex_shift_rows");
+#endif
+
 #include "X86VectorRegisterOutput.h"
 
 #ifndef CAPSTONE_X86_EVEX_MEMORY_OUTPUT

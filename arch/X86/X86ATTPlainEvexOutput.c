@@ -11,6 +11,7 @@
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #include "X86VectorRegisterWriter.h"
+#include "X86VectorImmediate.h"
 #include "X86UnsignedImmediate.h"
 #include "X86GenSimpleOutput.inc"
 #include "X86ATT64OutputPlan.h"
@@ -39,15 +40,16 @@
 
 
 static inline __attribute__((always_inline)) bool
-writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
+writeATTVectorRecord(const uint8_t *code, cs_insn *insn,
 				      uint16_t *length,
 				      const struct VectorOutputRow *row,
 				      unsigned prefix, unsigned width, unsigned rex,
 				      const unsigned *regs, unsigned count,
-				      unsigned rounding)
+				      unsigned rounding, bool pair_imm8)
 {
 	const unsigned end = prefix + 2;
-	const unsigned extent = end + row->immediate;
+	const unsigned imm = pair_imm8 ? 1 : row->immediate;
+	const unsigned extent = end + imm;
 	insn->id = row->id;
 	*length = insn->size = (uint16_t)extent;
 	memcpy(insn->bytes, code, extent);
@@ -63,9 +65,10 @@ writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 		memcpy(out, modifiers[rounding], sizeof(modifiers[0]));
 		out += sizeof(modifiers[0]);
 	}
-	if (row->immediate) {
+	if (imm) {
 		*out++ = '$';
-		out = writeUnsignedImmediate(out, code[end]);
+		out = pair_imm8 ? writeVectorImmediateByte(out, code[end]) :
+				  writeUnsignedImmediate(out, code[end]);
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
@@ -95,8 +98,8 @@ writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 			x86->avx_sae = true;
 			x86->avx_rm = modes[rounding];
 		}
-		x86->op_count = (uint8_t)(count + row->immediate);
-		if (row->immediate) {
+		x86->op_count = (uint8_t)(count + imm);
+		if (imm) {
 			x86->encoding.imm_offset = (uint8_t)end;
 			x86->encoding.imm_size = 1;
 			x86->operands[0].type = X86_OP_IMM;
@@ -107,7 +110,7 @@ writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
 		for (unsigned i = 0; i < count; ++i) {
 			const unsigned src = count - 1 - i;
-			cs_x86_op *operand = &x86->operands[i + row->immediate];
+			cs_x86_op *operand = &x86->operands[i + imm];
 			operand->type = X86_OP_REG;
 			operand->reg = (x86_reg)(bases[width] + regs[src]);
 			operand->size = (uint8_t)(16u << width);
@@ -115,6 +118,29 @@ writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
 		}
 	}
 	return true;
+}
+
+static inline __attribute__((always_inline)) bool
+writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
+				      uint16_t *length,
+				      const struct VectorOutputRow *row,
+				      unsigned prefix, unsigned width, unsigned rex,
+				      const unsigned *regs, unsigned count,
+				      unsigned rounding)
+{
+	return writeATTVectorRecord(code, insn, length, row, prefix, width, rex,
+				    regs, count, rounding, false);
+}
+
+/* Both VPERMIL and packed shifts have two registers and a mandatory
+ * unsigned byte. The extent and detail operand order are fixed. */
+static inline __attribute__((always_inline)) bool
+writeATTVectorPairImm8(const uint8_t *code, cs_insn *insn, uint16_t *length,
+		       const struct VectorOutputRow *row, unsigned prefix,
+		       unsigned width, unsigned rex, const unsigned *regs)
+{
+	return writeATTVectorRecord(code, insn, length, row, prefix, width, rex,
+				    regs, 2, 4, true);
 }
 
 #if defined(__ELF__) && defined(__clang__)
@@ -474,9 +500,9 @@ static bool writeATT64VexPermute(cs_struct *handle, const uint8_t *code,
 		((modrm >> 3) & 7) | ((rxb & 4) << 1),
 		(modrm & 7) | ((rxb & 1) << 3),
 	};
-	return writeATTVectorRegisters(code, insn, length,
+	return writeATTVectorPairImm8(code, insn, length,
 				       &att_vex_permute_rows[code[3] & 1],
-				       3, width, 0x40 | rxb, regs, 2, 4);
+				       3, width, 0x40 | rxb, regs);
 }
 
 enum X86ATT64MissKind {
@@ -518,6 +544,93 @@ static const uint8_t att64_miss_kinds[256]
 #pragma clang section rodata = ".cs_x86_att_legacy_vector_rodata"
 #endif
 #include "X86ATTLegacyVector64.h"
+
+#include "X86EvexAdmission.h"
+
+/* This reader is built only alongside both mixed Intel writers. */
+extern CAPSTONE_INTERNAL const uint8_t X86_vex_shift_plans[3][8][4];
+extern CAPSTONE_INTERNAL const uint8_t X86_evex_shift_plans[3][8][6];
+extern CAPSTONE_INTERNAL const struct VectorOutputRow X86_vex_shift_rows[];
+extern CAPSTONE_INTERNAL const struct VectorOutputRow X86_evex_shift_rows[];
+
+/* The caller checked the VEX/EVEX prefix length, opcode and imm8 extent.
+ * For 0F 71..73, ModR/M.reg selects the operation; vvvv is the destination,
+ * not a third operand. Use the Intel generator's group and width plans. */
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, nouwtable, section(".cs_x86_att64_shift_text")))
+#endif
+static bool writeATT64Shift(cs_struct *handle, const uint8_t *code,
+			    unsigned prefix, cs_insn *insn, uint16_t *length)
+{
+	if (code[prefix + 1] < 0xc0)
+		return false;
+	const unsigned op = code[prefix] - 0x71;
+	const unsigned modrm = code[prefix + 1], group = (modrm >> 3) & 7;
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+	const struct VectorOutputRow *row;
+	unsigned regs[2], width, w;
+	if (prefix == 4) {
+		if ((code[1] & 0x9f) != 0x91 ||
+		    X86_EVEX_REGISTER_PREFIX_REJECTS(code, prefix + 3))
+			return false;
+		width = code[3] >> 5;
+		w = code[2] >> 7;
+		const unsigned index = X86_evex_shift_plans[op][group][3 * w + width];
+		if (!index)
+			return false;
+		row = &X86_evex_shift_rows[index - 1];
+		regs[0] = ((~(unsigned)code[2] >> 3) & 15) |
+			  ((~(unsigned)code[3] & 8) << 1);
+		regs[1] = (modrm & 7) | ((rxb & 3) << 3);
+	} else {
+		const unsigned flags = code[prefix - 1];
+		if ((flags & 3) != 1 || (prefix == 3 && (code[1] & 31) != 1))
+			return false;
+		width = (flags >> 2) & 1;
+		w = prefix == 3 && (flags & 0x80);
+		const unsigned index = X86_vex_shift_plans[op][group][2 * w + width];
+		if (!index)
+			return false;
+		row = &X86_vex_shift_rows[index];
+		regs[0] = (~flags >> 3) & 15;
+		regs[1] = (modrm & 7) | ((rxb & 1) << 3);
+	}
+	if (X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+	return writeATTVectorPairImm8(code, insn, length, row, prefix, width,
+				       0x40 | (w << 3) | rxb, regs);
+}
+
+/* A single REX prefix does not change the 64-bit stack width. Its B bit
+ * selects the upper register bank; all other metadata comes from the
+ * canonical one-byte PUSH/POP row, including implicit stack accesses. */
+#if defined(__ELF__) && defined(__clang__)
+__attribute__((noinline, nouwtable, section(".cs_x86_att64_stack_text")))
+#endif
+static bool writeATT64RexStack(cs_struct *handle, const uint8_t *code,
+			       cs_insn *insn, uint16_t *length)
+{
+	if (X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+	const unsigned opcode = code[1];
+	const unsigned plan = att64_plans[0][opcode];
+	const struct X86SimpleOutput *row =
+		&att64_scalar_rows[plan & X86_ATT64_ROW];
+	const unsigned number = (opcode & 7) | ((code[0] & 1) << 3);
+	const struct X86SimpleRegister *reg = &x86_simple_registers[3][number];
+	insn->id = row->id;
+	*length = insn->size = 2;
+	memcpy(insn->bytes, code, 2);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	writeATTRegister(insn->op_str, reg);
+	if (insn->detail)
+		X86_writeSimpleDetail(insn->detail, row, (uint8_t)opcode,
+				      code[0], 0, reg->reg, 0);
+	return true;
+}
+
 #if defined(__ELF__) && defined(__clang__)
 #pragma clang section rodata = ".cs_x86_att_miss_rodata"
 #endif
@@ -531,12 +644,14 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 						bool batch)
 {
 	const unsigned opcode = code[0];
+	unsigned prefix;
 	/* The packed writer has already checked the VEX3 instruction. */
 	if (opcode == 0xc4) {
 		if (size >= 6 && (code[3] & 0xfe) == 4 &&
 		    writeATT64VexPermute(handle, code, insn, length))
 			return true;
-		goto fallback;
+		prefix = 3;
+		goto vector;
 	}
 	const unsigned kind = att64_miss_kinds[opcode];
 	if (kind == X86_ATT64_FULL_DECODE)
@@ -549,6 +664,9 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 #endif
 		return writeATT64Group1Miss(handle, code, size, insn, length, batch);
 	case X86_ATT64_REX_MISS:
+		if (size >= 2 && (code[1] & 0xf0) == 0x50 &&
+		    writeATT64RexStack(handle, code, insn, length))
+			return true;
 		if (size >= 2 && code[1] == 0x83) {
 #if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 			__attribute__((musttail))
@@ -572,13 +690,15 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 		    !X86_ATT64_UNSUPPORTED(handle, insn) &&
 		    writeATTEvexBroadcastMemory(code, size, insn, length, x86_simple_registers[3]))
 			return true;
-		goto fallback;
+		prefix = 4;
+		goto vector;
 	case X86_ATT64_TEST_OR_INDIRECT:
 		goto scalar;
 	case X86_ATT64_VZERO:
 		if (size >= 3 && (code[1] & 0xfb) == 0xf8 && code[2] == 0x77)
 			goto scalar;
-		goto fallback;
+		prefix = 2;
+		goto vector;
 	default:
 		goto fallback;
 	}
@@ -595,7 +715,13 @@ static CS_PRESERVE_MOST bool writeATT64OutputMiss(cs_struct *handle,
 		    code[escape + 2] >= 0xc0)
 			goto scalar;
 	}
+	goto fallback;
 
+vector:
+	/* Do not call the group writer for unrelated vector misses. */
+	if (size >= prefix + 3 && code[prefix] - 0x71u <= 2 &&
+	    writeATT64Shift(handle, code, prefix, insn, length))
+		return true;
 fallback: {
 #if defined(__clang__) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 	__attribute__((musttail))

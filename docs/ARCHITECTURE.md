@@ -632,6 +632,28 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
 MOVLPS or MOVHPS for a memory source. The generator fills only the
 unprefixed register slots; the 66-prefixed loads still require memory.
 
+On mixed static AMD64 builds, the AT&T iterator handles unmasked
+VEX and EVEX register shifts with an immediate (map 0F, 71–73) on the
+vector miss path. ModR/M.reg selects the operation and the inverted
+vvvv field names the destination. The Intel and AT&T writers select
+the same generated group and width rows. The mixed build shares those
+immutable tables through hidden aliases in the Intel writers; the scan
+tables remain local. AT&T emits the immediate,
+source and destination in that order and uses the corresponding operand
+access fields. Filter the opcode before entering the writer. Register
+permutes and shifts share the bounded byte formatter with the Intel
+writer, without changing the general immediate path.
+Memory, masks, reserved forms and truncated encodings
+continue through the ordinary decoder. The AMD64 writer has a separate
+ELF section from the PE32 scalar shifts. Regenerate the tables with
+the default output and the `--evex-shifts` option of
+`suite/synctools/x86_vector_output.cpp`.
+
+For a single REX prefix followed by a register PUSH or POP, the AMD64
+AT&T miss reader reuses the unprefixed row. The B bit extends the opcode
+register. The reader keeps the full REX byte and the row's implicit
+stack accesses. Prefix chains and memory operands use the ordinary path.
+
 The mixed static PE32 AT&T formatter uses the generated legacy
 SIMD writer for the low-word shuffle. It admits the instruction on the
 scalar formatter's miss edge and keeps the following executable sections

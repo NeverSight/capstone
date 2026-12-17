@@ -2238,6 +2238,12 @@ static bool check_att_records(cs_mode mode)
 		{ 7, { 0x62, 0xf2, 0x7d, 0x48, 0x18, 0x43, 0x80 } }, /* Broadcast with scaled disp8 */
 		{ 6, { 0xc4, 0xe3, 0x7d, 0x04, 0xd3, 0xa5 } }, /* VPERMILPS with YMM registers */
 		{ 6, { 0xc4, 0x63, 0x79, 0x05, 0xd3, 0xa5 } }, /* VPERMILPD with an extended destination */
+		{ 5, { 0xc5, 0xd5, 0x72, 0xe4, 0xff } }, /* VPSRAD with imm8 */
+		{ 6, { 0xc4, 0xc1, 0x35, 0x73, 0xdb, 0x80 } }, /* VPSRLDQ with YMM11, YMM9 */
+		{ 7, { 0x62, 0x91, 0x6d, 0x40, 0x73, 0xfb, 0x11 } }, /* VPSLLDQ with ZMM27, ZMM18 */
+		{ 7, { 0x62, 0xf1, 0x6d, 0x49, 0x72, 0xf3, 0x08 } }, /* Writemask fallback */
+		{ 6, { 0xc4, 0xe1, 0x7d, 0x73, 0xcb, 0x01 } }, /* Reserved group */
+		{ 5, { 0xc5, 0xfd, 0x73, 0x1b, 0x01 } }, /* Non-register ModR/M */
 		{ 4, { 0x49, 0x83, 0xe3, 0xe0 } }, /* Logical ANDQ immediate */
 		{ 3, { 0x83, 0xf8, 0xf6 } }, /* Signed CMPL immediate */
 		{ 4, { 0x4c, 0x83, 0xd0, 0x7f } }, /* ADCQ with redundant REX.R */
@@ -2274,6 +2280,10 @@ static bool check_att_records(cs_mode mode)
 			if (cs_option(handles[side], CS_OPT_DETAIL, detail[phase]) ||
 			    cs_option(handles[side], CS_OPT_UNSIGNED, number))
 				goto done;
+		if (mode == CS_MODE_64 &&
+		    (!check_rex_stack(handles) ||
+		     (phase == 0 && !check_evex_immediate_shifts(handles))))
+			goto done;
 		for (unsigned i = 0; i < count; ++i)
 			for (size_t length = 0; length <= cases[i].size; ++length)
 				if (!compare_at(handles, cases[i].bytes, length,

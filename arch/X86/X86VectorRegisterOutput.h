@@ -32,21 +32,12 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
 }
 #endif
 
-/* The only immediate in these register rows is an unsigned byte. */
+#include "X86VectorImmediate.h"
+
 static inline void appendVectorImmediate(char *out, uint8_t value)
 {
 	memcpy(out, ", ", 2);
-	out += 2;
-	if (value <= HEX_THRESHOLD) {
-		*out = (char)('0' + value);
-	} else {
-		static const char digits[] = "0123456789abcdef";
-		memcpy(out, "0x", 2);
-		out += 2;
-		if (value >= 16)
-			*out++ = digits[value >> 4];
-		*out = digits[value & 15];
-	}
+	writeVectorImmediateByte(out + 2, value);
 }
 
 #ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
