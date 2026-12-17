@@ -672,6 +672,13 @@ The mixed GNU link places its sliding mask after the fixed-size VEX
 and immediate tables, instead of appending NOPs to the writer.
 The ordinary and indexed readers keep their existing admission rules.
 
+The PE32 AT&T SIMD reader uses the same 32-bit plan for register
+and memory output. It holds the mnemonic pool descriptor, public ID,
+group and access flags, and the significant operand-order bits. Only
+the three-operand order uses the middle VEX register. The generator
+rejects other orders and permissions. The canonical address plans and
+the full-decoder check remain independent of this projection.
+
 The pure PE32 scan also tries the same generated VEX3 records at feature
 selection for bare C4 instructions. The record must certify the complete
 length and the public ID, and source-owned opcode families still reach

@@ -1,4 +1,5 @@
 /* Packed canonical output rows for PE32 SIMD addresses. */
+#ifdef X86_ATT_MEMORY_PLANS
 static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
 	0,
 	UINT32_C(0x821a967),
@@ -20,6 +21,7 @@ static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
 	UINT32_C(0x821a864),
 	UINT32_C(0x3c650a63),
 };
+#endif
 
 /* Both VEX.L values use the VMOVDQA access and operand-order plan.
  * The writer takes the operand widths from VEX.L. */

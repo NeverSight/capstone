@@ -401,19 +401,17 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
 /* Keep the small lookup beside the specialized code. This page is already
  * mapped, so the record reader leaves the end of the ELF image unchanged. */
 #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
-#define X86_VEX_RECORD_PUBLIC_SHIFT 8
-#define X86_VEX_RECORD_RECIPE_SHIFT 20
-#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
-#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
-#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 30)
+/* Both register and memory plans store a 14-bit name, a 12-bit
+ * public ID, three flags and the three significant order bits. */
+#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 26)
+#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 27)
+#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 28)
 typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
 #include "X86GenATT32CompactRegister.inc"
 #undef X86_ATT_READ_DATA
 
 #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
-#define X86_ATT_MEMORY_PLANS __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
 #include "X86GenATT32SimdMemory.inc"
-#undef X86_ATT_MEMORY_PLANS
 #undef X86_ATT_READ_DATA
 
 #define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))

@@ -193,10 +193,53 @@ def output_rows(register_opcodes, register_forms, memory_forms, opcode_count):
     output += ["};", "", f"static const char att_register_mnemonics[{len(pool) + 16}] X86_ATT_STRING_DATA ="]
     output += ["\t" + json.dumps(text) for text in parts]
     output[-1] += ";"
-    return "\n".join(output + [""])
+    return "\n".join(output + [""]), pool, rows
 
 
-def compact_register_plans(source, forms, accesses):
+def compact_plan(word, text, pool, permissions):
+    # The three possible orders (r/m, reg), (r/m, vvvv, reg) and
+    # (reg, r/m) use the low nibbles 2, 6 and 8. The low bit is
+    # always zero. Bit 2 of the order also encodes the third operand.
+    recipe = (word >> 20) & 255
+    require(recipe in (0x82, 0xc6, 0x88) and not word >> 30,
+            "Unsupported PE32 SIMD operand order or flags")
+    require(permissions == (1, 1, 2) if recipe == 0xc6 else
+            permissions == (1, 2) or (recipe == 0x82 and permissions == (1, 3)),
+            "Unsupported PE32 SIMD operand permissions")
+    name = pool.index(text) << 5 | len(text)
+    require(name < 1 << 14, "Compact SIMD mnemonic exceeds 14 bits")
+    public_id = (word >> 8) & 0xfff
+    groups = (word >> 28) & 3
+    reads_dst = permissions[-1] == 3
+    return (name | (public_id << 14) | (groups << 26) |
+            (reads_dst << 28) | ((recipe & 15) << 28))
+
+
+def compact_memory_plans(source, rows, pool, first):
+    # The C verifier compares the source plans (including the width
+    # aliases) with the full decoder. Project only their output fields.
+    body = source.split("att_memory_plan[] X86_ATT_MEMORY_PLANS = {", 1)[1].split("};", 1)[0]
+    values = [item.strip() for item in body.split(",")]
+    require(values[0] == "0" and values[-1] == "" and len(values) > 2,
+            "Expected a zero sentinel and PE32 memory plans")
+    result = ["static const uint32_t att_memory_plan[] X86_ATT_READ_DATA = {", "\t0,"]
+    for value in values[1:-1]:
+        match = re.fullmatch(r"UINT32_C\((0x[0-9a-f]+)\)", value)
+        require(match, "Malformed PE32 memory plan")
+        word = int(match[1], 16)
+        form = word & 255
+        require(first <= form <= len(rows), "Unknown PE32 memory form")
+        _, text, layout, access = rows[form - 1]
+        count = (layout >> 2) & 3
+        require(count == (word >> 26) & 3 and not access >> (2 * count),
+                "PE32 memory form and operands disagree")
+        permissions = tuple((access >> (i * 2)) & 3 for i in range(count))
+        plan = compact_plan(word, text, pool, permissions)
+        result.append(f"\tUINT32_C(0x{plan:08x}),")
+    return "\n".join(result + ["};", ""])
+
+
+def compact_register_plans(source, forms, accesses, pool):
     index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
     opcodes = {int(opcode, 16): int(row) for opcode, row in
                re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
@@ -227,23 +270,18 @@ def compact_register_plans(source, forms, accesses):
         require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
                 f"Compact register plans changed opcode 0x{opcode:02x}")
 
-    def with_permissions(word):
+    def register_plan(word):
         if not word:
             return 0
         first_index = (word & 255) - 1
         require(0 <= first_index < len(forms), "Unknown raw register form")
-        _, operands, access = forms[first_index]
+        text, operands, access = forms[first_index]
         flags, permissions = accesses[access]
         count = (word >> 26) & 3
-        recipe = (word >> 20) & 255
-        require(recipe in (0x82, 0xc6),
-                "Compact register forms require r/m, [vvvv], reg order")
-        order = tuple(reversed(permissions[:count]))
-        require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
-                ((count == 2 and order in ((1, 2), (1, 3))) or
-                 (count == 3 and order == (1, 1, 2))),
-                "Raw register form uses nonstandard permissions")
-        return word | (1 << 30 if count == 2 and order[1] == 3 else 0)
+        require(len(operands) == count and int(flags, 16) == 0 and
+                ((word >> 20) & 255) in (0x82, 0xc6),
+                "Unexpected register operand order or flags")
+        return compact_plan(word, text, pool, tuple(reversed(permissions[:count])))
 
     result = ["/* Derived from the canonical legacy and VEX register records and permissions. */",
               "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
@@ -253,8 +291,8 @@ def compact_register_plans(source, forms, accesses):
                "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
                "\t{ 0 },"]
     for row in rows[1:]:
-        result.append(f"\t{{ UINT32_C(0x{with_permissions(row.get(1, 0)):08x}), UINT32_C(0x{with_permissions(row.get(2, 0)):08x}) }},")
-    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{with_permissions(f3[0x6f]):08x})", ""]
+        result.append(f"\t{{ UINT32_C(0x{register_plan(row.get(1, 0)):08x}), UINT32_C(0x{register_plan(row.get(2, 0)):08x}) }},")
+    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{register_plan(f3[0x6f]):08x})", ""]
     return "\n".join(result)
 
 
@@ -385,13 +423,16 @@ def generate(x86):
     tables += ["};", "", f"static const char att_register_mnemonics[{pool_size + 16}] X86_ACCESS_DATA ="]
     tables += ["\t" + json.dumps(name) for name in names]
     tables[-1] += ";"
+    resolved, pool, output = output_rows(register_opcodes, forms, memory_forms, len(indexes))
+    registers = compact_register_plans(
+        (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses, pool)
+    memory = compact_memory_plans(
+        (x86 / "X86GenATT32SimdMemory.inc").read_text(), output, pool, len(forms) + 1)
     return {"X86GenPackedOpcodeAccess.inc": packed_opcode_access_rows(accesses),
             "X86GenATTAccessRows.inc": "\n".join(rows + [""]),
             "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
-            "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
-                                                      len(indexes)),
-            "X86GenATT32CompactRegister.inc": compact_register_plans(
-                (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
+            "X86GenATTResolvedOutput.inc": resolved,
+            "X86GenATT32CompactRegister.inc": registers + "\n" + memory}
 
 
 def main():

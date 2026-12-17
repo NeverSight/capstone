@@ -16,10 +16,6 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
 X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 		     cs_insn *insn, uint16_t *length, cs_record_request request)
 {
-#if defined(__x86_64__) && !X86_ATT32_INDEXED
-	/* Preserve the original frame-record extent with DW_CFA_nop. */
-	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-#endif
 #if X86_ATT32_INDEXED
 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
 	if (size < X86_ATT32_HEADER_END)
@@ -99,8 +95,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
 			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
 	}
-	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
-	const unsigned count = recipe >> 6;
+	/* The middle source is vvvv exactly for three operands. */
+	const unsigned count = 2 + ((plan >> 30) & 1);
 	const unsigned vvvv = (~flags >> 3) & 7;
 	if (!plan)
 		goto uncommon_form;
@@ -137,16 +133,16 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 			memcpy(insn->bytes + X86_ATT32_DISP_OFFSET, &disp, sizeof(disp));
 		}
 	}
-	const struct X86ATTOutputForm *form = &att_output_forms[plan & 255];
+	const unsigned name = plan & 0x3fff;
 	const unsigned vector_base = wide ? 8 : 0;
 	const unsigned regs[] = { ((modrm >> 3) & 7) + vector_base, vvvv + vector_base,
 				  rm + vector_base };
 
-	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
+	insn->id = (plan >> 14) & 4095;
 	*length = insn->size = X86_ATT32_HEADER_END + disp_size;
 	memcpy(insn->bytes, &header, sizeof(header));
-	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-	const unsigned name_size = (form->mnemonic & 31) - 1;
+	const char *mnemonic = att_register_mnemonics + (name >> 5);
+	const unsigned name_size = (name & 31) - 1;
 #if defined(__x86_64__) && !X86_ATT32_INDEXED
 	/* The pool permits a 16-byte read at every mnemonic. The sliding
 	 * mask keeps the name and clears its tab and any following bytes. */
@@ -192,14 +188,13 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 				x86->encoding.disp_offset = X86_ATT32_DISP_OFFSET;
 				x86->encoding.disp_size = disp_size;
 			}
-			/* The generator checks that raw register forms leave EFLAGS
+			/* The generator checks that these SIMD forms leave EFLAGS
 			 * unchanged and use these operand permissions. */
-			const unsigned destination = CS_AC_WRITE |
-						     ((plan & X86_VEX_RECORD_READS_DST) ? CS_AC_READ : 0);
-			permissions = memory ? form->access :
-				      count == 3 ? CS_AC_READ | (CS_AC_READ << 2) |
-						   (CS_AC_WRITE << 4) :
-						   CS_AC_READ | (destination << 2);
+			permissions = CS_AC_READ | (CS_AC_WRITE << 2);
+			if (plan & X86_VEX_RECORD_READS_DST)
+				permissions |= CS_AC_READ << 2;
+			if (count == 3)
+				permissions = CS_AC_READ | (CS_AC_READ << 2) | (CS_AC_WRITE << 4);
 			detail->groups[0] = !vex ? X86_GRP_SSE2 :
 				wide && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
 			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
@@ -209,6 +204,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
 		}
 	}
 
+	/* Source 2 is r/m, source 1 is vvvv, source 0 is reg. */
+	const unsigned recipe = (plan >> 28) & 14;
 	char *out = insn->op_str;
 	for (unsigned i = 0, recipe_cursor = recipe; i < count; ++i, recipe_cursor >>= 2) {
 		if (i) {
