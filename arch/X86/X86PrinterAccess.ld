@@ -459,5 +459,11 @@ SECTIONS
   {
     *(.cs_x86_att64_shift_text)
   }
+  /* The scatter path must not displace shared scans or other ISA readers. */
+  .cs_x86_amd64_scatter :
+  {
+    *(.cs_x86_amd64_scatter_text)
+    *(.cs_x86_amd64_scatter_rodata)
+  }
 }
 INSERT AFTER .bss;

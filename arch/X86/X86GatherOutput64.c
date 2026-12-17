@@ -13,10 +13,17 @@
 
 CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
 
-/* The caller selected EVEX 0F38 opcode 90-93 or A0-A3 with a memory VSIB. */
-CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
-	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
-	uint16_t *length, const struct X86SimpleRegister *regs)
+struct VSIBRecord {
+	uint16_t id;
+	char name[12];
+};
+
+/* The direction fixes both the operand order and the access rights.
+ * Specialize it once per family, keeping address validation shared. */
+static inline __attribute__((always_inline)) bool
+writeVSIB(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
+	  uint16_t *length, const struct X86SimpleRegister *regs, bool scatter,
+	  const struct VSIBRecord rows[4][2])
 {
 	const unsigned p0 = code[1], p1 = code[2], p2 = code[3];
 	const unsigned ll = p2 >> 5, k = p2 & 7;
@@ -37,7 +44,6 @@ CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
 	const unsigned vector_number = ((modrm >> 3) & 7) |
 				     ((rxb & 4) << 1) | (~p0 & 16);
 	const unsigned index = ((sib >> 3) & 7) | ((rxb & 2) << 2) | ((~p2 & 8) << 1);
-	const bool scatter = code[4] >= 0xa0;
 	if (!scatter && vector_number == index)
 		return false;
 	const unsigned opcode = code[4] & 3, w = p1 >> 7;
@@ -50,29 +56,15 @@ CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
 	const struct X86SimpleRegister *base = &regs[base_number | ((rxb & 1) << 3)];
 	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 7) :
 			     disp_size == 1 ? (int8_t)code[7] * (int)(4u << w) : 0;
-	static const struct {
-		uint16_t id;
-		char name[12];
-	} rows[8][2] = {
-		{{ X86_INS_VPGATHERDD, "vpgatherdd" }, { X86_INS_VPGATHERDQ, "vpgatherdq" }},
-		{{ X86_INS_VPGATHERQD, "vpgatherqd" }, { X86_INS_VPGATHERQQ, "vpgatherqq" }},
-		{{ X86_INS_VGATHERDPS, "vgatherdps" }, { X86_INS_VGATHERDPD, "vgatherdpd" }},
-		{{ X86_INS_VGATHERQPS, "vgatherqps" }, { X86_INS_VGATHERQPD, "vgatherqpd" }},
-		{{ X86_INS_VPSCATTERDD, "vpscatterdd" }, { X86_INS_VPSCATTERDQ, "vpscatterdq" }},
-		{{ X86_INS_VPSCATTERQD, "vpscatterqd" }, { X86_INS_VPSCATTERQQ, "vpscatterqq" }},
-		{{ X86_INS_VSCATTERDPS, "vscatterdps" }, { X86_INS_VSCATTERDPD, "vscatterdpd" }},
-		{{ X86_INS_VSCATTERQPS, "vscatterqps" }, { X86_INS_VSCATTERQPD, "vscatterqpd" }},
-	};
-	const unsigned row = opcode + (scatter ? 4 : 0);
 	*length = insn->size = (uint16_t)extent;
-	insn->id = rows[row][w].id;
+	insn->id = rows[opcode][w].id;
 	memcpy(insn->bytes, code, 7);
 	if (disp_size == 4)
 		memcpy(insn->bytes + 7, code + 7, 4);
 	else if (disp_size == 1)
 		insn->bytes[7] = code[7];
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, rows[row][w].name, sizeof(rows[row][w].name));
+	memcpy(insn->mnemonic, rows[opcode][w].name, sizeof(rows[opcode][w].name));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 
 	char *out = insn->op_str;
@@ -148,4 +140,35 @@ CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
 		memory->mem.disp = disp;
 	}
 	return true;
+}
+
+CAPSTONE_INTERNAL __attribute__((noinline)) bool X86_writeGatherOutput64(
+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
+	uint16_t *length, const struct X86SimpleRegister *regs)
+{
+	static const struct VSIBRecord gather[4][2] = {
+		{{ X86_INS_VPGATHERDD, "vpgatherdd" }, { X86_INS_VPGATHERDQ, "vpgatherdq" }},
+		{{ X86_INS_VPGATHERQD, "vpgatherqd" }, { X86_INS_VPGATHERQQ, "vpgatherqq" }},
+		{{ X86_INS_VGATHERDPS, "vgatherdps" }, { X86_INS_VGATHERDPD, "vgatherdpd" }},
+		{{ X86_INS_VGATHERQPS, "vgatherqps" }, { X86_INS_VGATHERQPD, "vgatherqpd" }},
+	};
+	return writeVSIB(handle, code, size, insn, length, regs, false, gather);
+}
+
+#pragma clang section text = ".cs_x86_amd64_scatter_text" rodata = ".cs_x86_amd64_scatter_rodata"
+
+/* The caller selected EVEX 0F38 opcode 90-93 or A0-A3 with a memory VSIB. */
+CAPSTONE_INTERNAL bool X86_writeVSIBOutput64(
+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
+	uint16_t *length, const struct X86SimpleRegister *regs)
+{
+	static const struct VSIBRecord scatter[4][2] = {
+		{{ X86_INS_VPSCATTERDD, "vpscatterdd" }, { X86_INS_VPSCATTERDQ, "vpscatterdq" }},
+		{{ X86_INS_VPSCATTERQD, "vpscatterqd" }, { X86_INS_VPSCATTERQQ, "vpscatterqq" }},
+		{{ X86_INS_VSCATTERDPS, "vscatterdps" }, { X86_INS_VSCATTERDPD, "vscatterdpd" }},
+		{{ X86_INS_VSCATTERQPS, "vscatterqps" }, { X86_INS_VSCATTERQPD, "vscatterqpd" }},
+	};
+	if (code[4] < 0xa0)
+		return X86_writeGatherOutput64(handle, code, size, insn, length, regs);
+	return writeVSIB(handle, code, size, insn, length, regs, true, scatter);
 }

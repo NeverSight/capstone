@@ -636,7 +636,9 @@ The mixed AMD64 Intel writer shares VSIB address decoding between EVEX
 gathers and scatters. The data vector is a read/write destination on
 gather and a source on scatter. Only gather requires a distinct index
 register. Both update the writemask. No-base addressing, incomplete
-displacements and unsupported options use the ordinary decoder.
+displacements and unsupported options use the ordinary decoder. Compile
+the two operand orders separately and place the scatter writer after
+the shared readers, so it does not change their layout.
 
 On mixed static AMD64 builds, the AT&T iterator handles unmasked
 VEX and EVEX register shifts with an immediate (map 0F, 71–73) on the
