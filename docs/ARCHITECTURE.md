@@ -478,6 +478,11 @@ the vector output generator. A byte-sized opcode index selects a compact
 map/length/ID plan; W and vector length select the canonical public ID.
 The shared prefix predicate and extract-source checks retain reserved-field
 validation, and immediate forms require their final byte before admission.
+The plain register generator also probes the trailing control byte for
+EVEX map 1 opcode C6 (VSHUFPS/VSHUFPD). It verifies each vector length,
+register tuple and all 256 control values before the row can be shared
+by scan, Intel and AT&T output. Masked, EVEX.b and memory inputs do not
+use these plain register rows.
 Successful plans return only the compact ID and length; they do not construct
 operands or text. Installed scan adapters retain precedence, and every miss
 returns to the existing extension and generated decoders. Non-EVEX and

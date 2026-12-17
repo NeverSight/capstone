@@ -256,6 +256,28 @@ static bool check_push_immediates(csh handles[2])
 
 static bool check_lea(csh handles[2], cs_mode mode)
 {
+	/* Exhaust all SIB index and scale fields, including R12 versus RIZ,
+	 * REX.B with no base, and every truncated disp32. */
+	if (mode == CS_MODE_64) {
+		for (unsigned rex = 0x48; rex <= 0x4f; ++rex)
+			for (unsigned sib = 5; sib < 256; sib += 8)
+				for (unsigned mr = 4; mr < 64; mr += 8) {
+					const uint8_t data[] = { (uint8_t)rex,
+								 0x8d,
+								 (uint8_t)mr,
+								 (uint8_t)sib,
+								 0,
+								 0,
+								 0,
+								 0x80 };
+					for (unsigned n = 0; n <= sizeof(data);
+					     ++n)
+						if (!compare(handles, data, n,
+							     rex + mr + sib))
+							return false;
+				}
+	}
+
 	static const uint32_t edges[] = { 0,	      1,	  9,
 					  10,	      0x7f,	  0x80,
 					  0x7fffffff, 0x80000000, 0xfffffff6,
@@ -476,6 +498,26 @@ static bool check_evex(csh handles[2])
 
 static bool check_vex_indexed(csh handles[2])
 {
+	/* BMI2 count and source are distinct; preserve the R12 index
+	 * when VEX.X changes a stack SIB. */
+	for (unsigned rxb = 0; rxb < 8; rxb++)
+		for (unsigned flags = 0; flags < 256; flags++)
+			for (unsigned rm = 0; rm < 8; rm++) {
+				const uint8_t code[] = {
+					0xc4,
+					(uint8_t)((rxb << 5) | 2),
+					(uint8_t)flags,
+					0xf7,
+					(uint8_t)(0x78 | rm),
+					0x24,
+					0x80
+				};
+				for (unsigned n = 4; n <= sizeof(code); ++n)
+					if (!compare(handles, code, n,
+						     flags + rm + rxb))
+						return false;
+			}
+
 	const uint8_t base_shapes[][9] = {
 		{ 0xc5, 0xdd, 0xfe, 0x22 },
 		{ 0xc4, 0x42, 0xed, 0xa8, 0x45, 0xf6 },
@@ -541,6 +583,29 @@ static bool check_plain_evex_registers(csh handles[2])
 				return false;
 	}
 
+	// EVEX.0F C6 uses an imm8 even without the 0F3A map. Test both
+	// widths, high registers, reserved forms and a missing control byte.
+	for (unsigned w = 0; w < 2; ++w)
+		for (unsigned ll = 0; ll < 3; ++ll)
+			for (unsigned value = 0; value < 256; ++value) {
+				uint8_t code[] = {
+					0x62, 0x01, (uint8_t)(4 | w * 0x81),
+					(uint8_t)(ll << 5), 0xc6, 0xff,
+					(uint8_t)value
+				};
+				if (!compare(handles, code, 7, value) ||
+				    !compare(handles, code, 6, value))
+					return false;
+				code[3] |= 1; // merging mask
+				if (!compare(handles, code, 7, value))
+					return false;
+				code[3] |= 0x80; // zeroing mask
+				if (!compare(handles, code, 7, value))
+					return false;
+				code[3] = (uint8_t)((ll << 5) | 0x10);
+				if (!compare(handles, code, 7, value))
+					return false;
+			}
 	// Unmasked EVEX.0F3A shuffles take a seventh control byte.
 	uint8_t shuffle[] = { 0x62, 0xf3, 0xdd, 0x48, 0x43, 0xdc, 0 };
 	for (unsigned value = 0; value < 256; ++value) {
@@ -828,6 +893,39 @@ static bool check_evex_memory_moves(csh handles[2])
 							    opcodes[kind][store],
 							    wpp, ll, ext))
 							return false;
+	/* A6/A7 and A8/B8 share the addressing rules. Every accepted FMA
+	 * reads the old destination. Broadcast changes the disp8 scale.
+	 * Include LL, mask and zeroing controls rejected by this reader. */
+	static const uint8_t fused[] = { 0xa6, 0xa7, 0xa8, 0xb8 };
+	for (unsigned j = 0; j < sizeof(fused); ++j)
+		for (unsigned w = 0; w < 2; ++w)
+			for (unsigned ctl = 0; ctl < 256; ++ctl) {
+				const uint8_t code[] = {
+					0x62,	      0x02,	w ? 0x85 : 0x05,
+					(uint8_t)ctl, fused[j], 0x44,
+					0x8b,	      0x80
+				};
+				for (unsigned n = 5; n <= sizeof(code); ++n)
+					if (!compare(handles, code, n, ctl))
+						return false;
+			}
+	/* Masked stores decorate the memory operand. Only merge loads read
+	 * the old vector. Include reserved zeroing stores and short SIBs. */
+	for (unsigned op = 0x10; op <= 0x11; ++op)
+		for (unsigned w = 0; w < 2; ++w)
+			for (unsigned control = 0; control < 256; ++control) {
+				const uint8_t data[] = { 0x62,
+							 0x01,
+							 w ? 0xfd : 0x7c,
+							 (uint8_t)control,
+							 (uint8_t)op,
+							 0x44,
+							 0x8b,
+							 0x80 };
+				for (unsigned n = 5; n <= sizeof(data); ++n)
+					if (!compare(handles, data, n, control))
+						return false;
+			}
 	/* Sweep reserved fields, masks, W, map and both neighboring opcodes. */
 	uint8_t bytes[] = { 0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x58, 0x80 };
 	for (unsigned kind = 0; kind < ARR_SIZE(opcodes); ++kind) {
@@ -846,6 +944,61 @@ static bool check_evex_memory_moves(csh handles[2])
 	}
 	return true;
 }
+
+/* Compare partial records as well as complete instructions. VEX disp8 is
+ * unscaled, EVEX disp8 uses the element width, and disp32 never scales. */
+static bool check_amd64_scalar_output(csh handles[2])
+{
+	static const struct {
+		uint8_t size, bytes[11];
+	} cases[] = {
+		{ 5, { 0xf3, 0x45, 0x0f, 0x59, 0xd1 } },
+		{ 5, { 0xf2, 0x45, 0x0f, 0x12, 0xd1 } },
+		{ 4, { 0xf3, 0x0f, 0x7e, 0xc7 } },
+		{ 4, { 0xc5, 0xfb, 0x59, 0xc9 } },
+		{ 5, { 0xc4, 0x01, 0x42, 0x5d, 0xc4 } },
+		{ 4, { 0xc5, 0xfa, 0x7e, 0xc8 } },
+		{ 4, { 0xc5, 0xf7, 0xd0, 0xc5 } },
+		{ 6, { 0xc4, 0x03, 0x7d, 0x04, 0xc5, 0xff } },
+		{ 6, { 0xc4, 0xe3, 0x79, 0x05, 0xc5, 0x0a } },
+		{ 6, { 0xc5, 0xfb, 0x12, 0x44, 0x8b, 0x80 } },
+		{ 6, { 0xc4, 0x01, 0x7b, 0x11, 0x45, 8 } },
+		{ 9, { 0xc5, 0xfa, 0x10, 0x84, 0x24, 0, 0, 0, 0x80 } },
+		{ 9, { 0xc4, 0xe2, 0x79, 0x18, 0x05, 1, 2, 3, 4 } },
+		{ 7, { 0xc4, 0x02, 0x7d, 0x19, 0x44, 0x8b, 0x80 } },
+		{ 8, { 0x62, 0x02, 0xfd, 0x48, 0x19, 0x44, 0x8b, 0x80 } },
+		{ 7, { 0x62, 0xf2, 0x7d, 0x28, 0x18, 0x7b, 0x7f } },
+		{ 11,
+		  { 0x62, 0x02, 0xfd, 0x48, 0x19, 0x84, 0x8b, 1, 2, 3, 4 } },
+		/* 0F 18: plain, RIP-relative, indexed, REX, and group misses. */
+		{ 8, { 0x62, 0xf1, 0xff, 0x08, 0x12, 0x44, 0x8b, 0x80 } },
+		{ 8, { 0x62, 0xf1, 0xff, 0x48, 0x12, 0x44, 0x8b, 0xff } },
+		{ 7, { 0x62, 0xf1, 0x7e, 0x28, 0x12, 0x43, 0x7f } },
+		{ 7, { 0x62, 0xf1, 0x7e, 0x48, 0x16, 0x43, 0x81 } },
+		{ 8, { 0x62, 0xf2, 0x7d, 0x48, 0x1a, 0x44, 0x8b, 0xff } },
+		{ 8, { 0x62, 0xf2, 0xfd, 0x28, 0x1a, 0x44, 0x8b, 0x80 } },
+		{ 8, { 0x62, 0xf1, 0x7e, 0xc9, 0x16, 0x44, 0x8b, 0xff } },
+		{ 3, { 0x0f, 0x18, 0x00 } },
+		{ 7, { 0x0f, 0x18, 0x0d, 0, 0, 0, 0x80 } },
+		{ 5, { 0x41, 0x0f, 0x18, 0x53, 0x80 } },
+		{ 6, { 0x43, 0x0f, 0x18, 0x5c, 0x8b, 0xff } },
+		{ 9, { 0x4f, 0x0f, 0x18, 0x8c, 0x24, 1, 2, 3, 4 } },
+		{ 8, { 0x0f, 0x18, 0x0c, 0x8d, 1, 2, 3, 4 } },
+		{ 3, { 0x0f, 0x18, 0x20 } },
+		{ 3, { 0x0f, 0x18, 0xc8 } },
+		/* Reserved vvvv, invalid width, mask and zeroing, ordinary FMA. */
+		{ 6, { 0xc4, 0xe3, 0x71, 0x05, 0xc5, 0x0a } },
+		{ 5, { 0xc4, 0xe2, 0x79, 0x19, 0x03 } },
+		{ 8, { 0x62, 0x02, 0xfd, 0xc9, 0x19, 0x44, 0x8b, 0x80 } },
+		{ 7, { 0xc4, 0xe2, 0x75, 0xa8, 0x44, 0x8b, 0x80 } },
+	};
+	for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
+		for (size_t n = 0; n <= cases[i].size; ++n)
+			if (!compare(handles, cases[i].bytes, n, 0x55 + i))
+				return false;
+	return true;
+}
+
 static bool check_broadcast(csh handles[2])
 {
 	static const uint8_t disp[] = { 0, 1, 0x7f, 0x80, 0xff };
@@ -960,12 +1113,47 @@ static bool check_vex_sib_transfers(csh handles[2])
 
 /* Compare every truncated SIB/disp32 tail with the canonical Intel printer.
  * The last two SIBs must still take the no-base and exposed EIZ fallbacks. */
-static bool check_vex2_indexed_memory(csh handles[2])
+static bool check_vex_indexed_tails(csh handles[2])
 {
 	static const struct {
 		uint8_t size;
 		uint8_t bytes[9];
 	} cases[] = {
+		{ 4, { 0x0f, 0xac, 0xc9, 0x07 } },
+		{ 4, { 0x0f, 0xac, 0xc0, 0x00 } },
+		{ 4, { 0x0f, 0xa4, 0xc9, 0xff } },
+		{ 4, { 0x0f, 0xa4, 0xc9, 0x0a } },
+		{ 5, { 0x4c, 0x0f, 0xa4, 0xdf, 0x7f } },
+		{ 5, { 0x49, 0x0f, 0xac, 0xc9, 0x07 } },
+		{ 5, { 0x44, 0x0f, 0xa4, 0xc7, 0x09 } },
+		{ 5, { 0x48, 0x0f, 0xac, 0xc9, 0x01 } },
+		{ 3, { 0x0f, 0xad, 0xc9 } },
+		{ 3, { 0x0f, 0xa5, 0xd1 } },
+		{ 4, { 0x0f, 0xac, 0x01, 0x01 } },
+		{ 5, { 0x66, 0x0f, 0xa4, 0xc9, 0x05 } },
+		{ 7, { 0xc4, 0xe3, 0x5d, 0x18, 0x24, 0x11, 0x01 } },
+		{ 8, { 0xc4, 0x03, 0x05, 0x18, 0x64, 0xa5, 0x80, 0xff } },
+		{ 7, { 0xc4, 0x63, 0x7d, 0x19, 0x04, 0x0e, 0xff } },
+		{ 7, { 0xc4, 0x63, 0x75, 0x19, 0x04, 0x0e, 0xff } },
+		{ 7, { 0xc4, 0xe3, 0x7d, 0x05, 0x45, 0xc0, 0x01 } },
+		{ 7, { 0xc4, 0x23, 0x79, 0x04, 0x0c, 0x21, 0x80 } },
+		{ 6, { 0xc4, 0xe2, 0xf5, 0xa6, 0x14, 0x0e } },
+		{ 7, { 0xc4, 0x02, 0x71, 0xa7, 0x5c, 0x8b, 0x80 } },
+		{ 4, { 0xc5, 0xf8, 0x90, 0xf1 } },
+		{ 4, { 0xc5, 0xf9, 0x90, 0xc7 } },
+		{ 4, { 0xc5, 0x79, 0x90, 0xf1 } },
+		{ 4, { 0xc5, 0xf9, 0x91, 0xf1 } },
+		{ 6, { 0xc5, 0xff, 0x12, 0x44, 0x8b, 0x80 } },
+		{ 7, { 0xc4, 0x81, 0x7a, 0x12, 0x44, 0x8b, 0x80 } },
+		{ 7, { 0xc4, 0x81, 0x7e, 0x16, 0x44, 0x8b, 0x80 } },
+		{ 7, { 0xc4, 0x81, 0x7f, 0x16, 0x44, 0x8b, 0x80 } },
+		{ 5, { 0xc5, 0xfc, 0x11, 0x1c, 0x0e } },
+		{ 6, { 0xc5, 0xfd, 0x11, 0x5c, 0x0e, 0x80 } },
+		{ 6, { 0xc4, 0x01, 0x7c, 0x10, 0x04, 0x8b } },
+		{ 7, { 0xc4, 0xc1, 0x79, 0x11, 0x44, 0x24, 0x7f } },
+		{ 5, { 0xc4, 0xc2, 0x7d, 0x1a, 0x00 } },
+		{ 7, { 0xc4, 0xa2, 0x7d, 0x1a, 0x54, 0x07, 0x80 } },
+		{ 5, { 0xc4, 0xc2, 0x79, 0x1a, 0x00 } },
 		{ 6, { 0xc5, 0xd9, 0xdb, 0x64, 0x24, 0x40 } },
 		{ 5, { 0xc5, 0xfd, 0x7f, 0x04, 0x08 } },
 		{ 6, { 0xc5, 0xfe, 0x7f, 0x54, 0x71, 0x80 } },
@@ -1386,9 +1574,10 @@ static bool check_register_immediates64(csh handles[2])
 	return true;
 }
 
-static bool check_extend64(csh handles[2])
+static bool check_legacy_modrm64(csh handles[2])
 {
-	static const uint8_t ops[] = { 0x63, 0xb6, 0xb7, 0xbe, 0xbf };
+	static const uint8_t ops[] = { 0x63, 0xb6, 0xb7, 0xbe, 0xbf,
+				       0xaf, 0x12, 0x13, 0x16, 0x17 };
 	for (unsigned prefix = 0; prefix <= 16; ++prefix)
 		for (size_t op = 0; op < sizeof(ops); ++op)
 			for (unsigned mr = 0; mr < 256; ++mr) {
@@ -1898,6 +2087,7 @@ static bool check_mode(cs_mode mode)
 			!check_legacy_memory(handles, 0x66) ||
 			!check_legacy_memory(handles, 0xf2) ||
 			!check_legacy_memory(handles, 0xf3) ||
+			!check_amd64_scalar_output(handles) ||
 			!check_vex_sib_transfers(handles) ||
 			!check_vex3_rip_arithmetic(handles) ||
 			!check_vex_packed_memory(handles))))) ||
@@ -1912,11 +2102,13 @@ static bool check_mode(cs_mode mode)
 		    !check_alu_memory(handles, mode) ||
 		    !check_vex_register_immediates(handles, mode) ||
 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
-		     (!check_pe32_simd(handles) || !check_absolute_addresses32(handles) ||
-		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
-	      !check_group3_registers32(handles))) ||
+		     (!check_pe32_simd(handles) ||
+		      !check_absolute_addresses32(handles) ||
+		      !check_extend32(handles) ||
+		      !check_escaped_gpr32(handles) ||
+		      !check_group3_registers32(handles))) ||
 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
-		     (!check_extend64(handles) ||
+		     (!check_legacy_modrm64(handles) ||
 		      !check_register_immediates64(handles))) ||
 		    (private_iter != X86_disasmIter &&
 		     !check_indirect_memory(handles, mode)) ||
@@ -1924,7 +2116,7 @@ static bool check_mode(cs_mode mode)
 		    !check_legacy_vectors(handles, mode) ||
 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
 		     (!check_vex2_base_memory(handles) ||
-		      !check_vex2_indexed_memory(handles))) ||
+		      !check_vex_indexed_tails(handles))) ||
 		    (private_iter != X86_disasmIter &&
 		     !check_mov_memory_immediates(handles, mode)) ||
 		    !check_vex_register_forms(handles) ||

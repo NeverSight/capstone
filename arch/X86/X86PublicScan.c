@@ -126,13 +126,16 @@ static uint32_t readPlainEvexPublicRecord64(const uint8_t *code, size_t size)
 	    X86_EVEX_PREFIX_REJECTS(code, size, flags & 3))
 		return 0;
 	const unsigned index = x86PublicEvexRegisterIndex[map - 1][code[4]];
-	const unsigned key = ((flags >> 7) * 4 + (flags & 3)) * 3 + (evex >> 5);
+	/* Each W:pp record contains an 11-bit ID, three L'L admission bits,
+	 * the reserved-source check and the immediate size. */
+	_Static_assert(X86_INS_ENDING <= 2048, "EVEX scan ID exceeds 11 bits");
+	const unsigned key = (flags >> 7) * 4 + (flags & 3);
 	const unsigned word = x86PublicEvexRegisterRows[index][key];
 	const unsigned length = 6 + (word & 1);
-	if (!word || length > size ||
+	if (!(word & (4u << (evex >> 5))) || length > size ||
 	    ((word & 2) && X86_EVEX_EXTRACT_SOURCE_REJECTS(code)))
 		return 0;
-	return ((word >> 2) << 8) | length;
+	return ((word >> 5) << 8) | length;
 }
 
 /* The caller owns admission and source-extension precedence. */

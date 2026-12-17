@@ -1018,7 +1018,16 @@ def emit_batch_primary(suffix):
             for mr, expected in enumerate(values):
                 fast = by_reg[((mr >> 3) & 7) + (8 if mr >= 0xC0 else 0)]
                 tables.require(not fast or fast == expected, "Primary group changed a terminal")
+                if context == "X86_TERMINAL_64" and not secondary and opcode >= 0xFE:
+                    tables.require(fast == expected, "Incomplete AMD64 FE/FF group")
         tables.require(len(direct) == 256, "Incomplete primary opcode map")
+        if context == "X86_TERMINAL_64" and not secondary:
+            # scanOther64 treats every miss on a bare FE/FF as final. No
+            # excluded, unprojected or direct opcode may bypass the proof.
+            tables.require(
+                all(plan & group_bit for plan in direct[0xFE:]),
+                "Expected grouped AMD64 FE/FF opcodes",
+            )
         return direct
 
     lines = ["#define X86_BATCH_REG_GROUP UINT32_C(0x80000000)"]
@@ -1634,17 +1643,26 @@ def emit_public_evex_records(suffix):
         for offset in range(m * 256, (m + 1) * 256, 16):
             lines.append("\t\t" + ", ".join(map(str, index[offset : offset + 16])) + ",")
         lines.append("\t},")
-    lines += ["};", "static const uint16_t x86PublicEvexRegisterRows[][24] = {"]
+    # A (map, opcode, W, pp) can admit several vector lengths, but its
+    # register ID, immediate and reserved-source check must be identical.
+    def pack_lengths(triple):
+        admitted = {row for row in triple if row is not None}
+        if not admitted:
+            return "0"
+        tables.require(len(admitted) == 1, "EVEX register record depends on L'L")
+        ((name, imm, order),) = admitted
+        lengths = sum(1 << ll for ll, row in enumerate(triple) if row is not None)
+        flags = (lengths << 2) | int(imm) | (2 if order != "THREE" else 0)
+        return f"({name} << 5) | {flags}"
+
+    lines += ["};", "static const uint16_t x86PublicEvexRegisterRows[][8] = {"]
     for group in words:
         lines.append("\t{")
-        for offset in range(0, 24, 4):
-            def word(row):
-                if row is None:
-                    return "0"
-                name, imm, order = row
-                flags = int(imm) | (2 if order != "THREE" else 0)
-                return f"({name} << 2) | {flags}" if flags else f"{name} << 2"
-            lines.append("\t\t" + ", ".join(word(row) for row in group[offset : offset + 4]) + ",")
+        for offset in (0, 12):
+            packed = [
+                pack_lengths(group[i : i + 3]) for i in range(offset, offset + 12, 3)
+            ]
+            lines.append("\t\t" + ", ".join(packed) + ",")
         lines.append("\t},")
     return lines + ["};", ""]
 

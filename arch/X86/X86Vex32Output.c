@@ -162,9 +162,11 @@ X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
 #include "X86ATT32Vex3Lanes.h"
 #pragma clang section text = ".cs_x86_i386_text" rodata = ".cs_x86_i386_rodata"
 
-/* This TU only contributes the reserved slot when private AT&T output is linked. */
+#ifndef X86_MIXED_PUBLIC_ITER_ROUTE
+/* In the mixed release, AMD64 transfer rows replace this reservation. */
 __attribute__((used, retain, aligned(1), section(".cs_x86_att_extra_slot")))
 static const unsigned char att32_extra_slot[0x4a8] = { 0 };
+#endif
 
 /* The caller has taken the existing non-Intel output miss edge. */
 static CS_PRESERVE_MOST

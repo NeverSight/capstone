@@ -25,6 +25,12 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 #define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
 #include "X86SimpleOutput.h"
 #include "X86VectorRegisterOutput.h"
+/* Only the mixed AMD64 reader groups the register-immediate selectors
+ * with its other small operand lookups. The scan copies stay local. */
+#ifdef X86_AMD64_FINAL_SCALAR_MISS
+#define X86_VECTOR_SELECTOR_DATA \
+	__attribute__((section(".cs_x86_vector_immediate_plans")))
+#endif
 #include "X86GenEvexShiftOutput.inc"
 #include "../../cs_disasm_internal.h"
 #ifdef X86_AMD64_FINAL_SCALAR_MISS
@@ -60,6 +66,7 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 #undef X86_LEGACY_TRANSFER_DATA
 
 #include "X86GenLegacyRegisterImmediates.inc"
+#undef X86_VECTOR_SELECTOR_DATA
 #include "X86GenLegacyMap38Registers.inc"
 
 static void setLegacyRegisterOpcode(cs_insn *insn, const uint8_t *opcode,
@@ -192,6 +199,67 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
 }
 #endif
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* Scalar SSE register and memory forms share groups, access and
+ * instruction ID. A register source is always the entire XMM register.
+ * Exclude the scalar MOV merge forms, whose access differs by ModR/M. */
+static CS_PRESERVE_MOST __attribute__((noinline, nouwtable,
+				       section(".cs_x86_amd64_integer_text"))) bool
+writeScalarRegisters64(cs_struct *handle, const uint8_t *code, size_t size,
+		       cs_insn *insn, uint16_t *length,
+		       cs_record_request request)
+{
+	/* The caller checked F2/F3, optional REX, 0F and a register ModR/M. */
+	if (!request && handle->mode == CS_MODE_64 &&
+	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+		const unsigned end = 4 + (rex != 0);
+		const unsigned op = code[end - 2];
+		const bool scalar = (op - 0x58u < 2 || op - 0x5cu < 4 ||
+				     op == 0x12 ||
+				     (code[0] == 0xf3 && op == 0x7e));
+		if (scalar && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+			const unsigned row =
+				legacy_packed_plans[1 + (code[0] & 1)]
+						   [op];
+			const struct X86SimpleOutput *record =
+				&legacy_packed_rows[row].output;
+			const uint8_t mr = code[end - 1];
+			const unsigned dst = ((mr >> 3) & 7) |
+					     ((rex & 4) << 1),
+				       src = (mr & 7) |
+					     ((rex & 1) << 3);
+			insn->id = record->id;
+			*length = insn->size = (uint16_t)end;
+			copyPackedEncoding(insn->bytes, code, end);
+			memset(insn->mnemonic, 0,
+			       sizeof(insn->mnemonic));
+			memcpy(insn->mnemonic, record->mnemonic,
+			       sizeof(record->mnemonic));
+			memset(insn->op_str, 0, sizeof(insn->op_str));
+			char *out = writePackedVectorRegister(
+				insn->op_str, 0, dst);
+			memcpy(out, ", ", 2);
+			writePackedVectorRegister(out + 2, 0, src);
+			if (insn->detail) {
+				[[clang::always_inline]] X86_writeSimpleDetail(
+					insn->detail, record, 0x0f, rex,
+					mr, X86_REG_XMM0 + dst,
+					X86_REG_XMM0 + src);
+				cs_x86 *x = &insn->detail->x86;
+				x->opcode[1] = (uint8_t)op;
+				x->encoding.modrm_offset =
+					(uint8_t)(end - 1);
+				x->operands[1].size = 16;
+			}
+			return true;
+		}
+	}
+	__attribute__((musttail)) return X86_decodeIntel64ScalarMiss(
+		handle, code, size, insn, length, request);
+}
+#endif
+
 /* The fixed-width AMD64 iterator has already tried its common records. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
@@ -291,6 +359,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 							      rex, offset, size, false))
 						return true;
 				}
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+			} else if (code[0] != 0x66) {
+				return writeScalarRegisters64(
+					handle, code, size, insn, insn_size,
+					batch);
+#endif
 			} else if (code[0] == 0x66 && opcode >= 0x70 &&
 				   opcode <= 0x73 && size > offset &&
 				   !X86_OUTPUT_UNSUPPORTED(handle, false) &&

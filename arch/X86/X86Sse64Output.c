@@ -128,6 +128,12 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
 #define X86_FIXED_INDIRECT writeIndirect64
 #endif
 
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+#define X86_WRITE_VECTOR64 X86_writeAdmittedVector64
+#else
+#define X86_WRITE_VECTOR64 X86_writeVectorOutput
+#endif
+
 /* Only the bare VEX2 opcode plan enters here. Packed base-relative
  * loads and stores share their address and detail construction with SSE. */
 static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
@@ -168,8 +174,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
 					      size, true))
 			return true;
 	}
-	return X86_writeVectorOutput(code, size, insn, insn_size,
-				     x86_simple_registers[3], true);
+	return X86_WRITE_VECTOR64(code, size, insn, insn_size,
+				  x86_simple_registers[3], true);
 }
 
 #ifdef X86_MIXED_PUBLIC_AMD64_TEXT
@@ -389,8 +395,8 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
 	}
 	if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
 		return writeRoundedRegisters(code, insn, insn_size);
-	return X86_writeVectorOutput(code, size, insn, insn_size,
-				     x86_simple_registers[3], true);
+	return X86_WRITE_VECTOR64(code, size, insn, insn_size,
+				  x86_simple_registers[3], true);
 }
 #undef X86_DIRECT_VECTOR_ENTRY
 #endif
@@ -398,6 +404,7 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
 #if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
 #define CS_DECODE_FIXED_TEXT_ITERATOR
 #endif
+#undef X86_WRITE_VECTOR64
 #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
 #define CS_DECODE_TRY_OUTPUT tryOutput64
 #include "../../cs_disasm_internal.h"

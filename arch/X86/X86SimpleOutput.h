@@ -90,6 +90,28 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		      bool wide);
 
 #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* The Intel AMD64 iterator checked the live options and hooks. */
+CAPSTONE_INTERNAL bool
+X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
+			  uint16_t *insn_size,
+			  const struct X86SimpleRegister *regs, bool wide);
+
+CAPSTONE_INTERNAL bool X86_writeMaskCopy64(const uint8_t *code, cs_insn *insn,
+					   uint16_t *length);
+CAPSTONE_INTERNAL bool X86_writeScalarTransfer64(const uint8_t *code,
+						 size_t size, unsigned prefix,
+						 cs_insn *insn,
+						 uint16_t *length);
+
+CAPSTONE_INTERNAL bool X86_writeVexLaneMemory64(const uint8_t *code,
+						size_t size, cs_insn *insn,
+						uint16_t *length);
+
+CAPSTONE_INTERNAL bool
+X86_writeAdmittedMemory64(const uint8_t *code, size_t size, unsigned prefix,
+			  cs_insn *insn, uint16_t *length,
+			  const struct X86SimpleRegister *regs);
+
 CAPSTONE_INTERNAL bool
 X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
 			      uint16_t *length,

@@ -326,7 +326,166 @@ static bool check_pe32_sse_prefix(void)
 	return true;
 }
 
+static size_t CAPSTONE_API skip_group(const uint8_t *code, size_t size,
+				      size_t offset, void *data)
+{
+	++*(unsigned *)data;
+	return !offset && size == 2 && code[0] == 0xff ? 2 : 0;
+}
+
+static bool check_amd64_group_miss(void)
+{
+	static const uint8_t code[] = { 0xff, 0xff };
+	csh handle;
+	CHECK(cs_open(CS_ARCH_X86, CS_MODE_64, &handle) == CS_ERR_OK);
+	CHECK(cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK);
+	cs_insn *insn = cs_malloc(handle);
+	CHECK(insn && insn->detail);
+	cs_detail *detail = insn->detail;
+	CHECK(cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) == CS_ERR_OK);
+	CHECK(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK);
+	const uint8_t *p = code;
+	size_t left = sizeof(code);
+	uint64_t ip = UINT64_MAX;
+	insn->id = X86_INS_NOP;
+	insn->size = 1;
+	CHECK(!cs_disasm_iter(handle, &p, &left, &ip, insn));
+	CHECK(cs_errno(handle) == CS_ERR_OK && p == code && left == 2 &&
+	      ip == UINT64_MAX && insn->address == ip &&
+	      insn->detail == detail);
+	CHECK(insn->id == X86_INS_NOP && insn->size == 1);
+
+	unsigned calls = 0;
+	cs_opt_skipdata setup = { ".byte", skip_group, &calls };
+	CHECK(cs_option(handle, CS_OPT_SKIPDATA_SETUP, (size_t)&setup) ==
+	      CS_ERR_OK);
+	CHECK(cs_option(handle, CS_OPT_SKIPDATA, CS_OPT_ON) == CS_ERR_OK);
+	CHECK(cs_disasm_iter(handle, &p, &left, &ip, insn));
+	CHECK(calls == 1 && p == code + 2 && !left && ip == 1);
+	CHECK(insn->size == 2 && !insn->id && insn->address == UINT64_MAX &&
+	      insn->detail == detail && !memcmp(insn->bytes, code, 2));
+	cs_free(insn, 1);
+	cs_close(&handle);
+	return true;
+}
+
+static bool check_amd64_scan(void)
+{
+	if (cs_support(CS_SUPPORT_X86_REDUCE))
+		return true;
+	static const struct {
+		uint8_t bytes[11];
+		uint8_t size;
+		unsigned id;
+	} cases[] = {
+		{ { 0xfe, 0x04, 0x25, 1, 2, 3, 4 }, 7, X86_INS_INC },
+		{ { 0xff, 0x94, 0x25, 1, 2, 3, 4 }, 7, X86_INS_CALL },
+		{ { 0xfe, 0xd0 }, 2, X86_INS_INVALID },
+		{ { 0xff, 0xd8 }, 2, X86_INS_INVALID },
+		{ { 0xff, 0xff }, 2, X86_INS_INVALID },
+		{ { 0xc5, 0xf8, 0x90, 0xf1 }, 4, X86_INS_KMOVW },
+		{ { 0xc5, 0xf9, 0x90, 0xef }, 4, X86_INS_KMOVB },
+		{ { 0xc5, 0xf8, 0x92, 0xd3 }, 4, X86_INS_KMOVW },
+		{ { 0xc5, 0xf9, 0x92, 0xd3 }, 4, X86_INS_KMOVB },
+		{ { 0xc5, 0x78, 0x90, 0xf1 }, 4, X86_INS_INVALID },
+		{ { 0xc5, 0xf4, 0x90, 0xca }, 4, X86_INS_INVALID },
+		{ { 0xc5, 0xfc, 0x90, 0xca }, 4, X86_INS_INVALID },
+		{ { 0xc5, 0xf8, 0x92, 0x03 }, 4, X86_INS_INVALID },
+		{ { 0xc5, 0xf9, 0x90, 0x8c, 0x24, 0xf0, 0xff, 0xff, 0xff },
+		  9,
+		  X86_INS_KMOVB },
+		{ { 0xc4, 0xc1, 0x79, 0x92, 0xd6 }, 5, X86_INS_KMOVB },
+		{ { 0x66, 0x90 }, 2, X86_INS_NOP },
+		{ { 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0 },
+		  10,
+		  X86_INS_NOP },
+		{ { 0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0 },
+		  11,
+		  X86_INS_NOP },
+		{ { 0xf3, 0x0f, 0x1e, 0xfa }, 4, X86_INS_ENDBR64 },
+		{ { 0xf3, 0x0f, 0x1e, 0xfb }, 4, X86_INS_ENDBR32 },
+		{ { 0x62, 0xf2, 0x9d, 0x48, 0x7f, 0xc8 }, 6, X86_INS_VPERMT2PD },
+		{ { 0x62, 0xf2, 0x1d, 0x40, 0x7f, 0xf8 }, 6, X86_INS_VPERMT2PS },
+		{ { 0x62, 0xf1, 0x74, 0x48, 0xc6, 0xce, 0xee },
+		  7,
+		  X86_INS_VSHUFPS },
+		{ { 0x62, 0x31, 0x54, 0x42, 0xc6, 0xcc, 0x4e },
+		  7,
+		  X86_INS_VSHUFPS },
+		{ { 0x62, 0xf2, 0x75, 0x48, 0xa6, 0x24, 0x0e },
+		  7,
+		  X86_INS_VFMADDSUB213PS },
+		{ { 0x62, 0xf2, 0xf5, 0x48, 0xa7, 0x28 },
+		  6,
+		  X86_INS_VFMSUBADD213PD },
+		{ { 0x62, 0xf2, 0x7d, 0x58, 0xb8, 0x04, 0xda },
+		  7,
+		  X86_INS_VFMADD231PS },
+		{ { 0xc5, 0xf8, 0x91, 0x8c, 0x24, 1, 2, 3, 4 },
+		  9,
+		  X86_INS_KMOVW },
+		{ { 0x62, 0xf2, 0xfd, 0x48, 0x19, 0x44, 0x8b, 0x80 },
+		  8,
+		  X86_INS_VBROADCASTSD },
+		{ { 0x62, 0xf3, 0x7d, 0x48, 0x19, 0xc2, 1 },
+		  7,
+		  X86_INS_VEXTRACTF32X4 },
+		{ { 0x62, 0xf1, 0xff, 0x48, 0x12, 0x44, 0x8b, 0xff },
+		  8,
+		  X86_INS_VMOVDDUP },
+		{ { 0x62, 0xf1, 0x7e, 0x28, 0x12, 0x43, 0x7f },
+		  7,
+		  X86_INS_VMOVSLDUP },
+		{ { 0x62, 0xf1, 0x7e, 0x48, 0x16, 0x43, 0x81 },
+		  7,
+		  X86_INS_VMOVSHDUP },
+		{ { 0x62, 0xf2, 0x75, 0x48, 0xb8, 0xc2 },
+		  6,
+		  X86_INS_VFMADD231PS },
+		{ { 0x62, 0xf2, 0xfd, 0x48, 0xbc, 0x44, 0x8b, 0x80 },
+		  8,
+		  X86_INS_VFNMADD231PD },
+		{ { 0x62, 0xf2, 0x7d, 0x48, 0x98, 0x84, 0x8b, 1, 2, 3, 4 },
+		  11,
+		  X86_INS_VFMADD132PS },
+		{ { 0x62, 0xf2, 0x7d, 0xc9, 0xb8, 0xc1 },
+		  6,
+		  X86_INS_VFMADD231PS },
+		{ { 0x62, 0xf2, 0x7d, 0x48, 0xff, 0xc1 }, 6, X86_INS_INVALID },
+	};
+	csh handle;
+	CHECK(cs_open(CS_ARCH_X86, CS_MODE_64, &handle) == CS_ERR_OK);
+	CHECK(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK);
+	cs_insn *insn = cs_malloc(handle);
+	CHECK(insn);
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		for (size_t n = 0; n <= cases[i].size; ++n) {
+			const uint8_t *cursor = cases[i].bytes;
+			size_t left = n;
+			const uint64_t start = UINT64_MAX - 3;
+			uint64_t address = start;
+			const bool ok = n == cases[i].size &&
+					cases[i].id != X86_INS_INVALID;
+			CHECK(cs_disasm_iter(handle, &cursor, &left, &address,
+					     insn) == ok);
+			const size_t consumed = ok ? n : 0;
+			CHECK(cursor == cases[i].bytes + consumed &&
+			      left == n - consumed && address == start + consumed);
+			if (ok) {
+				CHECK(insn->id == cases[i].id && insn->size == n);
+				CHECK(!memcmp(insn->bytes, cases[i].bytes, n));
+			}
+		}
+	}
+	cs_free(insn, 1);
+	cs_close(&handle);
+	return true;
+}
+
 int main(void)
 {
-	return (check() && check_mixed_modes() && check_pe32_sse_prefix()) ? 0 : 1;
+	return (check() && check_mixed_modes() && check_pe32_sse_prefix() &&
+		check_amd64_scan() && check_amd64_group_miss()) ?
+		       0 :
+		       1;
 }

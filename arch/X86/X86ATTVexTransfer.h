@@ -5,7 +5,16 @@
 #define CS_X86_ATT_VEX_TRANSFER_H
 
 #include "X86ATTMemoryOutput.h"
+/* Keep the VEX memory-only records with the other AT&T lookup tables,
+ * separate from the EVEX register writer shared by both syntaxes. */
+#if defined(__ELF__) && defined(__clang__) && defined(__x86_64__)
+#define X86_ATT_BROADCAST_DATA \
+	__attribute__((section(".cs_x86_att_vex_memory_rows")))
+#else
+#define X86_ATT_BROADCAST_DATA
+#endif
 #include "X86GenATTVexTransfers.inc"
+#undef X86_ATT_BROADCAST_DATA
 #define X86_VEX_REGISTER_ROWS_ONLY
 #include "X86GenVectorOutput.inc"
 #undef X86_VEX_REGISTER_ROWS_ONLY

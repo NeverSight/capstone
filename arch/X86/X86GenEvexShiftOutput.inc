@@ -49,6 +49,9 @@ static const struct VectorOutputRow evex_shift_rows[] = {
 	{ X86_INS_VPSLLDQ, "vpslldq", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 1 },
 };
 #endif
+#ifdef X86_VECTOR_SELECTOR_DATA
+X86_VECTOR_SELECTOR_DATA
+#endif
 static const uint8_t evex_shift_plans[3][8][6] = {
 	{
 		{ 0, 0, 0, 0, 0, 0 },

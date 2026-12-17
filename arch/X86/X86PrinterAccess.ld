@@ -37,6 +37,10 @@ SECTIONS
     *(.cs_x86_att_forms_text)
     *(.cs_x86_att_record_text)
     *(.cs_x86_att_record_mask_rodata)
+    /* Co-locate the small VEX memory and immediate selectors with operand
+       lookup; do not grow the page-aligned opcode index or move ARM/PPC. */
+    *(.cs_x86_att_vex_memory_rows)
+    *(.cs_x86_vector_immediate_plans)
   }
   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
   {
@@ -52,6 +56,7 @@ SECTIONS
     *(.cs_x86_att_alu_data)
     /* Preserve the position of the existing scanner when private AT&T is linked. */
     KEEP(*(.cs_x86_att_extra_slot))
+    *(.cs_x86_amd64_transfer_rows)
   }
   .cs_x86_pe32_scan :
   {
@@ -101,6 +106,7 @@ SECTIONS
   {
     *(.cs_x86_att_vex2_codecs_text)
     *(.cs_x86_att_vex2_codecs_rodata)
+    *(.cs_x86_amd64_mask_text)
     /* Keep the following readers at their original addresses. */
     . = . == 0 ? 0 : MAX(., 0x1240);
   }
@@ -115,6 +121,9 @@ SECTIONS
   {
     *(.cs_x86_att_vex3_lanes_text)
     *(.cs_x86_att_vex3_lanes_rodata)
+    /* Share the existing VEX extent without moving the AT&T reader. */
+    *(.cs_x86_amd64_integer_text)
+    *(.cs_x86_amd64_scalar_rows)
     /* Preserve the neighboring readers after separating the VEX3 writer. */
     . = . == 0 ? 0 : MAX(., 0x1300);
   }
@@ -232,7 +241,10 @@ SECTIONS
   }
   .cs_x86_scalar64_register_miss :
   {
+    /* The mixed reader uses the former scalar reserve for transfer
+       code. Other callers keep the existing scalar data section. */
     *(.cs_x86_scalar64_register_reserve)
+    *(.cs_x86_amd64_transfer_text)
     *(.cs_x86_scalar64_register_miss_rodata)
   }
   .cs_x86_legacy_transfer :
@@ -303,8 +315,12 @@ SECTIONS
   {
     *(.cs_x86_single_scan_text)
     *(.cs_x86_single_scan_rodata)
-    /* Keep the adjacent PE32 and RISC-V scan sections at their existing
-       addresses when the FMA reader is in the late EVEX section. */
+    /* Share the compact EVEX register reader's section with the
+       AMD64 vector fallbacks, not the final legacy-mode tables. */
+    *(.cs_x86_amd64_index_text)
+    *(.cs_x86_amd64_vex_text)
+    *(.cs_x86_amd64_vex_rows)
+    *(.cs_x86_amd64_register_text)
     . = . == 0 ? 0 : MAX(., 0x4690);
   }
   .cs_x86_pe32_fallback :

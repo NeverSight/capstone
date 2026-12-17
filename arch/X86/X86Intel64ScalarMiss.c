@@ -277,6 +277,211 @@ CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
 static bool writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 				     cs_insn *insn, uint16_t *length);
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#include "X86IntelPrefetch.h"
+
+/* Two-operand 0F AF reads the old destination and changes flags;
+ * the source (register or memory) has the same width as the destination. */
+#define IMUL_ROW(width) \
+	{ \
+		.id = X86_INS_IMUL, \
+		.mnemonic = "imul", \
+		.flags = X86_EFLAGS_MODIFY_CF | X86_EFLAGS_MODIFY_OF | \
+			 X86_EFLAGS_MODIFY_SF | X86_EFLAGS_UNDEFINED_ZF | \
+			 X86_EFLAGS_UNDEFINED_PF | X86_EFLAGS_UNDEFINED_AF, \
+		.writes = { X86_REG_EFLAGS }, \
+		.write_count = 1, \
+		.operand_count = 2, \
+		.address_size = 8, \
+		.modrm_offset = 2, \
+		.ops = { { 0, width, CS_AC_READ | CS_AC_WRITE }, \
+			 { 0, width, CS_AC_READ } }, \
+	}
+static const struct X86SimpleOutput imul64_rows[]
+	__attribute__((section(".cs_x86_amd64_transfer_rows"))) = {
+		IMUL_ROW(4),
+		IMUL_ROW(8),
+	};
+#undef IMUL_ROW
+
+/* The implicit CL and memory forms are left to the regular decoder.
+ * An imm8 count is printed as encoded, not masked to the operand width. */
+#define DOUBLE_SHIFT_ROW(op, name, width) \
+	{ \
+		.id = X86_INS_##op, \
+		.mnemonic = name, \
+		.flags = X86_EFLAGS_MODIFY_CF | X86_EFLAGS_MODIFY_SF | \
+			 X86_EFLAGS_MODIFY_ZF | X86_EFLAGS_MODIFY_PF | \
+			 X86_EFLAGS_UNDEFINED_AF | X86_EFLAGS_UNDEFINED_OF, \
+		.writes = { X86_REG_EFLAGS }, \
+		.write_count = 1, \
+		.operand_count = 2, \
+		.address_size = 8, \
+		.modrm_offset = 2, \
+		.imm_size = 1, \
+		.ops = { { 0, width, CS_AC_READ | CS_AC_WRITE }, \
+			 { 0, width, CS_AC_READ } }, \
+	}
+static const struct X86SimpleOutput double_shift64[][2]
+	__attribute__((section(".cs_x86_amd64_vex_rows"))) = {
+		{ DOUBLE_SHIFT_ROW(SHLD, "shld", 4),
+		  DOUBLE_SHIFT_ROW(SHLD, "shld", 8) },
+		{ DOUBLE_SHIFT_ROW(SHRD, "shrd", 4),
+		  DOUBLE_SHIFT_ROW(SHRD, "shrd", 8) },
+	};
+#undef DOUBLE_SHIFT_ROW
+
+static __attribute__((noinline, nouwtable,
+		      section(".cs_x86_amd64_vex_text"))) bool
+writeDoubleShift64(cs_struct *handle, const uint8_t *code, size_t size,
+		   cs_insn *insn, uint16_t *length)
+{
+	const uint8_t rex = code[0] == 0x0f ? 0 : code[0];
+	const unsigned end = 4 + (rex != 0);
+	const uint8_t mr = code[end - 2];
+	if (size < end || mr < 0xc0 || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const uint8_t opcode = code[end - 3], count = code[end - 1];
+	const unsigned wide = (rex >> 3) & 1;
+	const struct X86SimpleOutput *row =
+		&double_shift64[(opcode >> 3) & 1][wide];
+	const struct X86SimpleRegister *regs = x86_simple_registers[2 + wide];
+	const struct X86SimpleRegister *dst = &regs[(mr & 7) | ((rex & 1) << 3)];
+	const struct X86SimpleRegister *src =
+		&regs[((mr >> 3) & 7) | ((rex & 4) << 1)];
+	writeExtendRegisters(code, end, insn, length, row, dst, src, rex, opcode,
+			     mr, true);
+	appendVectorImmediate(insn->op_str + dst->length + 2 + src->length, count);
+	if (insn->detail) {
+		cs_x86 *x = &insn->detail->x86;
+		x->encoding.imm_offset = (uint8_t)(end - 1);
+		x->op_count = 3;
+		x->operands[2].type = X86_OP_IMM;
+		x->operands[2].size = 1;
+		x->operands[2].imm = count;
+	}
+	return true;
+}
+
+/* REX.W LEA with mod=00, SIB.base=101: the dword is a signed
+ * displacement, not RIP-relative. A missing index has different public
+ * spelling (including RIZ) and still needs the ordinary printer. */
+static __attribute__((noinline, nouwtable,
+		      section(".cs_x86_amd64_index_text"))) bool
+writeIndexedLea64(cs_struct *handle, const uint8_t *code, size_t size,
+		  cs_insn *insn, uint16_t *length)
+{
+	if (size < 8 || (code[0] & 0xf8) != 0x48 || (code[2] & 0xc7) != 4 ||
+	    (code[3] & 7) != 5 || X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const uint8_t rex = code[0], mr = code[2], sib = code[3];
+	const unsigned i = ((rex & 2) << 2) | ((sib >> 3) & 7);
+	if (i == 4)
+		return false;
+	const struct X86SimpleRegister *regs = x86_simple_registers[3];
+	const struct X86SimpleRegister
+		*dst = &regs[((rex & 4) << 1) | ((mr >> 3) & 7)],
+		*index = &regs[i];
+	const unsigned scale = 1u << (sib >> 6);
+	const int32_t disp = X86_readDisp32(code + 4);
+	*length = insn->size = 8;
+	insn->id = X86_INS_LEA;
+	memcpy(insn->bytes, code, 8);
+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+	memcpy(insn->mnemonic, "lea", sizeof("lea"));
+	memset(insn->op_str, 0, sizeof(insn->op_str));
+	char *out = insn->op_str;
+	memcpy(out, dst->name, sizeof(dst->name));
+	out += dst->length;
+	memcpy(out, ", [", sizeof(", ["));
+	out += 3;
+	memcpy(out, index->name, sizeof(index->name));
+	out += index->length;
+	if (scale != 1) {
+		*out++ = '*';
+		*out++ = (char)('0' + scale);
+	}
+	*X86_writeCommonDisplacement(out, disp) = ']';
+	if (insn->detail) {
+		memset(insn->detail, 0,
+		       offsetof(cs_detail, x86) + sizeof(cs_x86));
+		cs_x86 *x = &insn->detail->x86;
+		x->opcode[0] = 0x8d;
+		x->rex = rex;
+		x->addr_size = 8;
+		x->modrm = mr;
+		x->encoding.modrm_offset = 2;
+		x->op_count = 2;
+		x->operands[0].type = X86_OP_REG;
+		x->operands[0].reg = (x86_reg)dst->reg;
+		x->operands[0].size = x->operands[1].size = 8;
+		x->operands[0].access = CS_AC_WRITE;
+		x->operands[1].access = CS_AC_READ;
+		x->sib = sib;
+		x->encoding.disp_offset = 4;
+		x->encoding.disp_size = 4;
+		cs_x86_op *op = &x->operands[1];
+		op->type = X86_OP_MEM;
+		x->sib_scale = op->mem.scale = scale;
+		x->sib_index = op->mem.index = (x86_reg)index->reg;
+		x->disp = op->mem.disp = disp;
+	}
+	return true;
+}
+
+static __attribute__((noinline, nouwtable, section(".cs_x86_amd64_integer_text"))) bool
+writeSecondaryMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+		     cs_insn *insn, uint16_t *length)
+{
+	const bool has_rex = (code[0] & 0xf0) == 0x40;
+	if (code[has_rex] == 0x8d) {
+		__attribute__((musttail)) return writeIndexedLea64(
+			handle, code, size, insn, length);
+	}
+	const unsigned opcode = code[1 + has_rex];
+	if ((opcode & 0xf7) == 0xa4) {
+		__attribute__((musttail)) return writeDoubleShift64(
+			handle, code, size, insn, length);
+	}
+	if (opcode == 0x50 || opcode == 0xc2) {
+		if (opcode == 0xc2 && size < 4u + has_rex)
+			return false;
+		__attribute__((musttail)) return writeLatePackedOutput(
+			handle, code, size, insn, length);
+	}
+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+		return false;
+	const uint8_t rex = has_rex ? code[0] : 0;
+	const uint8_t mr = code[2 + has_rex];
+	const struct X86SimpleOutput *row;
+	if (opcode == 0xaf) {
+		const unsigned wide = (rex >> 3) & 1;
+		row = &imul64_rows[wide];
+		if (mr >= 0xc0) {
+			const struct X86SimpleRegister *regs =
+				x86_simple_registers[2 + wide];
+			writeExtendRegisters(
+				code, 3 + has_rex, insn, length, row,
+				&regs[((mr >> 3) & 7) | ((rex & 4) << 1)],
+				&regs[(mr & 7) | ((rex & 1) << 3)], rex, opcode,
+				mr, true);
+			return true;
+		}
+	} else {
+		if (mr >= 0xc0)
+			return false;
+		if ((opcode & 0xfa) == 0x12)
+			return X86_writeScalarTransfer64(code, size, 0, insn,
+							 length);
+		if (opcode != 0x18 || (mr & 0x20))
+			return false;
+		row = &prefetch64_rows[(mr >> 3) & 3];
+	}
+	return writeEscapedMemory(code, size, insn, length, row,
+				  x86_simple_registers);
+}
+#endif
+
 static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
 				       cs_insn *insn, uint16_t *length);
 
@@ -319,12 +524,19 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
 			}
 		}
 		const bool has_rex = (lead & 0xf0) == 0x40;
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+		if (size >= 3u + has_rex &&
+		    (code[has_rex] == 0x0f || code[has_rex] == 0x8d) &&
+		    writeSecondaryMiss64(handle, code, size, insn, length))
+			return true;
+#else
 		if (size >= 3u + has_rex && code[has_rex] == 0x0f) {
 			const unsigned opcode = code[1 + has_rex];
 			if ((opcode == 0x50 || (opcode == 0xc2 && size >= 4u + has_rex)) &&
 			    writeLatePackedOutput(handle, code, size, insn, length))
 				return true;
 		}
+#endif
 		if (size >= 2u + has_rex && (code[has_rex] & 0xfe) == 0xfe) {
 			const uint8_t modrm = code[1 + has_rex];
 			if ((modrm & 0xf0) == 0xc0 &&
@@ -919,12 +1131,234 @@ writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
 	return true;
 }
 
+#ifndef X86_MIXED_PUBLIC_ITER_ROUTE
 __asm__(".pushsection .cs_x86_scalar64_register_reserve,\"ax\",@progbits\n"
 	".p2align 4\n"
 	".fill 4476, 1, 0x90\n"
 	".popsection");
+#endif
 
 __asm__(".pushsection .cs_x86_amd64_legacy_compare_text,\"ax\",@progbits\n"
 	".subsection 1\n"
 	".fill 331, 1, 0x90\n"
 	".popsection");
+
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#define X86_LEGACY_PACKED_MEMORY
+#define X86_LEGACY_INDEXED_MEMORY
+#define X86_SCALAR_TRANSFER64
+#include "X86PackedMemoryOutput.h"
+#undef X86_SCALAR_TRANSFER64
+#undef X86_LEGACY_INDEXED_MEMORY
+#undef X86_LEGACY_PACKED_MEMORY
+
+#include "X86EvexTransfer.h"
+
+/* The vector register and its memory tuple can have different widths.
+ * Only EVEX scales a signed byte displacement by the memory width. */
+#define TRANSFER(id_, name_, group_, width_, element_, store_) \
+	{ X86_INS_##id_, name_, group_, width_, element_, store_ }
+/* The mixed reader links these immutable descriptors after the
+ * existing AT&T rows rather than keeping an unused reservation. */
+#define SHARED_ROWS __attribute__((section(".cs_x86_amd64_transfer_rows")))
+#define TRANSFER_ROWS __attribute__((section(".cs_x86_amd64_vex_rows")))
+static const struct X86TransferOutput half_moves[]
+	__attribute__((section(".cs_x86_amd64_scalar_rows"))) = {
+		TRANSFER(MOVLPS, "movlps", X86_GRP_SSE1, 16, 8, false),
+		TRANSFER(MOVLPS, "movlps", X86_GRP_SSE1, 16, 8, true),
+		TRANSFER(MOVHPS, "movhps", X86_GRP_SSE1, 16, 8, false),
+		TRANSFER(MOVHPS, "movhps", X86_GRP_SSE1, 16, 8, true),
+	};
+static const struct X86TransferOutput scalar_moves[] TRANSFER_ROWS = {
+	TRANSFER(VMOVSS, "vmovss", X86_GRP_AVX, 16, 4, false),
+	TRANSFER(VMOVSD, "vmovsd", X86_GRP_AVX, 16, 8, false),
+	TRANSFER(VMOVSS, "vmovss", X86_GRP_AVX, 16, 4, true),
+	TRANSFER(VMOVSD, "vmovsd", X86_GRP_AVX, 16, 8, true),
+};
+#define DUP_PAIR(id, name, tuple) \
+	TRANSFER(id, name, X86_GRP_AVX, 16, tuple, false), \
+		TRANSFER(id, name, X86_GRP_AVX, 32, 32, false)
+static const struct X86TransferOutput vex_duplicates[] SHARED_ROWS = {
+	DUP_PAIR(VMOVDDUP, "vmovddup", 8),
+	DUP_PAIR(VMOVSLDUP, "vmovsldup", 16),
+	DUP_PAIR(VMOVSHDUP, "vmovshdup", 16),
+};
+#undef DUP_PAIR
+static const struct X86TransferOutput scalar_broadcasts[] TRANSFER_ROWS = {
+	TRANSFER(VBROADCASTSS, "vbroadcastss", X86_GRP_AVX, 16, 4, false),
+	TRANSFER(VBROADCASTSS, "vbroadcastss", X86_GRP_AVX, 32, 4, false),
+	TRANSFER(VBROADCASTSD, "vbroadcastsd", X86_GRP_AVX, 32, 8, false),
+	TRANSFER(VBROADCASTF128, "vbroadcastf128", X86_GRP_AVX, 32, 16, false),
+};
+#define MOVE_PAIR(op, spelling, size) \
+	TRANSFER(op, spelling, X86_GRP_AVX, size, size, false), \
+		TRANSFER(op, spelling, X86_GRP_AVX, size, size, true)
+static const struct X86TransferOutput packed_moves[] SHARED_ROWS = {
+	MOVE_PAIR(VMOVUPS, "vmovups", 16),
+	MOVE_PAIR(VMOVUPD, "vmovupd", 16),
+	MOVE_PAIR(VMOVUPS, "vmovups", 32),
+	MOVE_PAIR(VMOVUPD, "vmovupd", 32),
+};
+#undef MOVE_PAIR
+#define MASK_PAIR(op, spelling, size) \
+	TRANSFER(op, spelling, X86_GRP_AVX512, size, size, false), \
+		TRANSFER(op, spelling, X86_GRP_AVX512, size, size, true)
+static const struct X86TransferOutput masked_moves[] SHARED_ROWS = {
+	MASK_PAIR(VMOVUPS, "vmovups", 16), MASK_PAIR(VMOVUPD, "vmovupd", 16),
+	MASK_PAIR(VMOVUPS, "vmovups", 32), MASK_PAIR(VMOVUPD, "vmovupd", 32),
+	MASK_PAIR(VMOVUPS, "vmovups", 64), MASK_PAIR(VMOVUPD, "vmovupd", 64),
+};
+#undef MASK_PAIR
+/* Only the single-precision scalar broadcast admits XMM. The other
+ * three families each have consecutive YMM and ZMM records. */
+static const struct X86TransferOutput evex_broadcasts[] TRANSFER_ROWS = {
+	TRANSFER(VBROADCASTSS, "vbroadcastss", X86_GRP_VLX, 16, 4, false),
+	TRANSFER(VBROADCASTSS, "vbroadcastss", X86_GRP_VLX, 32, 4, false),
+	TRANSFER(VBROADCASTSS, "vbroadcastss", X86_GRP_AVX512, 64, 4, false),
+	TRANSFER(VBROADCASTSD, "vbroadcastsd", X86_GRP_VLX, 32, 8, false),
+	TRANSFER(VBROADCASTSD, "vbroadcastsd", X86_GRP_AVX512, 64, 8, false),
+	TRANSFER(VBROADCASTF32X4, "vbroadcastf32x4", 0, 32, 16, false),
+	TRANSFER(VBROADCASTF32X4, "vbroadcastf32x4", 0, 64, 16, false),
+	TRANSFER(VBROADCASTF64X2, "vbroadcastf64x2", 0, 32, 16, false),
+	TRANSFER(VBROADCASTF64X2, "vbroadcastf64x2", 0, 64, 16, false),
+};
+#define DUP_LOAD(id, name, narrow) \
+	{ TRANSFER(id, name, 0, 16, narrow, false), \
+	  TRANSFER(id, name, 0, 32, 32, false), \
+	  TRANSFER(id, name, X86_GRP_AVX512, 64, 64, false) }
+static const struct X86TransferOutput evex_duplicates[][3] SHARED_ROWS = {
+	DUP_LOAD(VMOVDDUP, "vmovddup", 8),
+	DUP_LOAD(VMOVSLDUP, "vmovsldup", 16),
+	DUP_LOAD(VMOVSHDUP, "vmovshdup", 16),
+};
+#undef DUP_LOAD
+/* Unmasked EVEX.512 arithmetic has one explicit source in vvvv/V'.
+ * Scalar broadcast changes the memory tuple, not the vector width. */
+#define ARITH_PAIR(op, name) \
+	TRANSFER(op##PS, name "ps", 0, 64, 64, false), \
+		TRANSFER(op##PD, name "pd", 0, 64, 64, false)
+static const struct X86TransferOutput fused_memory[] SHARED_ROWS = {
+	ARITH_PAIR(VFMADDSUB213, "vfmaddsub213"),
+	ARITH_PAIR(VFMSUBADD213, "vfmsubadd213"),
+	ARITH_PAIR(VFMADD213, "vfmadd213"),
+	ARITH_PAIR(VFMADD231, "vfmadd231"),
+};
+#undef ARITH_PAIR
+/* The L bit supplies both widths for permutes. An insertion or
+ * extraction instead uses a 16-byte memory tuple and requires L=1. */
+static const struct X86TransferOutput vex_lanes[] TRANSFER_ROWS = {
+	TRANSFER(VPERMILPS, "vpermilps", X86_GRP_AVX, 0, 0, false),
+	TRANSFER(VPERMILPD, "vpermilpd", X86_GRP_AVX, 0, 0, false),
+	TRANSFER(VINSERTF128, "vinsertf128", X86_GRP_AVX, 32, 16, false),
+	TRANSFER(VEXTRACTF128, "vextractf128", X86_GRP_AVX, 32, 16, true),
+};
+#undef SHARED_ROWS
+#undef TRANSFER_ROWS
+#undef TRANSFER
+
+/* The caller checked the extent through a memory ModR/M, as well as
+ * live Intel output options. Restrict this path to the canonical forms. */
+CAPSTONE_INTERNAL
+__attribute__((noinline, nouwtable, section(".cs_x86_amd64_transfer_text"))) bool
+X86_writeScalarTransfer64(const uint8_t *code, size_t size, unsigned prefix,
+			  cs_insn *insn, uint16_t *length)
+{
+	/* No vector prefix denotes a checked 0F 12/13/16/17 memory form.
+	 * Include the escape and optional REX in the ModR/M offset. */
+	const bool legacy = prefix == 0;
+	if (legacy)
+		prefix = 1 + (code[0] != 0x0f);
+	const unsigned op = code[prefix];
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+	const struct X86TransferOutput *entry;
+	unsigned ll, rex = 0x40 | rxb;
+	if (legacy) {
+		rex = prefix == 2 ? code[0] : 0;
+		entry = &half_moves[((op & 4) >> 1) | (op & 1)];
+	} else if (prefix == 4 && op >= 0xa6) {
+		/* Admitted by X86_writeAdmittedVector64: map 0F38, unmasked ZMM,
+		 * opcode A6/A7/A8/B8, complete memory ModR/M. */
+		const unsigned kind = op == 0xb8 ? 3 : op - 0xa6;
+		rex |= (code[2] >> 7) << 3;
+		entry = &fused_memory[2 * kind + (code[2] >> 7)];
+	} else if (prefix == 4) {
+		const bool masked = (code[3] & 7) != 0;
+		const unsigned id = masked ? X86_maskedMoveID(code) :
+					     X86_evexTransferID(code);
+		if (!id)
+			return false;
+		ll = (code[3] >> 5) & 3;
+		rex |= (code[2] >> 7) << 3;
+		if (masked) {
+			entry = &masked_moves[4 * ll + 2 * (code[2] >> 7) +
+					      (op & 1)];
+		} else if ((code[1] & 15) == 2) {
+			const unsigned kind = op - 0x18u +
+					      (id == X86_INS_VBROADCASTF64X2);
+			entry = &evex_broadcasts[2 * kind + ll];
+		} else {
+			const unsigned kind = id == X86_INS_VMOVDDUP ? 0 :
+					      id == X86_INS_VMOVSLDUP ? 1 : 2;
+			entry = &evex_duplicates[kind][ll];
+		}
+	} else {
+		const unsigned flags = code[prefix - 1] &
+				       (prefix == 2 ? 0x7f : 0xff);
+		const unsigned map = prefix == 2 ? 1 : code[1] & 31;
+		ll = (flags >> 2) & 1;
+		if (map == 2) {
+			const unsigned kind = op - 0x18u;
+			if (kind > 2 || (flags & 0xfb) != 0x79 || (kind && !ll))
+				return false;
+			entry = &scalar_broadcasts[kind + ll];
+		} else if (map == 1 && (op & 0xfe) == 0x10 &&
+			   (flags & 0xfa) == 0x78) {
+			entry = &packed_moves[4 * ll + 2 * (flags & 1) +
+					      (op & 1)];
+		} else if (map == 1 && (op & 0xfb) == 0x12) {
+			/* Only F3 has a high duplicate; F2 0F 16 is not a duplicate. */
+			const unsigned key = flags & 0xfb;
+			if (key != 0x7a && !(key == 0x7b && op == 0x12))
+				return false;
+			const unsigned kind = key == 0x7b ? 0 :
+					      op == 0x12  ? 1 :
+							    2;
+			entry = &vex_duplicates[2 * kind + ll];
+		} else {
+			if (map != 1 || (flags & 0xfe) != 0x7a ||
+			    (op & 0xfe) != 0x10)
+				return false;
+			entry = &scalar_moves[2 * (op & 1) + (flags & 1)];
+		}
+	}
+	return writePackedMemory(code, insn, length, entry, (uint8_t)rex, false,
+				 prefix + 2, size, !legacy);
+}
+
+/* The caller checked map 0F3A or 0F38, three VEX bytes and a
+ * complete memory ModR/M. Only INSERT and FMA consume vvvv. */
+CAPSTONE_INTERNAL __attribute__((noinline, nouwtable,
+				 section(".cs_x86_amd64_vex_text"))) bool
+X86_writeVexLaneMemory64(const uint8_t *code, size_t size, cs_insn *insn,
+			 uint16_t *length)
+{
+	const unsigned op = code[3], flags = code[2], map = code[1] & 31;
+	const unsigned rex = 0x40 | ((~(unsigned)code[1] >> 5) & 7) |
+			     ((flags >> 7) << 3);
+	const struct X86TransferOutput *row;
+	if (map == 2) {
+		if ((flags & 3) != 1 || (op & 0xfe) != 0xa6)
+			return false;
+		row = &fused_memory[2 * (op & 1) + (flags >> 7)];
+	} else if ((op & 0xfe) == 4 && (flags & 0xfb) == 0x79) {
+		row = &vex_lanes[op & 1];
+	} else if ((op == 0x18 && (flags & 0x87) == 5) ||
+		   (op == 0x19 && flags == 0x7d)) {
+		row = &vex_lanes[2 + (op & 1)];
+	} else {
+		return false;
+	}
+	return writePackedMemory(code, insn, length, row, (uint8_t)rex, true, 5,
+				 size, true);
+}
+#endif

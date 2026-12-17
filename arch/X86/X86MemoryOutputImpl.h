@@ -7,8 +7,8 @@
 #ifdef X86_MEMORY_IMMEDIATE
 #include "X86UnsignedImmediate.h"
 static bool X86_MEMORY_IMMEDIATE(
-#elif defined(X86_PREFETCH32)
-static inline __attribute__((always_inline)) bool X86_PREFETCH32(
+#elif defined(X86_PREFETCH_MEMORY)
+static inline __attribute__((always_inline)) bool X86_PREFETCH_MEMORY(
 #elif defined(X86_SEGMENT_LEA32)
 static bool X86_SEGMENT_LEA32(
 #elif defined(X86_EXTEND64_MEMORY)
@@ -26,7 +26,8 @@ bool X86_writeMemoryOutput(
 {
 #ifdef X86_MEMORY_IMMEDIATE
 	const bool wide = X86_IMMEDIATE_WIDE;
-#elif defined(X86_EXTEND64_MEMORY)
+#elif defined(X86_EXTEND64_MEMORY) || \
+	(defined(X86_PREFETCH_MEMORY) && !defined(X86_MEMORY32_OUTPUT))
 	const bool wide = true;
 #elif defined(X86_MEMORY32_OUTPUT)
 	const bool wide = false;
@@ -36,7 +37,9 @@ bool X86_writeMemoryOutput(
 	const uint8_t rex = wide && (code[0] & 0xf0) == 0x40 ? code[0] : 0;
 #ifdef X86_EXTEND64_MEMORY
 	const unsigned lead = (rex != 0) + (code[rex != 0] == 0x0f);
-#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32) || defined(X86_PREFETCH32)
+#elif defined(X86_PREFETCH_MEMORY)
+	const unsigned lead = 1 + (rex != 0);
+#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32)
 	const unsigned lead = 1; /* The caller consumed one prefix or escape. */
 #else
 	const unsigned lead = rex != 0;
@@ -97,8 +100,14 @@ bool X86_writeMemoryOutput(
 	const bool push = false, load = true;
 	const unsigned reg_width = 2; /* r32 destination */
 #else
-#if defined(X86_PREFETCH32)
+#if defined(X86_PREFETCH_MEMORY)
+#ifdef X86_MEMORY32_OUTPUT
 	const bool push = true, lea = false, load = false;
+#else
+	/* Two-operand IMUL has a register destination, while hints have
+	 * just one memory operand. Neither form appends a register. */
+	const bool push = true, lea = false, load = row->operand_count == 2;
+#endif
 #elif defined(X86_SEGMENT_LEA32)
 	const bool lea = true, load = true, push = false;
 #elif defined(X86_MEMORY_IMMEDIATE)
@@ -177,7 +186,7 @@ bool X86_writeMemoryOutput(
 #ifdef X86_MEMORY32_OUTPUT
 		/* The absolute address is unsigned in Intel text. The encoded
          * displacement is signed in both public detail fields. */
-#ifdef X86_PREFETCH32
+#ifdef X86_PREFETCH_MEMORY
 		[[clang::always_inline]] out = writeUnsignedImmediate(out, (uint32_t)displacement);
 #else
 		out = writeUnsignedImmediate(out, (uint32_t)displacement);
@@ -191,7 +200,7 @@ bool X86_writeMemoryOutput(
 		out += base->length;
 	}
 	if (index)
-#ifdef X86_PREFETCH32
+#ifdef X86_PREFETCH_MEMORY
 		[[clang::always_inline]] out = X86_writeScaledIndex(out, index, scale_bits);
 #else
 		out = X86_writeScaledIndex(out, index, scale_bits);
@@ -249,6 +258,9 @@ bool X86_writeMemoryOutput(
 	}
 #endif
 	if (insn->detail) {
+#if defined(X86_PREFETCH_MEMORY) && !defined(X86_MEMORY32_OUTPUT)
+		[[clang::always_inline]]
+#endif
 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
 				      load ? reg->reg : 0, load ? 0 : reg->reg);
 		cs_x86 *x = &insn->detail->x86;
@@ -262,7 +274,10 @@ bool X86_writeMemoryOutput(
 		x->prefix[1] = code[0];
 		x->encoding.modrm_offset = 2;
 		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
-#elif defined(X86_EXTEND32_MEMORY) || defined(X86_PREFETCH32)
+#elif defined(X86_EXTEND32_MEMORY) || defined(X86_PREFETCH_MEMORY)
+#if defined(X86_PREFETCH_MEMORY) && !defined(X86_MEMORY32_OUTPUT)
+		x->encoding.modrm_offset = (uint8_t)(lead + 1);
+#endif
 		x->opcode[0] = 0x0f;
 		x->opcode[1] = opcode;
 #endif

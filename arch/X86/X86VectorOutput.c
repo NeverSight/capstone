@@ -482,5 +482,140 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
 	return true;
 }
 
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* These records share the Intel vector writer. VPERMIL needs an immediate
+ * and reserves vvvv. Scalar arithmetic takes its second operand from vvvv. */
+#define X86_VEX_EXTRA __attribute__((section(".cs_x86_amd64_vex_rows")))
+#define X86_VEX_SS_SD(op, spelling) \
+	{ X86_INS_V##op##SS, \
+	  "v" spelling "ss", \
+	  1, \
+	  { X86_GRP_AVX }, \
+	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ }, \
+	  0 }, \
+		{ X86_INS_V##op##SD, \
+		  "v" spelling "sd", \
+		  1, \
+		  { X86_GRP_AVX }, \
+		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ }, \
+		  0 }
+static const struct VectorOutputRow vex_scalar[] X86_VEX_EXTRA = {
+	X86_VEX_SS_SD(ADD, "add"),
+	X86_VEX_SS_SD(MUL, "mul"),
+	X86_VEX_SS_SD(SUB, "sub"),
+	X86_VEX_SS_SD(MIN, "min"),
+	X86_VEX_SS_SD(DIV, "div"),
+	X86_VEX_SS_SD(MAX, "max"),
+	{ X86_INS_VADDSUBPS,
+	  "vaddsubps",
+	  1,
+	  { X86_GRP_AVX },
+	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ },
+	  0 },
+	{ X86_INS_VMOVQ,
+	  "vmovq",
+	  1,
+	  { X86_GRP_AVX },
+	  { CS_AC_WRITE, CS_AC_READ },
+	  0 },
+};
+#undef X86_VEX_SS_SD
+#pragma clang section rodata = ".cs_x86_amd64_vex_rows"
+#include "X86GenATTVexPermute.inc"
+#pragma clang section rodata = ""
+#undef X86_VEX_EXTRA
+
+static __attribute__((noinline, nouwtable,
+		      section(".cs_x86_amd64_register_text"))) bool
+writeScalarVexRegisters(const uint8_t *code, size_t size, unsigned prefix,
+			cs_insn *insn, uint16_t *length)
+{
+	const bool vex2 = prefix == 2;
+	const unsigned map = vex2 ? 1 : code[1] & 31;
+	const unsigned op = code[prefix], mr = code[prefix + 1];
+	const unsigned flags = code[prefix - 1] & (vex2 ? 127 : 255);
+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (vex2 ? 4 : 7);
+	const unsigned dst = ((mr >> 3) & 7) | ((rxb & 4) << 1);
+	const unsigned src = (mr & 7) | ((rxb & 1) << 3);
+	const unsigned pair[] = { dst, src };
+	const unsigned ll = (flags >> 2) & 1;
+	if (map == 3 && (op & 0xfe) == 4 && (flags & 0xfb) == 0x79 && size >= 6)
+		return writeVectorRegisters(code, insn, length,
+					    &att_vex_permute_rows[op & 1], 3,
+					    ll, 0x40 | rxb, ll, pair, 2);
+	if (map != 1)
+		return false;
+	if (op == 0x7e && flags == 0x7a)
+		return writeVectorRegisters(code, insn, length, &vex_scalar[13],
+					    prefix, 0, 0x40 | rxb, 0, pair, 2);
+	unsigned index;
+	if (op == 0xd0 && (flags & 0x83) == 3) {
+		index = 12;
+	} else {
+		if ((flags & 0x86) != 2 || (op - 0x58u >= 2 && op - 0x5cu >= 4))
+			return false;
+		index = 2 * (op - (op < 0x5c ? 0x58 : 0x5a)) + (flags & 1);
+	}
+	const unsigned triple[] = { dst, (~flags >> 3) & 15, src };
+	return writeVectorRegisters(code, insn, length, &vex_scalar[index],
+				    prefix, ll, 0x40 | rxb, ll, triple, 3);
+}
+#endif
+
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* This entry receives only bare EVEX and VEX. Register records and RIP
+ * loads retain their shared writers. Indexed FMA and VMOVAPS precede
+ * the base and SIB records just as they do in the general iterator. */
+CAPSTONE_INTERNAL
+	__attribute__((nouwtable, section(".cs_x86_amd64_transfer_text"))) bool
+	X86_writeAdmittedVector64(const uint8_t *code, size_t size,
+				  cs_insn *insn, uint16_t *length,
+				  const struct X86SimpleRegister *regs,
+				  bool wide)
+{
+	(void)wide;
+	if (code[0] == 0x62) {
+		if (size >= 6 && code[5] < 0xc0 &&
+		    (((code[1] & 15) == 2 &&
+		      (code[4] - 0x18u <= 2 ||
+		       ((code[4] - 0xa6u < 3 || code[4] == 0xb8) &&
+			(code[3] & 0xe7) == 0x40 && (code[2] & 7) == 5 &&
+			(code[4] < 0xa8 || (code[3] & 0x10) ||
+			 (code[5] & 7) == 4)))) ||
+		     ((code[1] & 15) == 1 &&
+		      ((code[4] & 0xfb) == 0x12 ||
+		       ((code[3] & 7) && (code[4] & 0xfe) == 0x10)))))
+			return X86_writeScalarTransfer64(code, size, 4, insn,
+							 length);
+		return writeEvexOutput(code, size, insn, length, regs);
+	}
+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+	if (size < prefix + 2)
+		return false;
+	const unsigned modrm = code[prefix + 1];
+	if (modrm >= 0xc0) {
+		if (prefix == 2 && code[2] == 0x90 && (code[1] & 0xfe) == 0xf8)
+			return X86_writeMaskCopy64(code, insn, length);
+		/* Packed and FMA registers use pp=66. The two immediate
+         * permutations are the only map 0F3A exceptions. */
+		if ((code[prefix - 1] & 3) == 1 &&
+		    !(prefix == 3 && (code[1] & 31) == 3 &&
+		      (code[3] & 0xfe) == 4))
+			return writeVexRegisterOutput(code, size, insn, length,
+						      prefix);
+		return writeScalarVexRegisters(code, size, prefix, insn,
+					       length);
+	}
+	if (prefix == 2 && (modrm & 0xc7) == 5 &&
+	    (code[2] == 0x10 || code[2] == 0x28 || code[2] == 0x6f))
+		return writeVexRipLoad(code, size, insn, length);
+	if ((modrm & 7) == 4 &&
+	    (prefix == 2 ? code[2] == 0x28 :
+			   ((code[1] & 31) == 2 && code[3] == 0xa8)))
+		return writeVexIndexedOutput(code, size, insn, length, regs);
+	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
+					 regs);
+}
+#endif
 #endif
 #endif

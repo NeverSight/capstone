@@ -38,7 +38,12 @@ static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
 {
 	const unsigned pp = code[2] & 3;
 	if (X86_EVEX_PREFIX_REJECTS(code, code_len, pp))
+#ifdef X86_EVEX_SCAN_MISS
+		return X86_EVEX_SCAN_MISS(code, code_len, instruction_id,
+					  instruction_length);
+#else
 		return X86_EVEX_SCAN_NO_RECORD;
+#endif
 	const unsigned map = code[1] & 15;
 	const unsigned index = evex_scan_index[code[4]];
 	unsigned id, length;
@@ -73,11 +78,20 @@ static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
 			length = 7 + 4 * ((code[6] & 7) == 5);
 		}
 	} else {
+#ifdef X86_EVEX_SCAN_MISS
+		/* Entry zero has map zero. Delegate unprojected opcodes and
+		 * map collisions before enforcing the register-only constraints. */
+		if (evex_scan_plans[index].map != map)
+			return X86_EVEX_SCAN_MISS(
+				code, code_len, instruction_id, instruction_length);
+#endif
 		if (pp != 1 || code[5] < 0xc0)
 			return X86_EVEX_SCAN_NO_RECORD;
 		const struct EvexScanPlan *plan = &evex_scan_plans[index];
+#ifndef X86_EVEX_SCAN_MISS
 		if (plan->map != map)
 			return X86_EVEX_SCAN_NO_RECORD;
+#endif
 		if ((plan->length_flags & EVEX_SCAN_RESERVED_SOURCE) &&
 		    X86_EVEX_EXTRACT_SOURCE_REJECTS(code))
 			return X86_EVEX_SCAN_NO_RECORD;

@@ -12,6 +12,9 @@ static const struct VectorOutputRow legacy_immediate_rows[] = {
 	{ X86_INS_PSLLQ, "psllq", 1, { 149, 0, 0, 0 }, { 3, 0, 0, 0 }, 1 },
 	{ X86_INS_PSLLDQ, "pslldq", 1, { 149, 0, 0, 0 }, { 3, 0, 0, 0 }, 1 },
 };
+#ifdef X86_VECTOR_SELECTOR_DATA
+X86_VECTOR_SELECTOR_DATA
+#endif
 static const uint8_t legacy_immediate_plans[4][8] = {
 	{ 1, 1, 1, 1, 1, 1, 1, 1, },
 	{ 0, 0, 2, 0, 3, 0, 4, 0, },

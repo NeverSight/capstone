@@ -92,7 +92,7 @@ static const uint8_t att_vex_transfer_plans[256][4] = {
 	[0x7f] = { 0, 11, 13, 0 },
 };
 
-static const struct VectorOutputRow att_vex_broadcast_memory[][2] = {
+static const struct VectorOutputRow att_vex_broadcast_memory[][2] X86_ATT_BROADCAST_DATA = {
 	{
 		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
 		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
