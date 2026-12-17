@@ -21,7 +21,6 @@ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn 
                                     uint16_t *length);
 #define X86_VEX32_INDEXED_OUTPUT
 #define X86_VEX32_DISPLACEMENT X86_writePaddedDisplacement
-CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
 #define X86_VEX32_ABSOLUTE X86_writeVex32Absolute
 #define X86_VEX32_MEMORY_WRITE X86_writeVex32IndexedMemory
 #include "X86Vex32MemoryOutput.h"

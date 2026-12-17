@@ -6,18 +6,31 @@
 
 #include "X86LegacyVectorRow32.h"
 
+CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
+
+enum X86Legacy32Form {
+	X86_LEGACY32_GENERAL,
+	X86_LEGACY32_MEMORY,
+	X86_LEGACY32_PAIR,
+};
+
 static inline __attribute__((always_inline)) bool
 writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
 				 uint16_t *length, unsigned header, unsigned plan,
 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
-				 unsigned bank, bool primary)
+				 unsigned bank, enum X86Legacy32Form form)
 {
+	const bool primary = form != X86_LEGACY32_GENERAL;
 	const unsigned opcode = code[header - 2];
 	if (!plan)
 		return false;
 	const unsigned modrm = code[header - 1];
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
 	const bool memory = mod != 3, sib = memory && rm == 4;
+	/* writeIntel32Vector selects the form from this same ModR/M byte
+	 * after checking the entire header. Other callers use GENERAL. */
+	if (primary)
+		__builtin_assume((form == X86_LEGACY32_PAIR) != memory);
 	const bool absolute = !mod && rm == 5;
 	const struct X86LegacyVectorRow32 *row = &rows[plan][memory];
 	const unsigned offset = header + sib;
@@ -88,6 +101,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
 					const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
 					memcpy(out, name, sizeof(name));
 					out += sizeof(name);
+				} else if (primary) {
+					/* In both memory orders the XMM operand is
+					 * ModR/M.reg, always a single digit. */
+					uint32_t name;
+					memcpy(&name, "xmm0", sizeof(name));
+					name |= (uint32_t)field << 24;
+					memcpy(out, &name, sizeof(name));
+					out += sizeof(name);
 				} else {
 					out = writeVectorRegister(out, 0, regs[i]);
 				}
@@ -102,7 +123,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
 				out += 11;
 			}
 			if (absolute) {
-				out = writeUnsignedImmediate(out, (uint32_t)disp);
+				/* op_str is already clear, including the unused digits
+				 * after a short absolute address. */
+				out = primary ? X86_writeVex32Absolute(out, (uint32_t)disp) :
+						writeUnsignedImmediate(out, (uint32_t)disp);
 			} else {
 				memcpy(out, base->name, sizeof(base->name));
 				out += base->length;
@@ -183,7 +207,8 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
 {
 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
-						rows, vex, X86_REG_XMM0, false);
+						rows, vex, X86_REG_XMM0,
+						X86_LEGACY32_GENERAL);
 }
 
 #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
@@ -260,7 +285,8 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
 		unsigned plan)
 {
 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
-						intel32_mmx_rows, false, X86_REG_MM0, false);
+						intel32_mmx_rows, false, X86_REG_MM0,
+						X86_LEGACY32_GENERAL);
 }
 
 #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
@@ -348,8 +374,15 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
 			code, size, insn, length, lead);
 	}
+	/* Specialize the same writer for each form so a register pair
+	 * never has to plan a SIB or displacement. */
+	if (modrm < 0xc0)
+		return writeLegacy32VectorRecordForBank(
+			code, size, insn, length, header, plan, rows, false,
+			X86_REG_XMM0, X86_LEGACY32_MEMORY);
 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
-						plan, rows, false, X86_REG_XMM0, true);
+						plan, rows, false, X86_REG_XMM0,
+						X86_LEGACY32_PAIR);
 }
 
 #endif
