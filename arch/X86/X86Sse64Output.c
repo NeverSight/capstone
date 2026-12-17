@@ -228,6 +228,31 @@ writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
 #pragma clang section text = ".cs_x86_amd64_text"
 #endif
 
+#ifdef X86_AMD64_PACKED_HEX
+static inline void writeLegacyXMMPair(cs_insn *insn, unsigned first,
+				      unsigned second)
+{
+	/* Both XMM numbers are in [0, 15]. The shared table stores
+	 * decimal pairs, zero-extending a single digit. */
+	uint16_t a, b;
+	memcpy(&a, x86_vector_register_digits + 2 * first, sizeof(a));
+	memcpy(&b, x86_vector_register_digits + 2 * second, sizeof(b));
+	/* Insert the first digits at byte 3. The low word then ends in
+	 * either ", xm" or ", x"; the high word starts with "m" or "mm". */
+	uint64_t low;
+	uint16_t mm;
+	memcpy(&low, first >= 10 ? "xmm\0\0, x" : "xmm\0, xm", sizeof(low));
+	memcpy(&mm, "mm", sizeof(mm));
+	low |= (uint64_t)a << 24;
+	const uint32_t suffix = mm | ((uint32_t)b << 16);
+	const uint32_t high = first >= 10 ? suffix : suffix >> 8;
+	const __m128i pair = _mm_unpacklo_epi64(
+		_mm_cvtsi64_si128((int64_t)low), _mm_cvtsi32_si128((int)high));
+	memcpy(insn->op_str, &pair, sizeof(pair));
+	memset(insn->op_str + sizeof(pair), 0, sizeof(insn->op_str) - sizeof(pair));
+}
+#endif
+
 /* The scalar plans have already declined this instruction. A single opcode
  * lookup supplies the mnemonic, operand order and all implicit effects. */
 static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
@@ -299,7 +324,6 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 	const unsigned first = entry->reverse ? rm : reg,
 		       second = entry->reverse ? reg : rm;
 	*insn_size = insn->size = (uint16_t)length;
-	insn->id = row->id;
 #ifdef X86_AMD64_COPY_LEGACY_SSE
 	if (has_rex)
 		memcpy(insn->bytes, code, 4);
@@ -310,12 +334,15 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
 #else
 	memcpy(insn->bytes, code, length);
 #endif
-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	X86_writeSimpleHeader(insn, row);
+#ifdef X86_AMD64_PACKED_HEX
+	writeLegacyXMMPair(insn, first, second);
+#else
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *next = writeVectorRegister(insn->op_str, 0, first);
 	memcpy(next, ", ", 2);
 	writeVectorRegister(next + 2, 0, second);
+#endif
 	if (insn->detail) {
 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
 				      (uint16_t)(X86_REG_XMM0 + first),

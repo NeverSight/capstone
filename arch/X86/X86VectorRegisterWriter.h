@@ -5,12 +5,13 @@
 #define CS_X86_VECTOR_REGISTER_WRITER_H
 
 #if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
+extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
+
 static inline char *writePackedVectorRegister(char *out, unsigned length_code,
 					      unsigned number)
 {
 	/* The SIMD banks use at most two decimal digits. Write the whole
 	 * name at once and leave the byte after single-digit names zero. */
-	extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
 	uint16_t digits;
 	memcpy(&digits, x86_vector_register_digits + 2 * number, sizeof(digits));
 	const uint32_t head = (uint8_t)"xyz"[length_code] | UINT32_C(0x006d6d00) |
