@@ -37,6 +37,82 @@ static bool check_unused_operand_defaults(csh handle, cs_insn *insn)
 	return true;
 }
 
+static bool check_register_lists(csh handle)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	cs_detail detail = { 0 };
+	cs_insn insn = { 0 };
+	insn.id = AARCH64_INS_LDR;
+	insn.detail = &detail;
+	detail.writeback = true;
+	detail.regs_read[0] = AARCH64_REG_NZCV;
+	detail.regs_read[1] = AARCH64_REG_X2;
+	detail.regs_read[2] = AARCH64_REG_X3;
+	detail.regs_read_count = 3;
+	detail.regs_write[0] = AARCH64_REG_X4;
+	detail.regs_write_count = 1;
+	detail.aarch64.op_count = 2;
+	cs_aarch64_op *ops = detail.aarch64.operands;
+	ops[0].type = AARCH64_OP_REG;
+	ops[0].reg = AARCH64_REG_X4;
+	ops[0].access = CS_AC_WRITE;
+	ops[1].type = AARCH64_OP_MEM;
+	ops[1].mem.base = AARCH64_REG_X2;
+	ops[1].mem.index = AARCH64_REG_X5;
+
+	cs_regs reads, writes;
+	memset(reads, 0xa5, sizeof(reads));
+	memset(writes, 0xa5, sizeof(writes));
+	uint8_t nr = 0, nw = 0;
+	const uint16_t expected_reads[] = { AARCH64_REG_NZCV, AARCH64_REG_X2,
+					    AARCH64_REG_X3, AARCH64_REG_X5 };
+	const uint16_t expected_writes[] = { AARCH64_REG_X4, AARCH64_REG_X2 };
+	return cs_regs_access(handle, &insn, reads, &nr, writes, &nw) ==
+		       CS_ERR_OK &&
+	       nr == ARR_SIZE(expected_reads) &&
+	       nw == ARR_SIZE(expected_writes) &&
+	       !memcmp(reads, expected_reads, sizeof(expected_reads)) &&
+	       !memcmp(writes, expected_writes, sizeof(expected_writes)) &&
+	       reads[nr] == 0xa5a5 && writes[nw] == 0xa5a5;
+}
+
+static bool check_mapping_prefixes(csh handle, cs_insn *insn)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	static const uint8_t code[] = {
+		0x20, 0x00, 0x02, 0x9a, /* adc x0, x1, x2 */
+		0x20, 0x00, 0x02, 0xab, /* adds x0, x1, x2 */
+		0x02, 0x00, 0x00, 0x14, /* b .+8 */
+		0x20, 0x00, 0x02, 0x8b, /* add x0, x1, x2 */
+	};
+	const uint8_t *next = code;
+	size_t remaining = sizeof(code);
+	uint64_t address = 0x1000;
+	const cs_detail *d = insn->detail;
+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
+	    insn->id != AARCH64_INS_ADC || d->regs_read_count != 1 ||
+	    d->regs_read[0] != AARCH64_REG_NZCV || d->regs_write_count ||
+	    d->groups_count)
+		return false;
+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
+	    insn->id != AARCH64_INS_ADDS || d->regs_write_count != 1 ||
+	    d->regs_write[0] != AARCH64_REG_NZCV || !d->aarch64.update_flags ||
+	    d->regs_read_count || d->groups_count)
+		return false;
+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
+	    insn->id != AARCH64_INS_B || d->regs_read_count ||
+	    d->regs_write_count || d->groups_count != 2 ||
+	    d->groups[0] != AARCH64_GRP_JUMP ||
+	    d->groups[1] != AARCH64_GRP_BRANCH_RELATIVE)
+		return false;
+	return cs_disasm_iter(handle, &next, &remaining, &address, insn) &&
+	       insn->id == AARCH64_INS_ADD && !d->regs_read_count &&
+	       !d->regs_write_count && !d->groups_count &&
+	       !d->aarch64.update_flags && remaining == 0;
+}
+
 static bool check_addressing_details(void)
 {
 	static const struct {
@@ -182,7 +258,9 @@ static bool check_addressing_details(void)
 	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
 		goto done;
 	insn = cs_malloc(handle);
-	if (!insn || !check_unused_operand_defaults(handle, insn))
+	if (!insn || !check_register_lists(handle) ||
+	    !check_mapping_prefixes(handle, insn) ||
+	    !check_unused_operand_defaults(handle, insn))
 		goto done;
 	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
 		goto done;

@@ -554,6 +554,13 @@ the AArch64 decoder classifies common little-endian immediate instructions
 without building operands. Text and detail requests, big-endian mode
 and the remaining instruction forms use the ordinary AArch64 decoder.
 
+AArch64 maps the public instruction ID before inspecting the implicit
+register and group lists. If all three lists are empty, there is nothing
+to append. Otherwise the normal append operations preserve existing entries.
+AArch64 and x86 register queries copy the active implicit prefixes before
+appending explicit operands. The unused tails of the output arrays are
+not part of either copy.
+
 The mixed static Linux x86-64 build uses the generated PowerPC
 primary-opcode mask to send ordinary instructions directly to the
 32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
