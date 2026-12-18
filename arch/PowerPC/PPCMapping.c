@@ -290,15 +290,6 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 #endif
 }
 
-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-/* Keep the following mixed-library entry points at their measured offsets. */
-__attribute__((used, naked, aligned(1), nouwtable))
-static void PPC_short_metadata_extent(void)
-{
-	__asm__(".space 16");
-}
-#endif
-
 /// Initialize PPCs detail.
 void PPC_init_cs_detail(MCInst *MI)
 {
@@ -758,13 +749,4 @@ void PPC_insert_detail_op_imm_at(MCInst *MI, unsigned index, int64_t Val,
 	PPC_inc_op_count(MI);
 }
 
-#endif
-
-#ifdef CAPSTONE_PPC_DETAIL_SLOT_LAYOUT
-/* The checked slot is reused within an update. Keep later decoders at
- * their existing offsets in the measured mixed Clang link. */
-static __attribute__((used, naked, aligned(1))) void PPC_mapping_padding(void)
-{
-	__asm__(".space 80");
-}
 #endif
