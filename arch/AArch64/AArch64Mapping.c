@@ -924,9 +924,17 @@ static void AArch64_add_not_defined_ops(MCInst *MI, const SStream *OS)
 void AArch64_set_instr_map_data(MCInst *MI)
 {
 	map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
+#ifndef CAPSTONE_DIET
+	if (!MI->flat_insn->detail)
+		return;
+	const insn_map *row = &aarch64_insns[MCInst_getOpcode(MI)];
+	/* Generated lists are zero-terminated. An empty row appends nothing. */
+	if (!(row->regs_use[0] | row->regs_mod[0] | row->groups[0]))
+		return;
 	map_implicit_reads(MI, aarch64_insns);
 	map_implicit_writes(MI, aarch64_insns);
 	map_groups(MI, aarch64_insns);
+#endif
 }
 
 
