@@ -144,18 +144,15 @@ void PPC_check_updates_cr0(MCInst *MI)
 #endif // CAPSTONE_DIET
 }
 
+#ifndef CAPSTONE_DIET
 /// Parses and adds the branch predicate information and the BH field.
 static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
-				      size_t BytesLen)
+				      size_t BytesLen, ppc_insn_form form)
 {
-	if (!detail_is_set(MI))
-		return;
-#ifndef CAPSTONE_DIET
 	CS_ASSERT_RET(MI && Bytes);
 	if (BytesLen < 4)
 		return;
 
-	ppc_insn_form form = ppc_insns[MI->Opcode].suppl_info.ppc.form;
 	bool b_form = ppc_is_b_form(form);
 	if (!(b_form || form == PPC_INSN_FORM_XLFORM_2))
 		return;
@@ -209,8 +206,8 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 		PPC_get_detail(MI)->bc.bh = PPC_BH_NOT_PREDICTABLE;
 		break;
 	}
-#endif // CAPSTONE_DIET
 }
+#endif // CAPSTONE_DIET
 
 #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
 __attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
@@ -258,6 +255,35 @@ static void PPC_set_short_metadata(MCInst *MI)
 }
 #endif
 
+#ifndef CAPSTONE_DIET
+#ifdef PPC_MIXED_SHORT_METADATA
+/* Keep branch parsing and register saves off the ID-only path. */
+__attribute__((noinline))
+#endif
+static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
+{
+	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
+	/* Empty rows append nothing, including to a partially filled record. */
+	if (row->regs_use[0] | row->regs_mod[0] | row->groups[0]) {
+#ifdef PPC_MIXED_SHORT_METADATA
+		PPC_set_short_metadata(MI);
+#else
+		map_implicit_reads(MI, ppc_insns);
+		map_implicit_writes(MI, ppc_insns);
+		map_groups(MI, ppc_insns);
+#endif
+	}
+	const ppc_insn_form form = row->suppl_info.ppc.form;
+	/* The cache can outlive CS_OPT_DETAIL. Only derive predicates and CR0
+	 * while the option is active, as in the individual checks. */
+	if (detail_is_set(MI)) {
+		PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
+		PPC_check_updates_cr0(MI);
+	}
+	PPC_get_detail(MI)->format = form;
+}
+#endif
+
 void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 {
 #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
@@ -265,39 +291,11 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 #else
 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
 #endif
-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
-	if (!MI->flat_insn->detail)
-		return;
-#endif
-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-	if (!MI->flat_insn->detail)
-		return;
-	PPC_set_short_metadata(MI);
-#else
-	map_implicit_reads(MI, ppc_insns);
-	map_implicit_writes(MI, ppc_insns);
-	map_groups(MI, ppc_insns);
-#endif
-	PPC_add_branch_predicates(MI, Bytes, BytesLen);
-	PPC_check_updates_cr0(MI);
-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
-	PPC_get_detail(MI)->format = ppc_insns[MI->Opcode].suppl_info.ppc.form;
-#else
-	const ppc_suppl_info *suppl_info = map_get_suppl_info(MI, ppc_insns);
-	if (suppl_info) {
-		PPC_get_detail(MI)->format = suppl_info->form;
-	}
+#ifndef CAPSTONE_DIET
+	if (MI->flat_insn->detail)
+		PPC_map_detail(MI, Bytes, BytesLen);
 #endif
 }
-
-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-/* Keep the following mixed-library entry points at their measured offsets. */
-__attribute__((used, naked, aligned(1), nouwtable))
-static void PPC_short_metadata_extent(void)
-{
-	__asm__(".space 16");
-}
-#endif
 
 /// Initialize PPCs detail.
 void PPC_init_cs_detail(MCInst *MI)
@@ -758,13 +756,4 @@ void PPC_insert_detail_op_imm_at(MCInst *MI, unsigned index, int64_t Val,
 	PPC_inc_op_count(MI);
 }
 
-#endif
-
-#ifdef CAPSTONE_PPC_DETAIL_SLOT_LAYOUT
-/* The checked slot is reused within an update. Keep later decoders at
- * their existing offsets in the measured mixed Clang link. */
-static __attribute__((used, naked, aligned(1))) void PPC_mapping_padding(void)
-{
-	__asm__(".space 80");
-}
 #endif
