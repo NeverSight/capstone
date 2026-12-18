@@ -551,8 +551,11 @@ decoder. Instructions requesting text or detail use the existing path.
 
 When text and details are disabled in the mixed static x86-64 build,
 the AArch64 decoder classifies common little-endian immediate instructions
-without building operands. Text and detail requests, big-endian mode
-and the remaining instruction forms use the ordinary AArch64 decoder.
+without building operands. Compare-and-branch and test-and-branch share
+one opcode table indexed by register width and branch kind. B.cond uses
+the same public ID mapping as the full decoder; BC.cond keeps its feature
+check in the full decoder. Text and detail requests, big-endian mode in
+this build and the remaining forms use the ordinary AArch64 decoder.
 
 AArch64 maps the public instruction ID before inspecting the implicit
 register and group lists. If all three lists are empty, there is nothing

@@ -943,25 +943,33 @@ void AArch64_set_instr_map_data(MCInst *MI)
  * scan, the table's internal opcode suffices for the normal public mapper. */
 static unsigned scanImmediateOpcode(uint32_t word)
 {
-	if ((word & 0x7c000000) == 0x14000000)
-		return word >> 31 ? AArch64_BL : AArch64_B;
-	if ((word & 0x1f000000) == 0x10000000)
-		return word >> 31 ? AArch64_ADRP : AArch64_ADR;
-	if ((word & 0x7e000000) == 0x34000000) {
-		static const unsigned opcodes[2][2] = {
-			{ AArch64_CBZW, AArch64_CBNZW },
-			{ AArch64_CBZX, AArch64_CBNZX },
+	const unsigned top = word >> 24;
+	if ((top & 0x7c) == 0x14)
+		return top >> 7 ? AArch64_BL : AArch64_B;
+	if ((top & 0x7c) == 0x34) {
+		/* Bit 31 selects the register width; bits 25:24 select
+		 * compare/test and zero/nonzero. */
+		static const uint16_t opcodes[2][4] = {
+			{ AArch64_CBZW, AArch64_CBNZW, AArch64_TBZW,
+			  AArch64_TBNZW },
+			{ AArch64_CBZX, AArch64_CBNZX, AArch64_TBZX,
+			  AArch64_TBNZX },
 		};
-		return opcodes[word >> 31][(word >> 24) & 1];
+		return opcodes[top >> 7][top & 3];
 	}
+	if ((top & 0x1f) == 0x10)
+		return top >> 7 ? AArch64_ADRP : AArch64_ADR;
 	if ((word & 0x1f800000) == 0x11000000) {
 		static const unsigned opcodes[8] = {
 			AArch64_ADDWri,	 AArch64_ADDSWri, AArch64_SUBWri,
 			AArch64_SUBSWri, AArch64_ADDXri,  AArch64_ADDSXri,
 			AArch64_SUBXri,	 AArch64_SUBSXri,
 		};
-		return opcodes[word >> 29];
+		return opcodes[top >> 5];
 	}
+	/* Bit 4 selects BC.cond, which requires a feature check. */
+	if (top == 0x54)
+		return (word & 0x10) ? 0 : AArch64_Bcc;
 	return 0;
 }
 #endif

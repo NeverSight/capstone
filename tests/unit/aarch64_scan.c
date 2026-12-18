@@ -68,6 +68,16 @@ static bool check_mode(cs_mode mode)
 		0x3500001f,
 		0xb4000021,
 		0xb5fffffe,
+		/* TBZ/TBNZ: W/X, bits 0, 31, 32 and 63, Rt including ZR. */
+		0x36000000,
+		0x37fffffe,
+		0xb604001f,
+		0xb7ffffff,
+		/* B.cond: both displacement signs and all condition bits set. */
+		0x54000000,
+		0x547fffee,
+		0x54800001,
+		0x54ffffef,
 		/* Immediate arithmetic, both widths, with flags, SP/ZR and LSL. */
 		0x117fffff,
 		0x3100001f,
@@ -79,6 +89,13 @@ static bool check_mode(cs_mode mode)
 		0xf17fffff,
 	};
 	static const uint32_t others[] = {
+		/* BC.cond and adjacent non-B.cond encodings must fall back. */
+		0x54000010,
+		0x54ffffff,
+		0x55000000,
+		0x56000000,
+		0xd4000001,
+		/* Other decoder classes and an unallocated word. */
 		0x12000001,
 		0x11800000,
 		0xd503201f,
