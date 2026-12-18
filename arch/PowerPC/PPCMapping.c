@@ -144,18 +144,17 @@ void PPC_check_updates_cr0(MCInst *MI)
 #endif // CAPSTONE_DIET
 }
 
+#ifndef CAPSTONE_DIET
 /// Parses and adds the branch predicate information and the BH field.
 static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
-				      size_t BytesLen)
+				      size_t BytesLen, ppc_insn_form form)
 {
 	if (!detail_is_set(MI))
 		return;
-#ifndef CAPSTONE_DIET
 	CS_ASSERT_RET(MI && Bytes);
 	if (BytesLen < 4)
 		return;
 
-	ppc_insn_form form = ppc_insns[MI->Opcode].suppl_info.ppc.form;
 	bool b_form = ppc_is_b_form(form);
 	if (!(b_form || form == PPC_INSN_FORM_XLFORM_2))
 		return;
@@ -209,8 +208,8 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 		PPC_get_detail(MI)->bc.bh = PPC_BH_NOT_PREDICTABLE;
 		break;
 	}
-#endif // CAPSTONE_DIET
 }
+#endif // CAPSTONE_DIET
 
 #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
 __attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
@@ -265,28 +264,21 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 #else
 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
 #endif
-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
+#ifndef CAPSTONE_DIET
 	if (!MI->flat_insn->detail)
 		return;
-#endif
-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-	if (!MI->flat_insn->detail)
-		return;
+#ifdef PPC_MIXED_SHORT_METADATA
 	PPC_set_short_metadata(MI);
 #else
 	map_implicit_reads(MI, ppc_insns);
 	map_implicit_writes(MI, ppc_insns);
 	map_groups(MI, ppc_insns);
 #endif
-	PPC_add_branch_predicates(MI, Bytes, BytesLen);
+	const ppc_insn_form form =
+		ppc_insns[MCInst_getOpcode(MI)].suppl_info.ppc.form;
+	PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
 	PPC_check_updates_cr0(MI);
-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
-	PPC_get_detail(MI)->format = ppc_insns[MI->Opcode].suppl_info.ppc.form;
-#else
-	const ppc_suppl_info *suppl_info = map_get_suppl_info(MI, ppc_insns);
-	if (suppl_info) {
-		PPC_get_detail(MI)->format = suppl_info->form;
-	}
+	PPC_get_detail(MI)->format = form;
 #endif
 }
 
