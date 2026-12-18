@@ -35,6 +35,59 @@ static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
 	return true;
 }
 
+static bool check_branch_forms(csh handle, cs_insn *insn)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	static const uint8_t code[] = {
+		0x41, 0x82, 0x00, 0x08, /* beq */
+		0x4e, 0x80, 0x00, 0x20, /* blr */
+		0x7c, 0x43, 0x22, 0x14, /* add */
+	};
+	const uint8_t *next = code;
+	size_t size = sizeof(code);
+	uint64_t address = 0x1000;
+	const cs_ppc *ppc = &insn->detail->ppc;
+	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
+	    !ppc_is_b_form(ppc->format) || ppc->bc.bo != 12 || ppc->bc.bi != 2)
+		return false;
+	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
+	    ppc->format != PPC_INSN_FORM_XLFORM_2 || ppc->bc.bo != 20 ||
+	    ppc->bc.bi != 0 || ppc->bc.bh != PPC_BH_SUBROUTINE_RET)
+		return false;
+	return cs_disasm_iter(handle, &next, &size, &address, insn) &&
+	       size == 0 && ppc->format == PPC_INSN_FORM_XOFORM_1 &&
+	       ppc->bc.bh == PPC_BH_INVALID && ppc->bc.bi == UINT8_MAX;
+}
+
+static bool check_cr0_lists(csh handle, cs_insn *insn)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	static const uint8_t code[] = {
+		0x7c, 0x43, 0x22, 0x15, /* add. */
+		0x7c, 0x43, 0x26, 0x15, /* addo. */
+		0x7c, 0x43, 0x24, 0x15, /* addco. */
+		0x7c, 0x43, 0x22, 0x14, /* add */
+	};
+	static const uint16_t writes[] = { PPC_REG_CARRY, PPC_REG_XER,
+					   PPC_REG_CR0 };
+	const uint8_t *next = code;
+	size_t size = sizeof(code);
+	uint64_t address = 0x1000;
+	const cs_detail *detail = insn->detail;
+	for (unsigned int n = 1; n <= 3; ++n) {
+		if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
+		    detail->regs_write_count != n || !detail->ppc.update_cr0 ||
+		    memcmp(detail->regs_write, writes + (3 - n),
+			   n * sizeof(*writes)))
+			return false;
+	}
+	return cs_disasm_iter(handle, &next, &size, &address, insn) && !size &&
+	       !detail->ppc.update_cr0 && !detail->regs_write_count &&
+	       insn->id == PPC_INS_ADD;
+}
+
 int main(void)
 {
 	csh handle;
@@ -46,7 +99,8 @@ int main(void)
 		return 1;
 	}
 	cs_insn *insn = cs_malloc(handle);
-	bool ok = insn &&
+	bool ok = insn && check_branch_forms(handle, insn) &&
+		  check_cr0_lists(handle, insn) &&
 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
 		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
 		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
