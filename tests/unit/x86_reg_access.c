@@ -607,6 +607,61 @@ static bool check_vector_compare_flags(void)
 	return true;
 }
 
+static bool check_mov_access(csh handle, cs_mode mode, bool att)
+{
+	const uint16_t base = mode == CS_MODE_32 ? X86_REG_EAX : X86_REG_RAX;
+	const uint16_t index = mode == CS_MODE_32 ? X86_REG_ECX : X86_REG_RCX;
+	const struct {
+		uint8_t code[7], size, nread;
+		uint16_t reads[3];
+	} cases[] = {
+		{ { 0x8b, 0x10 }, 2, 1, { base } },
+		{ { 0x8b, 0x14, 0x00 }, 3, 1, { base } },
+		{ { 0x8b, 0x14, 0x08 }, 3, 2, { base, index } },
+		{ { 0x64, 0x8b, 0x10 }, 3, 2, { X86_REG_FS, base } },
+		{ { 0x8b, 0x14, 0x25, 4, 0, 0, 0 }, 7, 0, { 0 } },
+		/* Both operands of a store contribute to the read list. */
+		{ { 0x89, 0x10 },
+		  2,
+		  2,
+		  { att ? X86_REG_EDX : base, att ? base : X86_REG_EDX } },
+		{ { 0x89, 0x14, 0x08 },
+		  3,
+		  3,
+		  { att ? X86_REG_EDX : base, att ? base : index,
+		    att ? index : X86_REG_EDX } },
+	};
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		const bool store = cases[i].code[0] == 0x89;
+		// Intel lists the destination first, AT&T the source.
+		const unsigned mem_op = store ? att : !att;
+		cs_insn *insn = NULL;
+		if (cs_disasm(handle, cases[i].code, cases[i].size, 0, 1,
+			      &insn) != 1)
+			return false;
+		cs_regs reads, writes;
+		uint8_t nr, nw;
+		const cs_x86 *x86 = &insn->detail->x86;
+		const bool ok =
+			insn->id == X86_INS_MOV &&
+			insn->size == cases[i].size && x86->op_count == 2 &&
+			x86->operands[mem_op].type == X86_OP_MEM &&
+			cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
+				CS_ERR_OK &&
+			nr == cases[i].nread &&
+			(store ? nw == 0 :
+				 nw == 1 && writes[0] == X86_REG_EDX) &&
+			!memcmp(reads, cases[i].reads, nr * sizeof(reads[0]));
+		cs_free(insn, 1);
+		if (!ok) {
+			fprintf(stderr, "MOV access: mode=%u AT&T=%u case=%u\n",
+				mode, att, i);
+			return false;
+		}
+	}
+	return true;
+}
+
 static bool check_scalar_segment_reads(void)
 {
 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
@@ -632,6 +687,11 @@ static bool check_scalar_segment_reads(void)
 			if (att && err == CS_ERR_X86_ATT)
 				continue;
 			if (err) {
+				ok = false;
+				break;
+			}
+			if (modes[mode] != CS_MODE_16 &&
+			    !check_mov_access(h, modes[mode], att)) {
 				ok = false;
 				break;
 			}
