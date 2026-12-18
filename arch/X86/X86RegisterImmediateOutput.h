@@ -22,7 +22,13 @@ static inline void writeUnsignedRegisterImmediate(
 					((uint32_t)raw[3] << 24);
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
+#ifdef X86_MIXED_REGISTER_IMMEDIATE
+	/* B8+r has one opcode byte and optionally a REX prefix. */
+	memcpy(insn->bytes, code, 2);
+	memcpy(insn->bytes + offset, raw, imm_size);
+#else
 	memcpy(insn->bytes, code, insn->size);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));

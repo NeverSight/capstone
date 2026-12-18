@@ -10,7 +10,36 @@
 	!defined(_WIN32_WCE)
 #include "X86SimpleOutput.h"
 
-#include "X86UnsignedImmediate.h"
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#include "../../MathExtras.h"
+#define X86_MIXED_REGISTER_IMMEDIATE
+#endif
+#include "X86RegisterImmediateOutput.h"
+#undef X86_MIXED_REGISTER_IMMEDIATE
+
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* The generated PUSH row has just an immediate. ALU and shift rows
+ * have a register followed by an immediate. Skip the temporary register
+ * operand normally written in the last slot. */
+static inline void writeImmediateDetail(cs_detail *detail,
+					const struct X86SimpleOutput *row,
+					uint8_t opcode, uint8_t rex,
+					uint8_t modrm, uint16_t reg,
+					bool has_reg)
+{
+	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
+	cs_x86_op *ops = detail->x86.operands;
+	ops[0].size = row->ops[0].size;
+	ops[0].access = (cs_ac_type)row->ops[0].access;
+	if (has_reg) {
+		ops[0].type = X86_OP_REG;
+		ops[0].reg = (x86_reg)reg;
+		ops[1].size = row->ops[1].size;
+		ops[1].access = (cs_ac_type)row->ops[1].access;
+	}
+}
+#endif
 
 static void writePushImmediate(cs_insn *insn, const uint8_t *code,
 			       const struct X86SimpleOutput *row, bool wide,
@@ -29,7 +58,14 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
 	}
 	*insn_size = insn->size = length;
 	insn->id = row->id;
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	if (imm8)
+		memcpy(insn->bytes, code, 2);
+	else
+		memcpy(insn->bytes, code, 5);
+#else
 	memcpy(insn->bytes, code, length);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -39,14 +75,17 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
 	writeUnsignedImmediate(out,
 			       value < 0 ? (uint64_t)-value : (uint64_t)value);
 	if (insn->detail) {
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+		writeImmediateDetail(insn->detail, row, code[0], 0, 0, 0,
+				     false);
+#else
 		X86_writeSimpleDetail(insn->detail, row, code[0], 0, 0, 0, 0);
+#endif
 		cs_x86_op *op = &insn->detail->x86.operands[0];
 		op->type = X86_OP_IMM;
 		op->imm = value;
 	}
 }
-
-#include "X86RegisterImmediateOutput.h"
 
 /* The /digit selects the same flags and register access as the corresponding
  * ALU register pair. The immediate's public width follows the destination. */
@@ -78,7 +117,17 @@ static void writeRegisterImmediate(cs_insn *insn,
 			  (uint64_t)(negative ? -immediate : immediate);
 	insn->id = row->id;
 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	/* All admitted forms have at least three bytes. Without REX,
+	 * the last byte of this copy overlaps the immediate. */
+	memcpy(insn->bytes, code, 3);
+	if (imm32)
+		memcpy(insn->bytes + offset, code + offset, 4);
+	else
+		insn->bytes[offset] = code[offset];
+#else
 	memcpy(insn->bytes, code, insn->size);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -90,8 +139,13 @@ static void writeRegisterImmediate(cs_insn *insn,
 		*out++ = '-';
 	writeUnsignedImmediate(out, value);
 	if (insn->detail) {
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+		writeImmediateDetail(insn->detail, row, opcode, rex, modrm,
+				     reg->reg, true);
+#else
 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
 				      reg->reg, 0);
+#endif
 		cs_x86 *x = &insn->detail->x86;
 		x->operands[1].type = X86_OP_IMM;
 		x->operands[1].imm = logical && !wide ?

@@ -11,6 +11,26 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
 		return out + 1;
 	} else {
 		static const char digits[] = "0123456789abcdef";
+#ifdef X86_MIXED_REGISTER_IMMEDIATE
+		/* Count once and write pairs backwards into the final buffer.
+		 * An odd leading nibble needs just one digit. */
+		memcpy(out, "0x", 2);
+		if (value < 16) {
+			out[2] = digits[value];
+			return out + 3;
+		}
+		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
+		char *const end = out + 2 + count;
+		char *dst = end;
+		while (value >= 16) {
+			*--dst = digits[value & 15];
+			*--dst = digits[(value >> 4) & 15];
+			value >>= 8;
+		}
+		if (value)
+			*--dst = digits[value];
+		return end;
+#else
 		char temp[16], *end = temp + sizeof(temp), *start = end;
 		uint64_t n = value;
 		do {
@@ -20,6 +40,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
 		memcpy(out, "0x", 2);
 		memcpy(out + 2, start, end - start);
 		return out + 2 + (end - start);
+#endif
 	}
 }
 

@@ -313,11 +313,9 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
 #if defined(__GNUC__)
 __attribute__((always_inline))
 #endif
-static inline void X86_fillSimpleDetail(cs_detail *detail,
-					 const struct X86SimpleOutput *row,
-					 uint8_t opcode, uint8_t rex,
-					 uint8_t modrm, uint16_t first,
-					 uint16_t second)
+static inline void
+X86_fillSimpleMetadata(cs_detail *detail, const struct X86SimpleOutput *row,
+		       uint8_t opcode, uint8_t rex, uint8_t modrm)
 {
 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
@@ -335,6 +333,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
 	x86->encoding.imm_offset = row->imm_offset;
 	x86->encoding.imm_size = row->imm_size;
 	x86->op_count = row->operand_count;
+}
+
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline void X86_fillSimpleDetail(cs_detail *detail,
+					 const struct X86SimpleOutput *row,
+					 uint8_t opcode, uint8_t rex,
+					 uint8_t modrm, uint16_t first,
+					 uint16_t second)
+{
+	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
+	cs_x86 *x86 = &detail->x86;
 	for (unsigned i = 0; i < x86->op_count; ++i) {
 		cs_x86_op *op = &x86->operands[i];
 		op->type = X86_OP_REG;
