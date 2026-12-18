@@ -158,6 +158,22 @@ void map_add_implicit_write(MCInst *MI, uint32_t Reg);
 void map_add_implicit_read(MCInst *MI, uint32_t Reg);
 void map_remove_implicit_write(MCInst *MI, uint32_t Reg);
 
+#ifndef CAPSTONE_DIET
+/* Copy only the active prefix, in pairs and at most one leading element. */
+static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+					 uint8_t count)
+{
+	while (count) {
+		if (count == 1) {
+			dst[0] = src[0];
+			return;
+		}
+		count -= 2;
+		memcpy(dst + count, src + count, 2 * sizeof(*src));
+	}
+}
+#endif
+
 void map_implicit_reads(MCInst *MI, const insn_map *imap);
 
 void map_implicit_writes(MCInst *MI, const insn_map *imap);

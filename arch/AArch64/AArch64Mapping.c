@@ -1232,22 +1232,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
 			uint8_t *regs_read_count, cs_regs regs_write,
 			uint8_t *regs_write_count)
 {
-	uint8_t i;
-	uint8_t read_count, write_count;
-	cs_aarch64 *aarch64 = &(insn->detail->aarch64);
+	const cs_detail *detail = insn->detail;
+	const cs_aarch64 *aarch64 = &detail->aarch64;
+	uint8_t read_count = detail->regs_read_count;
+	uint8_t write_count = detail->regs_write_count;
 
-	read_count = insn->detail->regs_read_count;
-	write_count = insn->detail->regs_write_count;
-
-	// implicit registers
-	memcpy(regs_read, insn->detail->regs_read,
-	       read_count * sizeof(insn->detail->regs_read[0]));
-	memcpy(regs_write, insn->detail->regs_write,
-	       write_count * sizeof(insn->detail->regs_write[0]));
+	if (read_count | write_count) {
+		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
+		copyImplicitRegisters(regs_write, detail->regs_write,
+				      write_count);
+	}
 
 	// explicit registers
-	for (i = 0; i < aarch64->op_count; i++) {
-		cs_aarch64_op *op = &(aarch64->operands[i]);
+	for (uint8_t i = 0; i < aarch64->op_count; i++) {
+		const cs_aarch64_op *op = &aarch64->operands[i];
 		switch ((int)op->type) {
 		case AARCH64_OP_REG:
 			if ((op->access & CS_AC_READ) &&
@@ -1276,7 +1274,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
 				regs_read[read_count] = (uint16_t)op->mem.index;
 				read_count++;
 			}
-			if ((insn->detail->writeback) &&
+			if (detail->writeback &&
 			    (op->mem.base != AARCH64_REG_INVALID) &&
 			    !arr_exist_inline(regs_write, write_count,
 					      op->mem.base)) {

@@ -12015,20 +12015,6 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
 	return insn_ops[i].access;
 }
 
-/* Copy only the active prefix, in pairs and at most one leading element. */
-static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
-					 uint8_t count)
-{
-	while (count) {
-		if (count == 1) {
-			dst[0] = src[0];
-			return;
-		}
-		count -= 2;
-		memcpy(dst + count, src + count, 2 * sizeof(*src));
-	}
-}
-
 static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
 				     unsigned int id)
 {
