@@ -577,7 +577,9 @@ build described above, fresh detail records copy short implicit
 register and group lists from the decoded instruction's mapping row.
 Long lists or lists with existing entries use the common append helpers.
 Group order, branch predicates and condition-register updates follow the
-same mapping.
+same mapping. For register and immediate operands, the generated access
+is final when there are no operand ties. With ties, both ends still use
+the shared access adjustment.
 
 The single-record x86 scan fallback in this configuration reuses the
 batch reader's generated F2/F3 mandatory-prefix plans for AMD64.

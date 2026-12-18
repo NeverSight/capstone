@@ -662,6 +662,16 @@ void PPC_set_detail_op_mem(MCInst *MI, unsigned OpNum, uint64_t Val,
 	op->access = map_get_op_access(MI, OpNum);
 }
 
+/* With no ties the generated access needs no adjustment. */
+static inline cs_ac_type PPC_value_access(const MCInst *MI, unsigned OpNum)
+{
+#ifndef CAPSTONE_DIET
+	if (!MI->tied_op_idx_size)
+		return (cs_ac_type)map_indexed_operand(MI, OpNum)->access;
+#endif
+	return map_get_op_access(MI, OpNum);
+}
+
 /// Adds a register PPC operand at position OpNum and increases the op_count by
 /// one.
 void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
@@ -675,7 +685,7 @@ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
 	op->type = PPC_OP_REG;
 	op->reg = Reg;
-	op->access = map_get_op_access(MI, OpNum);
+	op->access = PPC_value_access(MI, OpNum);
 	PPC_inc_op_count(MI);
 }
 
@@ -692,7 +702,7 @@ void PPC_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
 	op->type = PPC_OP_IMM;
 	op->imm = Imm;
-	op->access = map_get_op_access(MI, OpNum);
+	op->access = PPC_value_access(MI, OpNum);
 	PPC_inc_op_count(MI);
 }
 

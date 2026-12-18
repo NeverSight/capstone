@@ -4,6 +4,7 @@
 #include <capstone/capstone.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../cs_priv.h"
 
 static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
 {
@@ -88,6 +89,57 @@ static bool check_cr0_lists(csh handle, cs_insn *insn)
 	       insn->id == PPC_INS_ADD;
 }
 
+/* Make the immediate a tying source and the destination a tied register.
+ * A decoder callback can supply ties even on a plain ADDI. */
+static Disasm_t ordinary;
+
+static bool decode_with_tie(csh handle, const uint8_t *code, size_t length,
+			    MCInst *mi, uint16_t *size, uint64_t address,
+			    void *info)
+{
+	if (!ordinary(handle, code, length, mi, size, address, info))
+		return false;
+	MCInst_recordTiedOperand(mi, 2, 0);
+	return true;
+}
+
+static bool check_value_access(csh handle, cs_insn *insn)
+{
+	/* addi r2, r3, -1 */
+	static const uint8_t bytes[] = { 0x38, 0x43, 0xff, 0xff };
+	cs_struct *state = (cs_struct *)(uintptr_t)handle;
+	ordinary = state->disasm;
+	const bool diet = cs_support(CS_SUPPORT_DIET);
+	for (unsigned i = 0; i < 3; ++i) {
+		const bool tied = i == 1;
+		const uint8_t *code = bytes;
+		size_t length = sizeof(bytes);
+		uint64_t address = 0x1000;
+		state->disasm = tied ? decode_with_tie : ordinary;
+		bool ok =
+			cs_disasm_iter(handle, &code, &length, &address, insn);
+		state->disasm = ordinary;
+		if (!ok || length || insn->id != PPC_INS_ADDI)
+			return false;
+		const cs_ppc *ppc = &insn->detail->ppc;
+		const cs_ppc_op *op = ppc->operands;
+		const cs_ac_type rw = CS_AC_READ | CS_AC_WRITE;
+		if (ppc->op_count != 3 || op[0].type != PPC_OP_REG ||
+		    op[0].reg != PPC_REG_R2 || op[1].type != PPC_OP_REG ||
+		    op[1].reg != PPC_REG_R3 || op[2].type != PPC_OP_IMM ||
+		    op[2].imm != -1 ||
+		    op[0].access != (diet ? CS_AC_INVALID :
+				     tied ? rw :
+					    CS_AC_WRITE) ||
+		    op[1].access != (diet ? CS_AC_INVALID : CS_AC_READ) ||
+		    op[2].access != (diet ? CS_AC_INVALID :
+				     tied ? rw :
+					    CS_AC_READ))
+			return false;
+	}
+	return true;
+}
+
 int main(void)
 {
 	csh handle;
@@ -101,6 +153,7 @@ int main(void)
 	cs_insn *insn = cs_malloc(handle);
 	bool ok = insn && check_branch_forms(handle, insn) &&
 		  check_cr0_lists(handle, insn) &&
+		  check_value_access(handle, insn) &&
 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
 		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
 		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
