@@ -3107,17 +3107,4 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
 	insert_op(MI, index, op);
 }
 
-#ifdef CAPSTONE_AARCH64_DETAIL_LAYOUT
-/* Keep decoder entry offsets in the mixed Clang 18 link after shortening
- * the operand writers. */
-static __attribute__((used, naked, aligned(4))) void AArch64_mapping_padding(void)
-{
-#if defined(__aarch64__)
-	__asm__(".space 204");
-#else
-	__asm__(".space 192");
-#endif
-}
-#endif
-
 #endif
