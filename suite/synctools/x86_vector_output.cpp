@@ -1810,8 +1810,20 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 		const unsigned header = 3 + (prefix != 0);
 		unsigned memory_plan = 0;
 		for (unsigned op = 0; op < 256; ++op) {
-			const bool immediate = ((prefix == 0x66 || word_shuffle) && op == 0x70) ||
-					       (!prefix && op == 0xc6);
+			const bool packed_att = compact_att && prefix == 0x66;
+			const bool immediate =
+				((prefix == 0x66 || word_shuffle) &&
+				 op == 0x70) ||
+				((!prefix || packed_att) && op == 0xc6);
+			// Both register and memory forms already have direct plans in
+			// X86ATT32Record. A register plan alone does not cover a load.
+			if (packed_att &&
+			    (op == 0xe5 || op == 0xeb || op == 0xf5 ||
+			     op == 0xfd || op == 0xfe))
+				continue;
+			const bool packed_extra = packed_att &&
+						  (op == 0x74 || op == 0x75 ||
+						   op == 0x7c || op == 0xd0);
 			constexpr unsigned packed_integer[] = {
 				0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
 				0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d,
@@ -1835,8 +1847,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
 			const bool xmm_half = !scalar && prefix != 0xf3 && (op & 0xfa) == 0x12;
 			const bool xmm_dword = prefix == 0x66 && (op & 0xef) == 0x6e;
 			const bool memory_only = xmm_half || xmm_dword;
-			const bool existing = immediate || integer || packed_float ||
-					      scalar_float || move_quad || move_full;
+			const bool existing = immediate || packed_extra || integer ||
+					      packed_float || scalar_float || move_quad || move_full;
 			if (compact_att && memory_only) {
 				plans[family][op] = uint8_t(0x80 | ++memory_plan);
 				continue;

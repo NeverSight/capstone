@@ -1,10 +1,17 @@
 /* Capstone Disassembly Engine */
 /* SPDX-License-Identifier: BSD-3-Clause */
+#ifndef X86_ATT32_LEGACY_MEMORY
 	if (!plan)
 		return false;
+#endif
 	const unsigned modrm = code[header - 1];
 	const unsigned mod = modrm >> 6, rm = modrm & 7;
-	const bool memory = mod != 3, sib = memory && rm == 4;
+#ifdef X86_ATT32_LEGACY_MEMORY
+	const bool memory = X86_ATT32_LEGACY_MEMORY;
+#else
+	const bool memory = mod != 3;
+#endif
+	const bool sib = memory && rm == 4;
 	const bool absolute = !mod && rm == 5;
 	const struct X86ATT32LegacyRow *row = &X86_ATT32_RECORD_ROWS[plan][memory];
 	const unsigned offset = header + sib;
@@ -30,17 +37,42 @@
 
 	insn->id = row->id;
 	*length = insn->size = (uint16_t)extent;
+#if defined(X86_ATT32_LEGACY_MEMORY) && !X86_ATT32_LEGACY_MEMORY
+	memcpy(insn->bytes, code, header);
+	if (row->immediate)
+		insn->bytes[header] = immediate;
+#else
 	memcpy(insn->bytes, code, extent);
+#endif
 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->op_str, 0, sizeof(insn->op_str));
 	char *out = insn->op_str;
 	if (row->immediate) {
 		*out++ = '$';
+#ifdef X86_ATT32_LEGACY_MEMORY
+		out = writeVectorImmediateByte(out, immediate);
+#else
 		out = writeUnsignedImmediate(out, immediate);
+#endif
 		memcpy(out, ", ", 2);
 		out += 2;
 	}
+#if defined(X86_ATT32_LEGACY_MEMORY) && X86_ATT32_LEGACY_MEMORY
+	if (row->store) {
+		*out++ = '%';
+		out = writeVectorRegister(out, 0, field);
+		memcpy(out, ", ", 2);
+		out += 2;
+	}
+	out = absolute ? writeUnsignedImmediate(out, (uint32_t)disp) :
+			 writeATTMemoryAddress(out, base, index, scale, false, disp);
+	if (!row->store) {
+		memcpy(out, ", ", 2);
+		out[2] = '%';
+		writeVectorRegister(out + 3, 0, field);
+	}
+#else
 	for (unsigned i = 0; i < 2; ++i) {
 		if (i) {
 			memcpy(out, ", ", 2);
@@ -66,6 +98,7 @@
 #endif
 		}
 	}
+#endif
 	if (insn->detail) {
 		cs_detail *detail = insn->detail;
 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
@@ -92,6 +125,11 @@
 			imm->size = row->sizes[0];
 			imm->access = (cs_ac_type)row->access[0];
 		}
+#if defined(X86_ATT32_LEGACY_MEMORY) && X86_ATT32_LEGACY_MEMORY && \
+	defined(__clang__)
+		/* Both operand orders share the same memory detail construction. */
+#pragma clang loop unroll(disable)
+#endif
 		for (unsigned i = 0; i < 2; ++i) {
 			const unsigned pos = i + row->immediate;
 			cs_x86_op *op = &x86->operands[pos];
