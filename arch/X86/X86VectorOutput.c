@@ -628,6 +628,18 @@ CAPSTONE_INTERNAL
 	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
 					 regs);
 }
+
+CAPSTONE_INTERNAL
+__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
+			  uint16_t *insn_size,
+			  const struct X86SimpleRegister *regs, bool wide)
+{
+	(void)regs;
+	(void)wide;
+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+	return writeVexRegisterOutput(code, size, insn, insn_size, prefix);
+}
 #endif
 #endif
 #endif

@@ -114,7 +114,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
 	if (code[prefix + 1] < 0xc0)
 		return prefix == 2 &&
 		       writeVex32Memory(code, size, insn, insn_size);
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	if (!X86_writeAdmittedVector32(code, size, insn, insn_size, NULL, true))
+#else
 	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
+#endif
 		return false;
 	if (insn->detail) {
 		insn->detail->x86.rex = 0;

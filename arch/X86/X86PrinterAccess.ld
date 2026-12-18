@@ -467,5 +467,10 @@ SECTIONS
     *(.cs_x86_amd64_scatter_text)
     *(.cs_x86_amd64_scatter_rodata)
   }
+  /* Keep i386 register dispatch separate from shared vector readers. */
+  .cs_x86_pe32_vex_register :
+  {
+    *(.cs_x86_pe32_vex_register_text)
+  }
 }
 INSERT AFTER .bss;

@@ -90,6 +90,14 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
 		      bool wide);
 
 #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+/* Same reader ABI as X86_writeVectorOutput. The i386 caller checked
+ * VEX length, prefix and register ModR/M. Only the shared register
+ * writer may decide the map, width and any trailing immediate. */
+CAPSTONE_INTERNAL bool
+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
+			  uint16_t *insn_size,
+			  const struct X86SimpleRegister *regs, bool wide);
+
 /* The Intel AMD64 iterator checked the live options and hooks. */
 CAPSTONE_INTERNAL bool
 X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
