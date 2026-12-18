@@ -234,10 +234,17 @@ standalone register queries retain their existing external calls. Queries keep
 their unsigned width and empty lists require no array access. Architecture
 mapping functions still own insertion order and duplicate handling.
 
-x86 register-access queries skip empty implicit-register copies and assign
-single entries directly. Longer lists retain the existing bounded `memcpy`.
-The read list is copied before the write list; explicit-operand insertion,
-duplicate handling, and unused output entries keep their existing behavior.
+x86 register-access queries copy implicit reads before writes. They copy
+pairs from the end of each active list and assign a remaining first entry
+directly. The common one- and two-write cases use fixed-size copies.
+With both implicit lists empty, a leading register needs no duplicate check.
+A leading memory operand without a segment or index contributes at most
+one base read. Both cases advance the operand pointer and reduce the number
+left to visit. The regular loop handles all other operands, including complex
+addresses in the first position. It checks explicit registers, bases and
+indices against the corresponding output list before appending them. Segment
+reads are appended without this check. Insertion order and unused output
+entries are unchanged.
 
 RISC-V's generated instruction mapping includes every opcode in order, including
 pseudo instructions. `RISCV_get_insn_id` indexes that original table directly;
