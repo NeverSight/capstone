@@ -853,7 +853,8 @@ void ARM_set_instr_map_data(MCInst *MI)
 	map_groups(MI, arm_insns);
 }
 
-#if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN)
+#if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN) || \
+	defined(CAPSTONE_ARM_SCAN_OPCODES)
 #ifdef ARM_MIXED_A32_SCAN
 __attribute__((always_inline)) inline
 #endif
@@ -894,11 +895,52 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 }
 #endif
 
+#if defined(ARM_MIXED_A32_SCAN) || defined(CAPSTONE_ARM_SCAN_OPCODES)
+static inline unsigned thumbScanOpcode(const uint8_t *code)
+{
+	static const uint16_t opcodes[32]
+#ifdef ARM_MIXED_A32_SCAN
+		__attribute__((section(".cs_thumb_mixed_scan_rodata")))
+#endif
+		= {
+		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
+		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
+		[0x09] = ARM_tLDRpci,
+		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
+		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
+		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
+		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
+		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
+	};
+	return opcodes[code[1] >> 3];
+}
+#endif
+
 bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 			MCInst *instr, uint16_t *size, uint64_t address,
 			void *info)
 {
-#ifdef ARM_GNU_MIXED_SCAN
+#ifdef CAPSTONE_ARM_SCAN_OPCODES
+	/* Stateless scans need only the generated ID. Predicate state,
+	 * soft failures and all other modes stay with the full decoder. */
+	const cs_struct *h = instr->csh;
+	if (h->no_text && !h->detail_opt && !instr->flat_insn->detail &&
+	    h->disasm == ARM_getInstruction) {
+		const cs_mode mode = h->mode & ~CS_MODE_V8;
+		unsigned opcode = 0;
+		if (mode == CS_MODE_ARM && code_len >= 4)
+			opcode = armScanImmediateOpcode(code);
+		else if (mode == CS_MODE_THUMB && code_len >= 2 &&
+			 !h->ITBlock.size && !h->VPTBlock.size)
+			opcode = thumbScanOpcode(code);
+		if (opcode) {
+			MCInst_setOpcode(instr, opcode);
+			ARM_set_instr_map_data(instr);
+			*size = mode == CS_MODE_ARM ? 4 : 2;
+			return true;
+		}
+	}
+#elif defined(ARM_GNU_MIXED_SCAN)
 	if (instr->csh->no_text && !instr->flat_insn->detail &&
 	    (instr->csh->mode & ~CS_MODE_V8) == CS_MODE_ARM &&
 	    instr->csh->disasm == ARM_getInstruction && code_len >= 4) {
@@ -941,20 +983,9 @@ static __attribute__((nouwtable, section(".cs_thumb_mixed_scan_text"))) bool
 getThumbScanInstruction(csh handle, const uint8_t *code, size_t code_len,
 			MCInst *instr, uint16_t *size, uint64_t address, void *info)
 {
-	static const uint16_t opcodes[32]
-		__attribute__((section(".cs_thumb_mixed_scan_rodata"))) = {
-		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
-		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
-		[0x09] = ARM_tLDRpci,
-		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
-		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
-		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
-		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
-		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
-	};
 	if (code_len >= 2 && !instr->flat_insn->detail &&
 	    !instr->csh->ITBlock.size && !instr->csh->VPTBlock.size) {
-		const unsigned opcode = opcodes[code[1] >> 3];
+		const unsigned opcode = thumbScanOpcode(code);
 		if (opcode) {
 			MCInst_setOpcode(instr, opcode);
 			ARM_set_instr_map_data(instr);
