@@ -178,6 +178,51 @@ static bool test_concat2_appends(void)
 	return result == 0;
 }
 
+static int markup_hook(char *out, size_t size, const char *fmt, va_list ap)
+{
+	if (strcmp(fmt, "%s") != 0)
+		return -1;
+	return snprintf(out, size, "[%s]", va_arg(ap, const char *));
+}
+
+static bool test_markup_text(void)
+{
+	const char *tags[] = { "", "<imm:" };
+	const size_t offsets[] = { 0, 3, SSTREAM_BUF_LEN - 2,
+				   SSTREAM_BUF_LEN - 1, SSTREAM_BUF_LEN };
+	cs_vsnprintf_t saved = cs_vsnprintf;
+	bool ok = true;
+	for (unsigned hook = 0; hook < 2; ++hook) {
+		cs_vsnprintf = hook ? markup_hook : saved_formatter;
+		for (unsigned flags = 0; flags < 8; ++flags) {
+			for (size_t i = 0; i < ARR_SIZE(offsets); ++i) {
+				for (size_t t = 0; t < ARR_SIZE(tags); ++t) {
+					SStream expected, actual;
+					memset(&expected, 0xa5,
+					       sizeof(expected));
+					expected.index = offsets[i];
+					expected.is_closed = (flags & 1) != 0;
+					expected.markup_stream = (flags & 2) !=
+								 0;
+					expected.prefixed_by_markup =
+						(flags & 4) != 0;
+					expected.unsigned_num = false;
+					memcpy(&actual, &expected,
+					       sizeof(actual));
+					SStream_concat(&expected, "%s",
+						       tags[t]);
+					SStream_concatMarkupText(&actual,
+								 tags[t]);
+					ok &= !memcmp(&actual, &expected,
+						      sizeof(actual));
+				}
+			}
+		}
+	}
+	cs_vsnprintf = saved;
+	return ok;
+}
+
 static void overflow_SStream_concat0(SStream *OS, bool *returned_in_time)
 {
 	char buf[SSTREAM_BUF_LEN + 1] = { 0 };
@@ -998,6 +1043,86 @@ bool test_printint16()
 	return true;
 }
 
+/* Compare to the original format strings even at the truncation boundary.
+ * A custom formatter must still see the 32-bit argument and conversion. */
+static unsigned integer32_calls;
+static char integer32_format[16];
+
+static int integer32_hook(char *out, size_t size, const char *fmt, va_list ap)
+{
+	++integer32_calls;
+	snprintf(integer32_format, sizeof(integer32_format), "%s", fmt);
+	return vsnprintf(out, size, fmt, ap);
+}
+
+static bool test_integer32_appends(void)
+{
+	const int32_t values[] = { INT32_MIN, -10, -9, -1, 0, 9, 10, INT32_MAX };
+	for (unsigned mode = 0; mode < 3; ++mode) {
+		for (size_t i = 0; i < ARR_SIZE(values); ++i) {
+			const int32_t v = values[i];
+			const bool negative = !mode && v < 0;
+			const uint32_t magnitude = negative ? 0u - (uint32_t)v :
+							      (uint32_t)v;
+			const bool hex = magnitude > HEX_THRESHOLD;
+			const char *fmt =
+				negative ? (hex ? "-0x%" PRIx32 : "-%" PRIu32) :
+				hex	 ? "0x%" PRIx32 :
+				mode	 ? "%" PRIu32 :
+					   "%" PRId32;
+			for (size_t room = 0; room <= 12; ++room) {
+				for (unsigned markup = 0; markup < 2;
+				     ++markup) {
+					SStream actual = { 0 };
+					actual.index =
+						SSTREAM_BUF_LEN - 1 - room;
+					memset(actual.buffer, 'x',
+					       actual.index);
+					actual.unsigned_num = mode == 1;
+					actual.markup_stream = markup;
+					actual.prefixed_by_markup = markup;
+					SStream reference = actual;
+					if (!mode && !negative && !hex)
+						SStream_concat(&reference, fmt,
+							       v);
+					else
+						SStream_concat(&reference, fmt,
+							       magnitude);
+					if (mode == 2)
+						printUInt32(&actual,
+							    (uint32_t)v);
+					else
+						printInt32(&actual, v);
+					if (actual.index != reference.index ||
+					    memcmp(actual.buffer,
+						   reference.buffer,
+						   sizeof(actual.buffer)))
+						return false;
+				}
+			}
+			cs_opt_mem mem = { malloc, calloc, realloc, free,
+					   integer32_hook };
+			SStream out = { 0 };
+			out.unsigned_num = mode == 1;
+			integer32_calls = 0;
+			if (cs_option(0, CS_OPT_MEM, (uintptr_t)&mem) !=
+			    CS_ERR_OK)
+				return false;
+			if (mode == 2)
+				printUInt32(&out, (uint32_t)v);
+			else
+				printInt32(&out, v);
+			mem.vsnprintf = saved_formatter;
+			if (cs_option(0, CS_OPT_MEM, (uintptr_t)&mem) !=
+				    CS_ERR_OK ||
+			    integer32_calls != 1 ||
+			    strcmp(integer32_format, fmt))
+				return false;
+		}
+	}
+	return true;
+}
+
 bool test_printint32()
 {
 	printf("Test test_printint32\n");
@@ -1634,6 +1759,7 @@ int main()
 	if (cs_support(CS_SUPPORT_DIET))
 		return result && test_diet_appends() ? 0 : -1;
 	result &= test_markup_os();
+	result &= test_markup_text();
 	result &= test_overflow_check();
 	result &= test_truncating_appends();
 	result &= test_aliased_appends();
@@ -1649,6 +1775,7 @@ int main()
 	result &= test_dec64_custom_formatter();
 	result &= test_printint8();
 	result &= test_printint16();
+	result &= test_integer32_appends();
 	result &= test_printint32();
 	result &= test_printint64();
 	result &= test_printint32_bang();

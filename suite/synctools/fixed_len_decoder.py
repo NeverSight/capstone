@@ -469,7 +469,7 @@ def riscv_scan_opcodes(nodes, decoders, extension_majors):
 
     rows = [[resolve(major, f) for f in range(8)] for major in range(32)]
     require(max(max(row) for row in rows) <= 0xffff, "RISC-V scan opcode exceeds table width")
-    return "\n".join(["#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES)",
+    return "\n".join(["#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)",
                       "#ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES",
                       '__attribute__((section(".cs_riscv_mixed_scan_rodata")))',
                       "#endif",
@@ -503,6 +503,7 @@ def main():
         counts = []
         extension_majors = 0
         ppc_extension_majors = 0
+        thumb16_prefixes = set()
         for name, body in tables:
             encoded_width = int(name[-2:])
             require(encoded_width in inputs, "Unsupported instruction width")
@@ -518,6 +519,8 @@ def main():
             if arch == "RISCV" and encoded_width == 32 and name != "DecoderTable32":
                 for opcode_prefix in observable_field_values(nodes, 0, 7):
                     extension_majors |= 1 << (opcode_prefix >> 2)
+            if arch == "ARM" and encoded_width == 16:
+                thumb16_prefixes.update(observable_field_values(nodes, 11, 5))
             if arch == "PowerPC" and name != "DecoderTable32":
                 if encoded_width == 64:
                     # The first word in memory occupies bits 63:32, for either endianness.
@@ -539,6 +542,12 @@ def main():
             output.append(
                 f"#define RISCV_EXTENSION_MAJORS UINT32_C(0x{extension_majors:08x})"
             )
+        if arch == "ARM":
+            # Only skip tables when no Decode or TryDecode is reachable,
+            # even if every feature predicate is allowed to take either edge.
+            require(bool(thumb16_prefixes), "Missing Thumb halfword decoder")
+            limit = (max(thumb16_prefixes) + 1) << 11
+            output.append(f"#define ARM_THUMB16_LIMIT 0x{limit:04x}u")
         if arch == "PowerPC":
             output.append(
                 f"#define PPC_EXTENSION_MAJORS UINT64_C(0x{ppc_extension_majors:016x})"

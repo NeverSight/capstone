@@ -13,11 +13,13 @@
 #endif
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
+#ifdef X86_VECTOR_TOKENS_ONLY
+#define X86_VECTOR_REGISTER_TOKENS
+#include "X86GenVectorOutput.inc"
+#endif
 #include "X86VectorRegisterOutput.h"
 
-#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
 #include "X86PlainEvexRegisterImpl.h"
-#undef X86_PLAIN_EVEX_UNSUPPORTED
 
 #include "X86GenEvexRipMemory.inc"
 

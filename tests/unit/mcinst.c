@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+// Exercise the mixed ARM and AArch64 mapping shortcut in every build.
+#define CAPSTONE_SKIP_EMPTY_TIES 1
+#define CAPSTONE_AARCH64_INLINE_SLOT 1
 #include "../../MCInst.h"
 #include "../../MCInstPrinter.h"
+#include "../../Mapping.h"
 #include "../../cs_priv.h"
 #include <limits.h>
 #include <stdio.h>
@@ -10,6 +14,14 @@
 static bool check_ties(const MCInst *MI, uint64_t tied, uint64_t tying)
 {
 	for (unsigned i = 0; i < MAX_MC_OPS; ++i) {
+		const bool adjusted = ((tied | tying) >> i) & 1;
+		if (mapping_operand_access(MI, i, CS_AC_READ) !=
+			    (adjusted ? CS_AC_READ_WRITE : CS_AC_READ) ||
+		    mapping_operand_access(MI, i, CS_AC_WRITE) !=
+			    (adjusted ? CS_AC_READ_WRITE : CS_AC_WRITE)) {
+			fprintf(stderr, "Unexpected access at operand %u\n", i);
+			return false;
+		}
 		if (MCInst_opIsTied(MI, i) != !!(tied & (UINT64_C(1) << i)) ||
 		    MCInst_opIsTying(MI, i) != !!(tying & (UINT64_C(1) << i))) {
 			fprintf(stderr,
@@ -18,6 +30,29 @@ static bool check_ties(const MCInst *MI, uint64_t tied, uint64_t tying)
 		}
 	}
 	return true;
+}
+
+static bool test_checked_slot(void)
+{
+	MCInst MI;
+	cs_detail detail = { 0 };
+	cs_insn insn = { 0 };
+	MCInst_Init(&MI, CS_ARCH_AARCH64);
+	MI.flat_insn = &insn;
+	if (AArch64_get_detail_op(&MI, 0))
+		return false;
+	insn.detail = &detail;
+	detail.aarch64.op_count = 1;
+	if (AArch64_get_detail_op(&MI, -2) ||
+	    AArch64_get_detail_op(&MI, -1) != detail.aarch64.operands ||
+	    AArch64_get_detail_op(&MI, NUM_AARCH64_OPS - 2) !=
+		    &detail.aarch64.operands[NUM_AARCH64_OPS - 1] ||
+	    AArch64_get_detail_op(&MI, NUM_AARCH64_OPS - 1))
+		return false;
+	detail.aarch64.op_count = NUM_AARCH64_OPS;
+	return AArch64_get_detail_op(&MI, 0) == NULL &&
+	       AArch64_get_detail_op(&MI, -1) ==
+		       &detail.aarch64.operands[NUM_AARCH64_OPS - 1];
 }
 
 static bool test_operand_constraint_bounds(void)
@@ -260,6 +295,10 @@ static bool check_operands(bool registers_first, bool x86_private)
 
 int main(void)
 {
+	if (!test_checked_slot()) {
+		fprintf(stderr, "Unexpected AArch64 detail slot\n");
+		return 1;
+	}
 	return test_operand_constraint_bounds() && check_init_metadata() &&
 			       check_x86_init_metadata() &&
 			       test_tie_membership() && test_alias_lookup() &&

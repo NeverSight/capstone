@@ -4,10 +4,12 @@
 #include "../../cs_priv.h"
 #include "X86Disassembler.h"
 
+#ifndef CS_X86_WORD_EVEX
 #pragma clang section text = ".cs_x86_single_scan_text" rodata = ".cs_x86_single_scan_rodata"
 
 #define X86_EVEX_SCAN_RODATA ".cs_x86_single_scan_rodata"
 #define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
+#endif
 #define X86_EVEX_BATCH_PACKED
 #define X86_EVEX_SCAN_PACKED_RESULT
 #include "X86EvexScanPlan.h"
@@ -176,6 +178,7 @@ static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
 	return fma ? fma : readPlainEvexPublicRecord64(code, size);
 }
 
+#ifndef CS_X86_WORD_EVEX
 CAPSTONE_INTERNAL bool
 __real_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
 					 size_t size, MCInst *instr, uint16_t *length,
@@ -203,17 +206,25 @@ __wrap_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
 		ud, code, size, instr, length, opcode);
 }
 
-#ifdef X86_AMD64_EARLY_BARE_SCAN
-extern CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256];
+#endif
 
+#if defined(X86_AMD64_EARLY_BARE_SCAN) || defined(CS_X86_WORD_EVEX)
 /* The caller checked an unprefixed AMD64 EVEX instruction and six bytes. */
+#ifdef CS_X86_WORD_EVEX
+CAPSTONE_INTERNAL uint32_t X86_readWordEvexScan(const uint8_t *code, size_t size)
+#else
 CAPSTONE_INTERNAL __attribute__((section(".cs_x86_early_evex_scan_text"))) uint32_t
 X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+#endif
 {
-	const unsigned map = code[1] & 15;
-	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+	if (!X86_plainEvexMap(code))
 		return 0;
+#ifdef CS_X86_WORD_EVEX
+	/* A miss must let the ordinary iterator own extension dispatch. */
+	return readEvexPublicScan(code, size);
+#else
 	const uint32_t record = readEvexPublicScan(code, size);
 	return record ? record : X86_EARLY_EVEX_CANONICAL;
+#endif
 }
 #endif

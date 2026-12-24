@@ -81,6 +81,24 @@ bool X86_getInstructionScanResult(csh handle, const uint8_t *code,
 				  size_t code_len, cs_insn *insn,
 				  X86ScanResult *result);
 
+#if defined(X86_AMD64_EARLY_BARE_SCAN) || defined(CS_X86_WORD_EVEX)
+extern CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256];
+
+/* Leave source extensions to the ordinary iterator, even when an
+ * encoding also matches an entry in a plain EVEX output table. */
+static inline bool X86_plainEvexMap(const uint8_t *code)
+{
+	const unsigned map = code[1] & 15;
+	return map >= 1 && map <= 3 &&
+	       !(X86_evex_feature_maps[code[4]] & (1u << map));
+}
+#endif
+
+#ifdef CS_X86_WORD_EVEX
+/* A bare 64-bit EVEX scan with at least six bytes. Zero means decline. */
+CAPSTONE_INTERNAL uint32_t X86_readWordEvexScan(const uint8_t *code, size_t size);
+#endif
+
 #ifdef X86_AMD64_EARLY_BARE_SCAN
 /* Real records have a length of at least six and a nonzero ID. */
 enum { X86_EARLY_EVEX_CANONICAL = 1 };

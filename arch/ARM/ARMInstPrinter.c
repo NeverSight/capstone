@@ -88,7 +88,20 @@ static inline void printRegImmShift(MCInst *MI, SStream *O,
 		SStream_concat0(O, " ");
 		if (getUseMarkup())
 			SStream_concat0(O, "<imm:");
-		SStream_concat(O, "%s%d", "#", translateShiftImm(ShImm));
+		unsigned amount = translateShiftImm(ShImm);
+#if defined(CAPSTONE_ARM_NATIVE_FORMAT) && !defined(CAPSTONE_DIET) && \
+	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+	!defined(_WIN32_WCE)
+		/* Shift counts are decimal even above HEX_THRESHOLD. Keep a
+		 * single formatted append for callbacks and markup closure. */
+		if (cs_vsnprintf == cs_default_vsnprintf && !O->markup_stream &&
+		    amount <= 32) {
+			SStream_concat1(O, '#');
+			SStream_concat_dec64(O, amount, false);
+		} else
+#endif
+			SStream_concat(O, "%s%d", "#", amount);
 		if (getUseMarkup())
 			SStream_concat0(O, ">");
 	}
@@ -106,9 +119,10 @@ static inline void printConditionCode(SStream *O, ARMCC_CondCodes cc)
 
 static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
 {
-	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_PredicateOperand, OpNum);
 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
 		MCInst_getOperand(MI, (OpNum)));
+	if (map_fill_detail_ops(MI) && detail_is_set(MI))
+		ARM_set_predicate_detail(MI, ARM_OP_GROUP_PredicateOperand, CC);
 	// Handle the undefined 15 CC value here for printing so we don't abort().
 	if ((unsigned)CC == 15)
 		SStream_concat0(O, "<und>");
@@ -126,7 +140,12 @@ static void printRegName(SStream *OS, unsigned RegNo)
 	 * generic formatter still owns custom callbacks and full streams. */
 	if (cs_vsnprintf == cs_default_vsnprintf && !getUseMarkup() &&
 	    OS->index < SSTREAM_BUF_LEN - 1 && name && name[0]) {
-		SStream_concat0(OS, name);
+		if (name[1] && !name[2])
+			SStream_concat0_small(OS, name, 2);
+		else if (name[1] && name[2] && !name[3])
+			SStream_concat0_small(OS, name, 3);
+		else
+			SStream_concat0(OS, name);
 		return;
 	}
 	SStream_concat2(OS, markup("<reg:"), name);
@@ -139,12 +158,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
 
 static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 {
-#ifdef CAPSTONE_ARM_ONLY
-	const bool add_detail = detail_is_set(MI);
-#else
-	const bool add_detail = true;
-#endif
-	if (add_detail)
+	if (map_fill_detail_ops(MI))
 		ARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);
 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
 	if (MCOperand_isReg(Op)) {
@@ -1051,7 +1065,7 @@ static inline void printThumbAddrModeImm5SOperand(MCInst *MI, unsigned Op,
 	printRegName(O, MCOperand_getReg(MO1));
 	unsigned ImmOffs = MCOperand_getImm(MO2);
 	if (ImmOffs) {
-		SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+		SStream_concat2(O, ", ", markup("<imm:"));
 		printUInt32Bang(O, ImmOffs * Scale);
 		SStream_concat0(O, markup(">"));
 	}
@@ -1171,11 +1185,11 @@ DEFINE_printAddrModeImm12Operand(true);
 		if (OffImm == INT32_MIN) \
 			OffImm = 0; \
 		if (isSub) { \
-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+			SStream_concat2(O, ", ", markup("<imm:")); \
 			printInt32Bang(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+			SStream_concat2(O, ", ", markup("<imm:")); \
 			printInt32Bang(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} \
@@ -1213,11 +1227,11 @@ DEFINE_printT2AddrModeImm8Operand(false);
 		if (OffImm == INT32_MIN) \
 			OffImm = 0; \
 		if (isSub) { \
-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+			SStream_concat2(O, ", ", markup("<imm:")); \
 			printInt32Bang(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+			SStream_concat2(O, ", ", markup("<imm:")); \
 			printInt32Bang(O, OffImm); \
 			SStream_concat0(O, markup(">")); \
 		} \
@@ -1240,7 +1254,7 @@ static inline void printT2AddrModeImm0_1020s4Operand(MCInst *MI, unsigned OpNum,
 	SStream_concat0(O, "[");
 	printRegName(O, MCOperand_getReg(MO1));
 	if (MCOperand_getImm(MO2)) {
-		SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+		SStream_concat2(O, ", ", markup("<imm:"));
 		printInt64Bang(O, (int32_t)(MCOperand_getImm(MO2) * 4));
 		SStream_concat0(O, markup(">"));
 	}
@@ -1404,7 +1418,7 @@ static inline void printModImmOperand(MCInst *MI, unsigned OpNum, SStream *O)
 static inline void printFBits16(MCInst *MI, unsigned OpNum, SStream *O)
 {
 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_FBits16, OpNum);
-	SStream_concat(O, "%s%s", markup("<imm:"), "#");
+	SStream_concat2(O, markup("<imm:"), "#");
 	SStream_concat(O, "%" PRIu32,
 		       (uint32_t)(16 - MCOperand_getImm(MCInst_getOperand(
 					       MI, (OpNum)))));
@@ -1414,7 +1428,7 @@ static inline void printFBits16(MCInst *MI, unsigned OpNum, SStream *O)
 static inline void printFBits32(MCInst *MI, unsigned OpNum, SStream *O)
 {
 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_FBits32, OpNum);
-	SStream_concat(O, "%s%s", markup("<imm:"), "#");
+	SStream_concat2(O, markup("<imm:"), "#");
 	printInt64(O, 32 - MCOperand_getImm(MCInst_getOperand(MI, (OpNum))));
 	SStream_concat0(O, markup(">"));
 }

@@ -773,19 +773,6 @@ static void AddThumb1SBit(MCInst *MI, bool InITBlock)
 		       MCOperand_CreateReg1(MI, (InITBlock ? 0 : ARM_CPSR)));
 }
 
-static bool isVectorPredicable(unsigned Opcode)
-{
-	const MCInstrDesc *Desc = MCInstrDesc_get(Opcode, ARMDescs.Insts,
-						  ARR_SIZE(ARMDescs.Insts));
-	const MCOperandInfo *OpInfo = Desc->OpInfo;
-	unsigned short NumOps = Desc->NumOperands;
-	for (unsigned i = 0; i < NumOps; ++i) {
-		if (ARM_isVpred(OpInfo[i].OperandType))
-			return true;
-	}
-	return false;
-}
-
 // Most Thumb instructions don't have explicit predicates in the
 // encoding, but rather get their predicates from IT context.  We need
 // to fix up the predicate operands using this context information as a
@@ -837,59 +824,53 @@ DecodeStatus AddThumbPredicate(MCInst *MI)
 		break;
 	}
 
-	// Warn on non-VPT predicable instruction in a VPT block and a VPT
-	// predicable instruction in an IT block
-	if ((!isVectorPredicable(MCInst_getOpcode(MI)) &&
-	     VPTBlock_instrInVPTBlock(&(MI->csh->VPTBlock))) ||
-	    (isVectorPredicable(MCInst_getOpcode(MI)) &&
-	     ITBlock_instrInITBlock(&(MI->csh->ITBlock))))
+	// Locate both predicates in the full descriptor. Some operands are
+	// implicit: a predicate past the decoded operands is appended instead.
+	const MCInstrDesc *Desc = MCInstrDesc_get(
+		MCInst_getOpcode(MI), ARMDescs.Insts, ARR_SIZE(ARMDescs.Insts));
+	const MCOperandInfo *OpInfo = Desc->OpInfo;
+	const unsigned NumOps = Desc->NumOperands;
+	unsigned Pred = NumOps, VPred = NumOps;
+	for (unsigned i = 0; i < NumOps; ++i) {
+		if (Pred == NumOps && MCOperandInfo_isPredicate(&OpInfo[i]))
+			Pred = i;
+		if (VPred == NumOps && ARM_isVpred(OpInfo[i].OperandType))
+			VPred = i;
+	}
+	const bool InIT = ITBlock_instrInITBlock(&MI->csh->ITBlock);
+	const bool InVPT = VPTBlock_instrInVPTBlock(&MI->csh->VPTBlock);
+	if (VPred == NumOps ? InVPT : InIT)
 		S = MCDisassembler_SoftFail;
 
 	// If we're in an IT/VPT block, base the predicate on that.  Otherwise,
 	// assume a predicate of AL.
 	unsigned CC = ARMCC_AL;
 	unsigned VCC = ARMVCC_None;
-	if (ITBlock_instrInITBlock(&(MI->csh->ITBlock))) {
+	if (InIT) {
 		CC = ITBlock_getITCC(&(MI->csh->ITBlock));
 		ITBlock_advanceITState(&(MI->csh->ITBlock));
-	} else if (VPTBlock_instrInVPTBlock(&(MI->csh->VPTBlock))) {
+	} else if (InVPT) {
 		VCC = VPTBlock_getVPTPred(&(MI->csh->VPTBlock));
 		VPTBlock_advanceVPTState(&(MI->csh->VPTBlock));
 	}
-	const MCInstrDesc *Desc = MCInstrDesc_get(
-		MCInst_getOpcode(MI), ARMDescs.Insts, ARR_SIZE(ARMDescs.Insts));
-
-	const MCOperandInfo *OpInfo = Desc->OpInfo;
-	unsigned short NumOps = Desc->NumOperands;
-
-	unsigned i;
-	for (i = 0; i < NumOps; ++i) {
-		if (MCOperandInfo_isPredicate(&OpInfo[i]) ||
-		    i == MCInst_getNumOperands(MI))
-			break;
-	}
-
-	if (MCInst_isPredicable(Desc)) {
-		MCInst_insert0(MI, i, MCOperand_CreateImm1(MI, (CC)));
-
-		if (CC == ARMCC_AL)
-			MCInst_insert0(MI, i + 1,
-				       MCOperand_CreateReg1(MI, (0)));
-		else
-			MCInst_insert0(MI, i + 1,
-				       MCOperand_CreateReg1(MI, (ARM_CPSR)));
+	if (Pred != NumOps) {
+		const unsigned Reg = CC == ARMCC_AL ? 0 : ARM_CPSR;
+		if (Pred >= MCInst_getNumOperands(MI)) {
+			MCOperand_CreateImm0(MI, CC);
+			MCOperand_CreateReg0(MI, Reg);
+		} else {
+			MCInst_insert0(MI, Pred, MCOperand_CreateImm1(MI, CC));
+			MCInst_insert0(MI, Pred + 1,
+				       MCOperand_CreateReg1(MI, Reg));
+		}
 	} else if (CC != ARMCC_AL) {
 		Check(&S, MCDisassembler_SoftFail);
 	}
 
-	unsigned VCCPos;
-	for (VCCPos = 0; VCCPos < NumOps; ++VCCPos) {
-		if (ARM_isVpred(OpInfo[VCCPos].OperandType) ||
-		    VCCPos == MCInst_getNumOperands(MI))
-			break;
-	}
-
-	if (isVectorPredicable(MCInst_getOpcode(MI))) {
+	if (VPred != NumOps) {
+		// The scalar insertions above can move the append position.
+		const unsigned Count = MCInst_getNumOperands(MI);
+		const unsigned VCCPos = VPred < Count ? VPred : Count;
 		MCInst_insert0(MI, VCCPos, MCOperand_CreateImm1(MI, (VCC)));
 
 		if (VCC == ARMVCC_None)
@@ -969,8 +950,14 @@ static DecodeStatus getThumbInstruction(csh ud, const uint8_t *Bytes,
 	}
 
 	uint16_t Insn16 = readBytes16(MI, Bytes);
-	DecodeStatus Result = decodeInstruction_2(DecoderTableThumb16, MI,
-						  Insn16, Address, NULL);
+	DecodeStatus Result;
+#ifdef CAPSTONE_ARM_THUMB_WIDTH
+	/* No halfword decoder can reach an operand or predicate update. */
+	if (Insn16 >= ARM_THUMB16_LIMIT)
+		goto wide_thumb;
+#endif
+	Result = decodeInstruction_2(DecoderTableThumb16, MI, Insn16, Address,
+				     NULL);
 	if (Result != MCDisassembler_Fail) {
 		*Size = 2;
 		Check(&Result, AddThumbPredicate(MI));
@@ -1019,6 +1006,9 @@ static DecodeStatus getThumbInstruction(csh ud, const uint8_t *Bytes,
 		return Result;
 	}
 
+#ifdef CAPSTONE_ARM_THUMB_WIDTH
+wide_thumb:
+#endif
 	// We want to read exactly 4 bytes of data.
 	if (BytesLen < 4) {
 		*Size = 0;

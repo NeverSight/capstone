@@ -15,15 +15,15 @@ struct EvexRegisterOutput {
 };
 #include "X86GenPlainEvexRegisterOutput.inc"
 
-/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
 #ifdef X86_PLAIN_EVEX_ATT
-static bool tryATTEvexRegister(
+static bool tryATTEvexRegister(cs_struct *handle, const uint8_t *code,
+			       size_t size, cs_insn *insn, uint16_t *insn_size)
 #else
-bool X86_writePlainEvexRegisters(
+/* Intel callers checked the live output options, callbacks, six-byte
+ * extent, bare EVEX prefix and register ModR/M before entering here. */
+bool X86_writeAdmittedEvexRegisters(const uint8_t *code, size_t size,
+				    cs_insn *insn, uint16_t *insn_size)
 #endif
-cs_struct *handle, const uint8_t *code,
-				 size_t size, cs_insn *insn,
-				 uint16_t *insn_size)
 {
 #ifdef X86_PLAIN_EVEX_ATT
 	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
@@ -44,9 +44,12 @@ cs_struct *handle, const uint8_t *code,
 	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
 	const bool pair = record->order != EVEX_REGISTERS_THREE;
 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
-	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
-	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
+	if ((record->instruction.immediate && size < 7) || (pair && src != 0))
 		return false;
+#ifdef X86_PLAIN_EVEX_ATT
+	if (X86_ATT64_UNSUPPORTED(handle, insn))
+		return false;
+#endif
 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
 	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
 			     (~(unsigned)code[1] & 16);

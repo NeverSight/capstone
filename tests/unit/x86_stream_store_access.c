@@ -44,6 +44,7 @@ static bool check(csh handle, const uint8_t *code, size_t length, bool att,
 	cs_regs reads = { 0 }, writes = { 0 };
 	uint8_t read_count = 0, write_count = 0;
 	bool good = insn->id == X86_INS_MOVNTDQ && insn->size == length &&
+		    !insn->is_alias && !insn->alias_id && !insn->usesAliasDetails &&
 		    x->op_count == 2 && !x->eflags &&
 		    memory->type == X86_OP_MEM && memory->size == 16 &&
 		    memory->access == CS_AC_WRITE &&
@@ -61,9 +62,9 @@ static bool check(csh handle, const uint8_t *code, size_t length, bool att,
 			address == 0x1000 + length;
 	if (!good)
 		fprintf(stderr,
-			"MOVNTDQ access mismatch: att=%u iterator=%u memory=%u value=%u writes=%u\n",
+			"MOVNTDQ record mismatch: att=%u iterator=%u memory=%u value=%u writes=%u alias=%u usesAliasDetails=%u\n",
 			att, iterator, memory->access, value->access,
-			write_count);
+			write_count, insn->is_alias, insn->usesAliasDetails);
 	cs_free(insn, 1);
 	return good;
 }

@@ -682,6 +682,11 @@ public:
         self.check_patching_result(
             StreamOperations(0, "AArch64"),
             source,
+            b'AArch64_printMarkup(O, "<imm:");\n' + suffix,
+        )
+        self.check_patching_result(
+            StreamOperations(0, "PPC"),
+            source,
             b'SStream_concat(O, "%s", markup("<imm:"));\n' + suffix,
         )
 

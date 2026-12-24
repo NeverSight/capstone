@@ -110,6 +110,8 @@ int main(void)
 				    CS_MODE_RISCV_ZICFISS | CS_MODE_RISCV_ZCMP_ZCMT_ZCE;
 	ok &= checkScan(CS_MODE_RISCV32);
 	ok &= checkScan(CS_MODE_RISCV64);
+	ok &= checkScan((cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_C));
+	ok &= checkScan((cs_mode)(CS_MODE_RISCV64 | CS_MODE_RISCV_C));
 	ok &= checkScan((cs_mode)(CS_MODE_RISCV32 | extensions));
 	ok &= checkScan((cs_mode)(CS_MODE_RISCV64 | extensions));
 	cs_free(insn, 1);

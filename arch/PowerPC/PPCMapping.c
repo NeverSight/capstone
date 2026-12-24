@@ -209,19 +209,6 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 }
 #endif // CAPSTONE_DIET
 
-#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-__attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
-static void PPC_set_public_id(MCInst *MI)
-{
-	const unsigned opcode = MCInst_getOpcode(MI);
-	if (opcode < ARR_SIZE(ppc_insns) && ppc_insns[opcode].id == opcode) {
-		MI->flat_insn->id = ppc_insns[opcode].mapid;
-		return;
-	}
-	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
-}
-#endif
-
 #if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
 /* Fresh records typically have at most two entries per list. The ordinary
  * append functions still handle a long row or a partially populated record. */
@@ -286,11 +273,12 @@ static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 
 void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 {
-#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-	PPC_set_public_id(MI);
-#else
-	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
-#endif
+	/* The decoder uses this same opcode-indexed row for implicit effects. */
+	const unsigned opcode = MCInst_getOpcode(MI);
+	if (opcode < ARR_SIZE(ppc_insns) && ppc_insns[opcode].id == opcode)
+		MI->flat_insn->id = ppc_insns[opcode].mapid;
+	else
+		map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
 #ifndef CAPSTONE_DIET
 	if (MI->flat_insn->detail)
 		PPC_map_detail(MI, Bytes, BytesLen);
@@ -330,6 +318,36 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
 #endif
 #endif
 }
+
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+/* These primary opcodes reach unconditional DecoderTable32 leaves.
+ * Their register and immediate fields cannot reject a word. Branches
+ * select the leaf by AA/LK; no prefix or extension table applies. */
+static inline unsigned ppcScanOpcode(const uint8_t *bytes)
+{
+	static const uint16_t primary[64] = {
+		[14] = PPC_ADDI, [15] = PPC_ADDIS, [32] = PPC_LWZ,
+		[34] = PPC_LBZ, [36] = PPC_STW, [38] = PPC_STB,
+		[40] = PPC_LHZ, [42] = PPC_LHA, [44] = PPC_STH,
+	};
+	static const uint16_t branch[2][4] = {
+		{ PPC_gBC, PPC_gBCL, PPC_gBCA, PPC_gBCLA },
+		{ PPC_B, PPC_BL, PPC_BA, PPC_BLA },
+	};
+	const unsigned major = bytes[3] >> 2;
+	if (major == 16 || major == 18)
+		return branch[major == 18][bytes[0] & 3];
+	return primary[major];
+}
+
+unsigned PPC_scanID(const uint8_t *bytes)
+{
+	const unsigned opcode = ppcScanOpcode(bytes);
+	return opcode && ppc_insns[opcode].id == opcode ?
+		       ppc_insns[opcode].mapid :
+		       0;
+}
+#endif
 
 bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
 			MCInst *instr, uint16_t *size, uint64_t address,

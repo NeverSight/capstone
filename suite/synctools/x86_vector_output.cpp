@@ -4037,6 +4037,7 @@ void emit_output(Decoder &decoder, bool scan_only)
 	if (plans.at(0x339)[0][1] == UINT8_MAX ||
 	    plans.at(0x33b)[1][2] == UINT8_MAX)
 		throw std::runtime_error("missing EVEX extract register forms");
+	std::puts("#ifndef X86_VECTOR_TOKENS_ONLY");
 	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
 	std::puts("static const struct VectorOutputRow evex_output_rows[] = {");
 	for (const auto &row : records)
@@ -4063,8 +4064,8 @@ void emit_output(Decoder &decoder, bool scan_only)
 	Decoder padding32(CS_MODE_32);
 	emit_padding_rows(padding32, decoder);
 	emit_legacy_registers(decoder);
+	std::puts("#endif\n#endif");
 	emit_vector_register_tokens(decoder);
-	std::puts("#endif");
 }
 }
 

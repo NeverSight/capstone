@@ -178,9 +178,7 @@ static bool writeATTRoundedRegisters(cs_struct *handle, const uint8_t *code,
 }
 
 #define X86_PLAIN_EVEX_ATT
-#define X86_PLAIN_EVEX_UNSUPPORTED X86_ATT64_UNSUPPORTED
 #include "X86PlainEvexRegisterImpl.h"
-#undef X86_PLAIN_EVEX_UNSUPPORTED
 #undef X86_PLAIN_EVEX_ATT
 #undef X86_ATT_SIMD_MEMORY
 

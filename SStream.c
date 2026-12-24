@@ -613,6 +613,14 @@ void printInt32(SStream *ss, int32_t val)
 		return;
 	}
 	SSTREAM_RETURN_IF_CLOSED(ss);
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* Use the stream's integer writers for the default formatter. Keep
+	 * the 32-bit format strings and promoted arguments for callbacks. */
+	if (cs_vsnprintf == cs_default_vsnprintf) {
+		printInt64(ss, val);
+		return;
+	}
+#endif
 	if (val >= 0) {
 		if (val > HEX_THRESHOLD)
 			SStream_concat(ss, "0x%" PRIx32, val);
@@ -678,6 +686,12 @@ void printUInt32(SStream *ss, uint32_t val)
 {
 	assert(ss);
 	SSTREAM_RETURN_IF_CLOSED(ss);
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	if (cs_vsnprintf == cs_default_vsnprintf) {
+		printUInt64(ss, val);
+		return;
+	}
+#endif
 	if (val > HEX_THRESHOLD)
 		SStream_concat(ss, "0x%x", val);
 	else

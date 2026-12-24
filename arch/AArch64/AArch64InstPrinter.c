@@ -345,7 +345,7 @@ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 			printRegName(O, MCOperand_getReg(Op0));
 			SStream_concat0(O, ", ");
 			printRegName(O, MCOperand_getReg(Op1));
-			SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+			SStream_concat2(O, ", ", markup("<imm:"));
 			printUInt32Bang(O, (Is64Bit ? 64 : 32) -
 						   MCOperand_getImm(Op2));
 			SStream_concat(O, "%s%s%s", markup(">"), ", ",
@@ -380,7 +380,7 @@ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 		printRegName(O, MCOperand_getReg(Op0));
 		SStream_concat0(O, ", ");
 		printRegName(O, MCOperand_getReg(Op1));
-		SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+		SStream_concat2(O, ", ", markup("<imm:"));
 		printInt64Bang(O, MCOperand_getImm(Op2));
 		SStream_concat(O, "%s%s%s", markup(">"), ", ", markup("<imm:"));
 		printInt64Bang(O, MCOperand_getImm(Op3) -
@@ -546,7 +546,7 @@ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 			SStream_concat0(O, "mov ");
 			printRegName(O, MCOperand_getReg(
 						MCInst_getOperand(MI, (0))));
-			SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+			SStream_concat2(O, ", ", markup("<imm:"));
 			printInt64Bang(O, SignExtend64(Value, RegWidth));
 			SStream_concat0(O, markup(">"));
 			if (detail_is_set(MI) && useAliasDetails) {
@@ -584,7 +584,7 @@ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 			SStream_concat0(O, "mov ");
 			printRegName(O, MCOperand_getReg(
 						MCInst_getOperand(MI, (0))));
-			SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+			SStream_concat2(O, ", ", markup("<imm:"));
 			printInt64Bang(O, SignExtend64(Value, RegWidth));
 			SStream_concat0(O, markup(">"));
 			if (detail_is_set(MI) && useAliasDetails) {
@@ -612,7 +612,7 @@ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
 			SStream_concat0(O, "mov ");
 			printRegName(O, MCOperand_getReg(
 						MCInst_getOperand(MI, (0))));
-			SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+			SStream_concat2(O, ", ", markup("<imm:"));
 			printInt64Bang(O, SignExtend64(Value, RegWidth));
 			SStream_concat0(O, markup(">"));
 			if (detail_is_set(MI) && useAliasDetails) {
@@ -1032,7 +1032,7 @@ DEFINE_printMatrix(0);
 		} \
 		*Dot = '\0'; /* Split string */ \
 		char *Suffix = Dot + 1; \
-		SStream_concat(O, "%s%s", Base, (IsVertical ? "v" : "h")); \
+		SStream_concat2(O, Base, (IsVertical ? "v" : "h")); \
 		SStream_concat1(O, '.'); \
 		SStream_concat0(O, Suffix); \
 		cs_mem_free(Base); \
@@ -1074,7 +1074,7 @@ void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 		printRegName(O, Reg);
 	} else if (MCOperand_isImm(Op)) {
 		Op = MCInst_getOperand(MI, (OpNo));
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		printInt64Bang(O, MCOperand_getImm(Op));
 		SStream_concat0(O, markup(">"));
 	} else {
@@ -1086,7 +1086,7 @@ void printImm(MCInst *MI, unsigned OpNo, SStream *O)
 {
 	AArch64_add_cs_detail_0(MI, AArch64_OP_GROUP_Imm, OpNo);
 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
-	SStream_concat(O, "%s", markup("<imm:"));
+	AArch64_printMarkup(O, "<imm:");
 	printInt64Bang(O, MCOperand_getImm(Op));
 	SStream_concat0(O, markup(">"));
 }
@@ -1095,7 +1095,7 @@ void printImmHex(MCInst *MI, unsigned OpNo, SStream *O)
 {
 	AArch64_add_cs_detail_0(MI, AArch64_OP_GROUP_ImmHex, OpNo);
 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
-	SStream_concat(O, "%s", markup("<imm:"));
+	AArch64_printMarkup(O, "<imm:");
 	printInt64Bang(O, MCOperand_getImm(Op));
 	SStream_concat0(O, markup(">"));
 }
@@ -1107,15 +1107,15 @@ void printImmHex(MCInst *MI, unsigned OpNo, SStream *O)
 			MI, CONCAT(AArch64_OP_GROUP_SImm, Size), OpNo, Size); \
 		MCOperand *Op = MCInst_getOperand(MI, (OpNo)); \
 		if (Size == 8) { \
-			SStream_concat(O, "%s", markup("<imm:")); \
+			AArch64_printMarkup(O, "<imm:"); \
 			printInt32Bang(O, MCOperand_getImm(Op)); \
 			SStream_concat0(O, markup(">")); \
 		} else if (Size == 16) { \
-			SStream_concat(O, "%s", markup("<imm:")); \
+			AArch64_printMarkup(O, "<imm:"); \
 			printInt32Bang(O, MCOperand_getImm(Op)); \
 			SStream_concat0(O, markup(">")); \
 		} else { \
-			SStream_concat(O, "%s", markup("<imm:")); \
+			AArch64_printMarkup(O, "<imm:"); \
 			printInt64Bang(O, MCOperand_getImm(Op)); \
 			SStream_concat0(O, markup(">")); \
 		} \
@@ -1129,7 +1129,7 @@ void printPostIncOperand(MCInst *MI, unsigned OpNo, unsigned Imm, SStream *O)
 	if (MCOperand_isReg(Op)) {
 		unsigned Reg = MCOperand_getReg(Op);
 		if (Reg == AArch64_XZR) {
-			SStream_concat(O, "%s", markup("<imm:"));
+			AArch64_printMarkup(O, "<imm:");
 			printUInt64Bang(O, Imm);
 			SStream_concat0(O, markup(">"));
 		} else
@@ -1167,7 +1167,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
 
 		unsigned Shift = AArch64_AM_getShiftValue(
 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum + 1))));
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		SStream_concatUImm32(O, (Val));
 		SStream_concat0(O, markup(">"));
 		if (Shift != 0) {
@@ -1187,7 +1187,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
 			sizeof(T)); \
 		uint64_t Val = \
 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum))); \
-		SStream_concat(O, "%s", markup("<imm:")); \
+		AArch64_printMarkup(O, "<imm:"); \
 		printUInt64Bang(O, (AArch64_AM_decodeLogicalImmediate( \
 					   Val, 8 * sizeof(T)))); \
 		SStream_concat0(O, markup(">")); \
@@ -1244,8 +1244,7 @@ void printArithExtend(MCInst *MI, unsigned OpNum, SStream *O)
 		    ((Dest == AArch64_WSP || Src1 == AArch64_WSP) &&
 		     ExtType == AArch64_AM_UXTW)) {
 			if (ShiftVal != 0) {
-				SStream_concat(O, "%s%s", ", lsl ",
-					       markup("<imm:"));
+				SStream_concat2(O, ", lsl ", markup("<imm:"));
 				printUInt32Bang(O, ShiftVal);
 				SStream_concat0(O, markup(">"));
 			}
@@ -1428,7 +1427,7 @@ void printAMNoIndex(MCInst *MI, unsigned OpNum, SStream *O)
 		AArch64_add_cs_detail_1( \
 			MI, CONCAT(AArch64_OP_GROUP_ImmScale, Scale), OpNum, \
 			Scale); \
-		SStream_concat(O, "%s", markup("<imm:")); \
+		AArch64_printMarkup(O, "<imm:"); \
 		printInt32Bang(O, Scale * MCOperand_getImm(MCInst_getOperand( \
 						  MI, (OpNum)))); \
 		SStream_concat0(O, markup(">")); \
@@ -1464,7 +1463,7 @@ void printUImm12Offset(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
 {
 	MCOperand *MO = MCInst_getOperand(MI, (OpNum));
 	if (MCOperand_isImm(MO)) {
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		SStream_concatUImm32(O, (MCOperand_getImm(MO) * Scale));
 		SStream_concat0(O, markup(">"));
 	} else {
@@ -1479,7 +1478,7 @@ void printAMIndexedWB(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
 
 	printRegName(O, MCOperand_getReg(MCInst_getOperand(MI, (OpNum))));
 	if (MCOperand_isImm(MO1)) {
-		SStream_concat(O, "%s%s", ", ", markup("<imm:"));
+		SStream_concat2(O, ", ", markup("<imm:"));
 		printUInt32Bang(O, MCOperand_getImm(MO1) * Scale);
 		SStream_concat0(O, markup(">"));
 	} else {
@@ -1531,7 +1530,7 @@ void printRPRFMOperand(MCInst *MI, unsigned OpNum, SStream *O)
 			} \
 		} \
 \
-		SStream_concat(O, "%s", markup("<imm:")); \
+		AArch64_printMarkup(O, "<imm:"); \
 		printUInt32Bang(O, (prfop)); \
 		SStream_concat0(O, markup(">")); \
 	}
@@ -1547,7 +1546,7 @@ void printPSBHintOp(MCInst *MI, unsigned OpNum, SStream *O)
 	if (PSB)
 		SStream_concat0(O, PSB->Name);
 	else {
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		SStream_concat1(O, '#');
 		printUInt32Bang(O, (psbhintop));
 		SStream_concat0(O, markup(">"));
@@ -1564,7 +1563,7 @@ void printBTIHintOp(MCInst *MI, unsigned OpNum, SStream *O)
 	if (BTI)
 		SStream_concat0(O, BTI->Name);
 	else {
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		printUInt32Bang(O, (btihintop));
 		SStream_concat0(O, markup(">"));
 	}
@@ -1579,7 +1578,7 @@ static void printFPImmOperand(MCInst *MI, unsigned OpNum, SStream *O)
 			      AArch64_AM_getFPImmFloat(MCOperand_getImm(MO));
 
 	// 8 decimal places are enough to perfectly represent permitted floats.
-	SStream_concat(O, "%s", markup("<imm:"));
+	AArch64_printMarkup(O, "<imm:");
 	SStream_concat(O, "#%.8f", FPImm);
 	SStream_concat0(O, markup(">"));
 }
@@ -2239,7 +2238,7 @@ void printBarrierOption(MCInst *MI, unsigned OpNo, SStream *O)
 	if (Name[0] != '\0')
 		SStream_concat0(O, Name);
 	else {
-		SStream_concat(O, "%s", markup("<imm:"));
+		AArch64_printMarkup(O, "<imm:");
 		printUInt32Bang(O, Val);
 		SStream_concat0(O, markup(">"));
 	}
@@ -2393,7 +2392,7 @@ void printSIMDType10Operand(MCInst *MI, unsigned OpNo, SStream *O)
 			OpNo, Angle, Remainder); \
 		unsigned Val = \
 			MCOperand_getImm(MCInst_getOperand(MI, (OpNo))); \
-		SStream_concat(O, "%s", markup("<imm:")); \
+		AArch64_printMarkup(O, "<imm:"); \
 		SStream_concat(O, "#%" PRId32, \
 			       (int32_t)((Val * Angle) + Remainder)); \
 		SStream_concat0(O, markup(">")); \
@@ -2521,7 +2520,7 @@ DEFINE_isSignedType(uint64_t);
 \
 		if ((UnscaledVal == 0) && \
 		    (AArch64_AM_getShiftValue(Shift) != 0)) { \
-			SStream_concat(O, "%s", markup("<imm:")); \
+			AArch64_printMarkup(O, "<imm:"); \
 			SStream_concat1(O, '#'); \
 			printUInt64(O, (UnscaledVal)); \
 			SStream_concat0(O, markup(">")); \
@@ -2568,7 +2567,7 @@ DEFINE_printImm8OptLsl(uint32_t);
 		else if ((uint16_t)PrintVal == PrintVal) \
 			CONCAT(printImmSVE, T)(PrintVal, O); \
 		else { \
-			SStream_concat(O, "%s", markup("<imm:")); \
+			AArch64_printMarkup(O, "<imm:"); \
 			printUInt64Bang(O, ((uint64_t)PrintVal)); \
 			SStream_concat0(O, markup(">")); \
 		} \
@@ -2657,8 +2656,7 @@ void printSyspXzrPair(MCInst *MI, unsigned OpNum, SStream *O)
 	AArch64_add_cs_detail_0(MI, AArch64_OP_GROUP_SyspXzrPair, OpNum);
 	unsigned Reg = MCOperand_getReg(MCInst_getOperand(MI, (OpNum)));
 
-	SStream_concat(O, "%s%s", getRegisterName(Reg, AArch64_NoRegAltName),
-		       ", ");
+	SStream_concat2(O, getRegisterName(Reg, AArch64_NoRegAltName), ", ");
 	SStream_concat0(O, getRegisterName(Reg, AArch64_NoRegAltName));
 }
 

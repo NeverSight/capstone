@@ -1160,6 +1160,187 @@ a postprinter skips leading spaces and tabs in place and reads through the
 first NUL, since alias rewrites can leave the cursor past the visible text.
 The shared stream API and public output-array clearing are unchanged.
 
+### x86 iterator templates
+
+The optional `CAPSTONE_X86_WORD_TEMPLATES` reader serves `cs_disasm_iter`
+and the private static text iterator. It does not change bulk disassembly,
+the batch scanner, or the semantics of `CS_OPT_TEXT`: turning text off does
+not request decoded operands. A handle reselects its reader after option
+changes. The 32/64-bit tables require Intel syntax and the default ABI and
+detail options. In the eight-backend static build with both options, Clang
+15+ and AT&T enabled, exact 16-bit mode reuses the existing packed reader
+for Intel and AT&T. Check it with `x86_verify 16 --seed=12719`. Its misses
+must call the ordinary iterator, not the word selector. Other configurations
+keep their ordinary 16-bit dispatch. The reader also checks live callbacks and
+mnemonic overrides before entering a template. The scanner is instantiated
+once for ordinary x86 handles and template misses. Other architectures
+enter the shared iterator with scanning disabled, without allocating the
+scanner's frame or probing a template.
+
+`X86WordFields.h` separates the length calculation from output selection.
+For the common case the next cursor depends on the opcode, ModR/M and SIB,
+not on the selected output row. Bare VEX and longer prefixes have their own
+parsers. A short buffer is copied into a zero-filled scratch window; the
+reported length still has to fit the original input. A missing row or a
+failed guard leaves the cursor and record untouched for the original reader.
+The fallback must not reenter the template dispatcher.
+For a common text or detail hit, row validation is the last fallible
+step. The iterator can then advance the cursor before writing operands,
+using the saved input start and address for displacements and targets.
+For one-byte and 0F opcodes, `x86_word_scan` separately projects the
+**output** trees and leaf guards for each REX and ModR/M byte. The plan
+contains the immediate size and a mask selecting only ModR/M bits that
+can change the checked row. A zero choice is a miss; a text-only choice
+must take the full parser for detail. Never infer output validity from
+a scan ID. The generator checks every mask against all 256 choices and
+rejects trees or guards that depend on SIB-varying bits or the deferred
+immediate. The 0F C2 predicate and group 3 still use the full parser.
+In 64-bit mode a separate VEX **output** projection covers map, opcode,
+W, L, pp and memory/register form. Only choices that select the same
+checked, fixed-size row for every vvvv, or that accept only encoded
+vvvv=1111 for direct output, may bypass the tree. Dynamic register and
+immediate guards still take the full reader. For two registers followed
+by memory, the generator can prove a fixed six-piece text sequence, three
+ordinary value slots and an index/scale plus displacement patch. Only
+a non-short VEX choice uses the no-slots bit for this shape. All other
+extra detail patches and special text take the full reader. The extension bits come from the REX table without its two
+presence bits. Never treat a VEX prefix as an actual REX prefix.
+The writer uses the actual SIB and immediate to fill output fields.
+Without a SIB, clear the whole SIB record including padding.
+A direct non-memory detail row whose final two slots are empty needs
+only its first two fragments, their patches and the optional number.
+Both the primary and VEX projections encode this property and the
+all-four-slots-empty case in the selected 16-bit entry. The low 13 bits
+are the row index. The generator checks that every omitted patch targets
+the spare operand, that both text tables start with an empty entry and
+that register forms have no address fields to emit. It also proves that
+these short rows never index a slot with the low immediate byte. They
+read any number from the original input without first adding that byte
+to the word used for register selection. No slots does not
+mean no operands: copy the operand image, write the number and format it
+as usual. No patch may leave a nonzero spare operand.
+Rows requiring additional operands still use the full writer.
+
+On little-endian AArch64 with NEON and the standard detail layout, pack
+the common register and group fields and their surrounding clear bytes
+into ten complete vectors. The two eight-byte runs beginning at the
+read and write counts come from independent in-record vector loads;
+the upper halves are discarded, even for the last generated record.
+Other layouts retain the portable stores.
+Only the low two halfwords of a pair are widened into the output.
+For projected detail rows, clear the unused lanes early except for the
+first eight bytes of the spare. Clear those after the last patch.
+The text tail clear uses the start of the tail as its store base.
+
+In Linux x86-64 userspace builds with Clang 15+, select a copy of the
+same detail reader compiled for AVX2 and BMI2 only when both are
+available on the host. In this build the x86 detail writers clear the
+common header as one block, copy its register and group runs, and install
+the final count and writeback together with the surrounding zero bytes.
+The slot and patch descriptors are read as four independent 32-bit fields.
+Neither change affects the generated layout, the active operand count, or
+the obligation to initialize the spare lanes. This includes the outlined
+reader for legacy and VEX prefixes. The selection runs on handle configuration, not
+for each instruction. It does not depend on the ISA of the input or
+change the text reader. Independently, on the same platform with AVX-512BW,
+AVX-512VL and BMI2, a 32- or 64-bit scan can store just the decoded bytes
+with a 128-bit masked store. A reused instruction keeps its previous bytes
+past the new length. The 32-bit scan can also use the existing byte merge
+with AVX2 and BMI2. Short inputs and misses use the existing reader.
+
+For text-free scans with a full read window, `x86_word_scan` projects
+the existing ID trees into length and ID tables. It checks the ModR/M
+and SIB combinations before reducing the length index to eleven bits.
+A prefixed 0F entry must agree across all register extensions and ModR/M
+bytes. In 64-bit mode, the same 66 0F projection can handle repeated
+operand-size prefixes and a single segment override on memory forms.
+The tree must be independent of the segment, and the longest address
+and immediate must still fit in 15 bytes. A hit writes only the decoded
+bytes and commits the cursor after the header. A miss writes nothing.
+On Linux AArch64, a Clang build with SVE ACLE can select predicated
+byte loads and stores for AMD64 scans at handle configuration time.
+Require AT_HWCAP's SVE bit, not just compile-time support. Only lanes
+below the decoded length are active; this does not assume a fixed
+vector length. The ordinary reader remains available without SVE.
+
+On Neoverse V3 the SVE scanner overlaps the two bounded primary plan
+and address-length lookups with REX selection. It uses just the selected
+plan for validation and treats an escaped opcode separately. MIDR_EL1
+is read only with HWCAP_CPUID, for scheduling only: both paths use
+the same ISA and yield the same result after thread migration. Other
+64-bit primary scans select the map before looking up the plan and
+address length. On SSE2 hosts the 32-bit reader also selects
+the map before loading either plan, avoiding two live length candidates.
+The masked 32-bit scan and the Intel masked 64-bit scan branch on 0F
+to use constant shifts for the two candidate ModR/M positions. Other
+64-bit scans retain branchless selection for mixed maps except for the
+parallel primary lookup described above. Read the
+address for a scan hit only after ID validation; do not move cursor
+stores ahead of copying the instruction.
+Other 32-bit readers can evaluate both lengths in parallel. Only the
+selected plan resolves an ID.
+The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
+and W) before extracting opcode and address fields at constant offsets.
+The generator checks that every admitted selector of a map and opcode
+has the same length rule. Only map 0F needs an opcode-indexed length
+table: the generator verifies ModR/M for all admitted 0F38 and 0F3A
+forms and an additional imm8 exactly for 0F3A. Compute length separately
+from checking the register or memory form and the four inverted vvvv
+bits. Only a nonzero ID commits a scan. Missing entries, short windows
+and unsupported prefixes still use the full readers.
+
+In the eight-backend build with both options, a bare AMD64 EVEX scan
+miss can reuse the existing public EVEX ID and length reader. The reader
+first excludes source-owned opcodes using the mapping layer's feature
+bitset. It only runs with a full input window, text and detail disabled.
+A rejected record, short buffer, or leading legacy prefix still follows
+ordinary dispatch. The 64-bit verifier also checks EVEX register, memory,
+mask and truncation cases against the ordinary iterator.
+
+For bare EVEX register detail, the Intel iterator checks the live options
+and callbacks before selecting the writer, including on a reused handle.
+The writer still checks map, prefix, reserved sources, operand order and
+immediate extent. It uses the generated vector register tokens for both
+text and operand IDs. The masked-move and ordinary fallback callers check
+the same live options before invoking it. AT&T keeps its own admission
+and rounding rules.
+
+Generate tables from a **separate ordinary build**. The generator queries
+that build for operand images and text fragments, and shares the runtime
+field extraction. This is a sampled derivation, not a proof of coverage.
+After changes to x86 decoding, mapping, printing or public structures,
+regenerate both modes and check against the ordinary reader. Do not edit
+the generated files by hand.
+
+```sh
+for config in ref word; do
+    opt=OFF
+    if [ "$config" = word ]; then opt=ON; fi
+    cmake -S . -B build-$config -DCMAKE_BUILD_TYPE=Release \
+        -DCAPSTONE_ARCHITECTURE_DEFAULT=OFF -DCAPSTONE_X86_SUPPORT=ON \
+        -DCAPSTONE_BUILD_SHARED_LIBS=OFF -DCAPSTONE_BUILD_STATIC_LIBS=ON \
+        -DCAPSTONE_X86_WORD_TEMPLATES=$opt
+done
+cmake --build build-ref --target x86_templates
+for bits in 32 64; do
+    build-ref/x86_templates "$bits" "arch/X86/X86GenWordTemplates$bits.inc" --check
+done
+cmake --build build-word --target x86_word_scan
+build-word/x86_word_scan arch/X86/X86GenWordScan.inc --check
+cmake --build build-word --target x86_verify
+for bits in 32 64; do
+    build-word/x86_verify "$bits" --seed=12719
+done
+```
+
+Omit `--check` to regenerate before rebuilding the candidate. Pass one or
+more raw text sections after the bit width to verify every byte offset of
+those inputs instead of the opcode sweep. The checker compares successful
+records (including alias metadata, string tails and the complete x86 detail
+region), success/failure, errors and cursor progress for scan, text and
+text plus detail. Run the option-switching and private iterator unit tests
+as well: they exercise input states not covered by a fixed-option handle.
+
 ### Disassembling process
 
 Printers append text through the shared `SStream` helpers. In non-DIET builds with
@@ -1300,3 +1481,97 @@ to populate the `cs_insn` with the operand information and details.
 
 Again the `InstPrinter` and `AsmWriter` are translated code from LLVM,
 so they mirror the behavior of `llvm-objdump`.
+
+
+### Mixed operand storage
+
+`CAPSTONE_MIXED_NATIVE_OPERANDS` is independent of the x86 templates.
+The eight-backend static target includes SPARC and Xtensa, so the
+six-backend rule cannot be applied to the whole target. Check the live
+decoder, ID mapper, printer and absence of a post-printer for ARM, AArch64,
+PowerPC and RISC-V. These decoders initialize each active operand. Initialize
+the first operand and all metadata as usual; keep the full clear for
+substituted callbacks, SPARC and Xtensa. MIPS and x86 keep their own rules.
+The same check identifies three decoders that already install the public
+ID: ARM, AArch64 and PowerPC. Skip their empty ID callbacks, not the
+RISC-V mapper or a replacement mapper. The printer can still set an alias ID.
+
+Only these built-in printers with the standard formatter and allocators may
+start with an empty private stream instead of a cleared tail. Keep using the
+visible string after alias rewrites. Do not infer its length from the stream
+index or change the initialization of public records. When neither a
+post-printer nor a cursor-based copy needs the trimmed stream, split
+directly at the first nonblank byte instead of moving the buffer.
+
+For Thumb, the fixed-width generator finds the largest five-bit prefix
+that can reach a decode attempt in any 16-bit table. Above that range
+the reader skips all three 16-bit probes, not the four-byte input check
+or any 32-bit decode, IT, or VPT handling. Thumb predicate insertion
+locates the first scalar and vector predicates in one pass over the full
+descriptor. Clamp the vector insertion position to the *new* operand
+count after inserting any scalar predicate. IT/VPT state advances once,
+even when the instruction is reported as a soft failure.
+
+For ARM and Thumb the mixed reader uses the dedicated printer's operand
+defaults and literal writers. Copy the defaults for **all** public operands,
+including invalid lanes, rather than clearing and initializing the same
+storage twice. Empty markup, punctuation and positive imm12 suffixes can
+avoid formatted appends only under the existing per-write checks. Custom
+formatters must still observe the original format strings and arguments.
+The mixed AArch64 printer shares the ARM empty-tag check. A disabled
+tag still terminates the stream, and a custom formatter can give an empty
+tag visible text. Append pairs of strings with one markup close. ARM shift
+counts stay decimal, even when ordinary immediates use hex. RISC-V can
+skip opening an immediate or branch target tag only on unmarked streams.
+
+For ordinary predicates, pass the condition already read by the printer to
+the same detail writer as the mandatory forms. Check both the current
+detail option and the alias operand selection before writing. Reuse the
+checked operand pointer only until its operand count changes.
+In the mixed reader, the ARM and PowerPC mappers inline the same
+bounds-checked operand accessor as the other readers. PowerPC also uses
+the shared alias-detail decision inline. ARM skips empty generated
+lists and installs a single register or group in an empty list directly.
+Keep the general append path for longer or prepopulated lists. Check
+for flag updates after implicit writes, including writes already present.
+
+AArch64 initializes the nonzero operand defaults after the full detail clear;
+it need not clear each operand again. Its mixed operand mapper inlines the
+same checked slot accessor as the out-of-line definition, preserving the
+null and signed index checks. Its short register names retain the
+formatter and markup guards. In the mixed reader both ARM and AArch64 test
+the live alias detail selection inline. The operand mapper can use the
+declared access directly when the tied-operand index is empty. A nonempty
+index is only an upper bound: keep both tie checks, even for an operand
+above that bound, since it can be the target of a lower-numbered slot.
+
+RISC-V reuses the indexed operand mapping for type and access unless
+the operand is tied. The mixed mapper inlines the same bounded slot
+accessor as the standalone function. It starts a fresh group list with
+the first two distinct nonzero entries, keeping the general deduplicating
+append for longer lists and instruction-specific groups. The mixed Release RISC-V
+printer also uses checked inline copies for local compressed expansions.
+As in the dedicated printer, a two-character GPR name goes through the
+bounded append helper; markup and closed streams retain their checks.
+Both printers test the detail
+view before entering the operand mapper. These optimizations do not remove
+any public operand slots or change their initialization.
+
+With text and detail disabled and the built-in callbacks in place, the
+eight-backend reader resolves unconditional scan leaves before initializing
+an MCInst. The same opcode-indexed maps supply the public IDs. This covers
+little-endian A64 immediates, A32 branches and immediates, and Thumb halfwords
+outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
+non-update integer D-form loads/stores and branches selected by AA/LK.
+Base RV32 and RV64 use generated unconditional rows and, with C enabled,
+the compressed scan rules. Other modes, uncertain encodings and short
+buffers still take the full path.
+The mixed_scan test compares the public iterator with a forwarding
+callback that requires the ordinary operand decoder.
+
+PowerPC uses the dedicated decoder's primary dispatch. Read the first
+word once in target byte order. Only major opcodes admitted by the
+generated prefix or extension tables need the corresponding feature and
+decode checks. The extension order and ordinary decoder stay unchanged.
+Use the same opcode-indexed mapping as implicit effects for the public
+ID, checking the row before use and retaining the generic fallback.

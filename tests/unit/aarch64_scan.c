@@ -9,6 +9,15 @@
  * also gives these tests the ordinary table decoder as an independent path. */
 static Disasm_t ordinary;
 static unsigned operand_count;
+static unsigned mapped;
+
+static void count_mapping(cs_struct *handle, cs_insn *insn, unsigned opcode)
+{
+	(void)handle;
+	(void)insn;
+	(void)opcode;
+	++mapped;
+}
 
 static bool inspect_operands(csh handle, const uint8_t *code, size_t length,
 			     MCInst *inst, uint16_t *size, uint64_t address,
@@ -116,6 +125,18 @@ static bool check_mode(cs_mode mode)
 			    cs_option(handles[i], CS_OPT_DETAIL,
 				      options & 2 ? CS_OPT_ON : CS_OPT_OFF))
 				goto done;
+		/* Replace only the ID callback. The decoder and printer remain
+		 * built in; a failed decode must not invoke the mapper. */
+		cs_struct *reader = (cs_struct *)(uintptr_t)handles[0];
+		GetID_t original_id = reader->insn_id;
+		reader->insn_id = count_mapping;
+		mapped = 0;
+		if (!compare(handles, words[0], big_endian, 3, false) ||
+		    mapped != 0 ||
+		    !compare(handles, words[0], big_endian, 4, true) ||
+		    mapped != 1)
+			goto done;
+		reader->insn_id = original_id;
 		for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); ++i)
 			for (size_t length = 0; length <= 4; ++length)
 				if (!compare(handles, words[i], big_endian,

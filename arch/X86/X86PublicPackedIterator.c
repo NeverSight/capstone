@@ -243,3 +243,10 @@ bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
 }
 
 #include "X86Legacy16Output.h"
+
+CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle)
+{
+	cs_public_iter_reader reader = legacy16Reader(handle);
+	if (reader)
+		handle->public_iter = reader;
+}

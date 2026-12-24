@@ -856,13 +856,23 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
 	}
 }
 
-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-#define select_iter_record(handle) cs_select_public_iter(handle)
-#elif defined(CS_X86_SHARED_ITERATOR)
-static void select_iter_record(cs_struct *handle);
-#else
-#define select_iter_record(handle) ((void)0)
+#ifdef CS_X86_SHARED_ITERATOR
+static void select_shared_record(cs_struct *handle);
 #endif
+
+static inline void select_iter_record(cs_struct *handle)
+{
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	cs_select_public_iter(handle);
+#elif defined(CS_X86_SHARED_ITERATOR)
+	select_shared_record(handle);
+#endif
+#ifdef CS_X86_WORD_TEMPLATES
+	handle->word_iter = handle->arch == CS_ARCH_X86 ?
+				    X86_wordIterator(handle) : NULL;
+#endif
+	(void)handle;
+}
 
 CAPSTONE_EXPORT
 cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
@@ -989,7 +999,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
 #ifdef CS_X86_SHARED_ITERATOR
 /* The public iterator uses the same output route until an option changes.
  * The record reader owns operand checks and the iterator owns cursor updates. */
-static void select_iter_record(cs_struct *handle)
+static void select_shared_record(cs_struct *handle)
 {
 	handle->iter_record = CS_ITER_FULL;
 	if (use_x86_scan(handle)) {
@@ -1013,7 +1023,9 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 			     PostPrinter_t postprinter, const uint8_t *code,
 			     bool stream_length_valid)
 {
-#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || \
+	defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 	const char *text = OS->buffer;
 #define CS_SPLIT_TEXT text
 	/* Alias writers begin their mnemonic with a tab. When splitting a
@@ -1154,6 +1166,42 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 #endif
 	MCInst mci;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	const bool constructed = handle->arch != CS_ARCH_X86 &&
+				 MCInst_UsesConstructedOperands(handle);
+	/* With built-in callbacks and no output, proven leaves need no
+	 * MCInst, implicit operands or printer. A miss must still execute
+	 * the normal decoder, including its failure and predicate handling. */
+	if (constructed && handle->no_text && !handle->detail_opt &&
+	    !insn->detail) {
+		uint16_t length = 4;
+		unsigned id = 0;
+		switch (handle->arch) {
+		case CS_ARCH_ARM:
+			id = ARM_scanID(handle, code, size, &length);
+			break;
+		case CS_ARCH_AARCH64:
+			if (size >= 4 && handle->mode == CS_MODE_ARM)
+				id = AArch64_scanID(code);
+			break;
+		case CS_ARCH_PPC:
+			if (size >= 4 && handle->mode == CS_MODE_64)
+				id = PPC_scanID(code);
+			break;
+		case CS_ARCH_RISCV:
+			id = RISCV_scanID(handle, code, size, &length);
+			break;
+		default:
+			break;
+		}
+		if (id) {
+			*insn_size = insn->size = length;
+			insn->id = id;
+			fill_insn_without_text(insn, 0, code, true);
+			return true;
+		}
+	}
+#endif
 #ifdef CAPSTONE_HAS_X86
 	if (handle->arch == CS_ARCH_X86) {
 #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
@@ -1218,6 +1266,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	 * performs better on some full-detail workloads with the shared
 	 * initializer below. */
 	MCInst_InitStorage(&mci, CS_ARCH_AARCH64, false);
+#elif defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
+	if (constructed)
+		MCInst_InitStorage(&mci, handle->arch, false);
+	else
+		MCInst_Init(&mci, handle->arch);
 #elif defined(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS) && defined(__clang__)
 	MCInst_InitConstructedOperands(&mci, handle->arch);
 #else
@@ -1231,7 +1284,12 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 			    insn->address, handle->getinsn_info))
 		return false;
 	insn->size = *insn_size;
-	map_insn_id(handle, insn, mci.Opcode);
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* The checked ARM, AArch64 and PowerPC decoders already set the ID.
+	 * RISC-V still uses its mapper, as do all replacement callbacks. */
+	if (!constructed || handle->arch == CS_ARCH_RISCV)
+#endif
+		map_insn_id(handle, insn, mci.Opcode);
 	if (handle->no_text) {
 		fill_insn_without_text(insn, MCInst_getOpcodePub(&mci), code,
 				       false);
@@ -1269,14 +1327,20 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #else
 			const bool known_length = false;
 #endif
-#if defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 			/* An allocation hook can change the formatter mid-print.
 			 * In that case, and for post-printers, preserve the full
 			 * zeroed buffer. Alias rewrites can shorten the visible
 			 * string, so the index is not a length guarantee. */
 			const bool private_stream =
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+				constructed &&
+#else
 				handle->arch != CS_ARCH_X86 &&
-				!handle->post_printer && cs_vsnprintf == vsnprintf &&
+				!handle->post_printer &&
+#endif
+				cs_vsnprintf == vsnprintf &&
 				cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
 				cs_mem_realloc == realloc && cs_mem_free == free;
 #else
@@ -1288,9 +1352,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 				ss.is_closed = false;
 				ss.markup_stream = false;
 				ss.prefixed_by_markup = false;
-			} else
+				ss.unsigned_num = handle->imm_unsigned;
+			} else {
 				SStream_Init(&ss);
-			SStream_opt_unum(&ss, handle->imm_unsigned);
+				SStream_opt_unum(&ss, handle->imm_unsigned);
+			}
 			handle->printer(&mci, &ss, handle->printer_info);
 			fill_insn(handle, insn, &ss, &mci, handle->post_printer,
 				  code, known_length);
@@ -1616,7 +1682,8 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 		return CS_ERR_ARCH;
 
 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CS_X86_WORD_TEMPLATES)
 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
 		select_iter_record(handle);
 #endif

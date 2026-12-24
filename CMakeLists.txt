@@ -342,6 +342,50 @@ option(CAPSTONE_MIPS_PRECHECK_PRINTED_ALIAS "Check the MIPS printer alias flag b
 option(CAPSTONE_X86_REDUCE "x86 with reduce instruction sets to minimize library" OFF)
 option(CAPSTONE_X86_ATT_DISABLE "Disable x86 AT&T syntax" OFF)
 option(CAPSTONE_X86_NEAR_INDIRECT_OUTPUT "Enable near CALL/JMP output in the static x86-64 iterator" OFF)
+option(CAPSTONE_X86_WORD_TEMPLATES "Use generated Intel iterator records on 64-bit little-endian hosts" OFF)
+option(CAPSTONE_MIXED_NATIVE_OPERANDS "Initialize constructed operands in the eight-backend static reader" OFF)
+if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+   AND capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;SPARC;X86;RISCV;XTENSA"
+   AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+   AND NOT CAPSTONE_USE_ARCH_REGISTRATION AND CMAKE_SIZEOF_VOID_P EQUAL 8
+   AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set_property(SOURCE cs.c MCInstStorage.c SStream.c arch/ARM/ARMMapping.c
+        arch/AArch64/AArch64Mapping.c arch/PowerPC/PPCMapping.c
+        arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_MIXED_NATIVE_OPERANDS)
+    set_property(SOURCE arch/ARM/ARMDisassembler.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_ARM_THUMB_WIDTH)
+    # Use the dedicated ARM printer's guarded paths in the mixed reader too.
+    set_property(SOURCE arch/ARM/ARMMapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_ARM_COPY_OPERAND_DEFAULTS CAPSTONE_SKIP_EMPTY_TIES CAPSTONE_ARM_INLINE_SLOT)
+    set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_PPC_INLINE_SLOT CAPSTONE_PPC_INLINE_ALIAS_DETAILS)
+    set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c
+        arch/AArch64/AArch64InstPrinter.c arch/AArch64/AArch64Mapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_ARM_INLINE_ALIAS_DETAILS)
+    set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_ARM_FORMAT_MARKUP CAPSTONE_ARM_IMM12_SUFFIX CAPSTONE_ARM_NATIVE_FORMAT)
+    # Rule out prefix and extension decoders using their generated major opcodes.
+    set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_PPC_PRIMARY_DISPATCH)
+    # The initializer already clears the entire AArch64 detail record.
+    set_property(SOURCE arch/AArch64/AArch64Mapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS AARCH64_PRECLEARED_OPERANDS CAPSTONE_SKIP_EMPTY_TIES CAPSTONE_AARCH64_INLINE_SLOT)
+    set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_AARCH64_SHORT_REGISTER_NAMES CAPSTONE_AARCH64_SKIP_UNUSED_OPERAND_DETAIL
+            CAPSTONE_AARCH64_FORMAT_MARKUP)
+    set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_RISCV_REUSE_OPERAND_ROW CAPSTONE_RISCV_SHORT_IMPLICIT_LISTS
+        CAPSTONE_RISCV_INLINE_SLOT CAPSTONE_RISCV_GROUP_PREFIX)
+    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c arch/RISCV/RISCVMapping.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_RISCV_INLINE_OPERAND_DETAILS)
+    set(capstone_mixed_native ON)
+    # Reuse the checked compressed expansion, alias and GPR paths without
+    # enabling the single-backend decoder assumptions.
+    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
+    set(capstone_storage_source MCInstStorage.c)
+endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
 option(CAPSTONE_OSXKERNEL_SUPPORT "Support to embed Capstone into OS X Kernel extensions" OFF)
 
@@ -723,6 +767,30 @@ if(CAPSTONE_X86_SUPPORT)
         arch/X86/X86InstPrinter.h
         arch/X86/X86Mapping.h
     )
+    if(CAPSTONE_X86_WORD_TEMPLATES AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE
+       AND NOT CAPSTONE_X86_SCAN_ADAPTER AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"
+       AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        set(capstone_link_word_readers ON)
+        add_compile_definitions(CS_X86_WORD_TEMPLATES)
+        if(capstone_mixed_native)
+            list(APPEND SOURCES_X86 arch/X86/X86PublicScan.c)
+            set_property(SOURCE arch/X86/X86WordDecoder.c arch/X86/X86PublicScan.c
+                arch/X86/X86Mapping.c APPEND PROPERTY COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
+            set_property(SOURCE arch/X86/X86PlainEvexOutput.c APPEND PROPERTY
+                COMPILE_DEFINITIONS X86_VECTOR_TOKENS_ONLY)
+        endif()
+        if(capstone_mixed_native AND NOT CAPSTONE_X86_ATT_DISABLE AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+            set_property(SOURCE arch/X86/X86WordDecoder.c APPEND PROPERTY
+                COMPILE_DEFINITIONS CS_X86_WORD_LEGACY16)
+        endif()
+        list(APPEND SOURCES_X86 arch/X86/X86WordDecoder.c)
+        list(APPEND HEADERS_X86 WordTemplate.h WordTemplateOutput.h
+            arch/X86/X86WordDecode.h arch/X86/X86WordFields.h arch/X86/X86WordTemplate.h
+            arch/X86/X86GenWordTemplates32.inc arch/X86/X86GenWordTemplates64.inc
+            arch/X86/X86GenWordScan.inc)
+    endif()
     if(NOT CAPSTONE_BUILD_DIET)
         set(SOURCES_X86 ${SOURCES_X86} arch/X86/X86ATTInstPrinter.c)
     endif()
@@ -1244,8 +1312,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EARLY_INTEL_PRINTER>")
         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_PRIMARY_DISPATCH>")
-        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_DIRECT_PUBLIC_ID>")
         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
@@ -1353,6 +1419,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
         else()
             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
         endif()
+        set(capstone_link_output_readers ON)
+    endif()
+    # Template misses reuse the existing native Intel reader, also when a
+    # consumer links the object target directly (e.g. fuzz_disasm).
+    if(capstone_link_output_readers OR capstone_link_word_readers)
         set(capstone_x86_objects
             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
             $<TARGET_OBJECTS:capstone_x86_native>)
@@ -1578,6 +1649,30 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
+    endif()
+endif()
+
+# Offline generation and comparison must use the same private handle layout
+# and static link interface as the decoder they exercise. Neither tool ships.
+if(CAPSTONE_X86_SUPPORT AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_DIET
+   AND NOT CAPSTONE_X86_REDUCE AND NOT CAPSTONE_X86_SCAN_ADAPTER
+   AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"
+   AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    if(capstone_link_word_readers)
+        set(capstone_word_tool x86_verify)
+        add_executable(x86_word_scan EXCLUDE_FROM_ALL suite/synctools/x86_word_scan.cpp)
+        target_compile_features(x86_word_scan PRIVATE cxx_std_17)
+        if(UNIX)
+            target_link_libraries(x86_word_scan PRIVATE pthread)
+        endif()
+    else()
+        set(capstone_word_tool x86_templates)
+    endif()
+    add_executable(${capstone_word_tool} EXCLUDE_FROM_ALL suite/synctools/${capstone_word_tool}.cpp)
+    target_compile_features(${capstone_word_tool} PRIVATE cxx_std_17)
+    target_link_libraries(${capstone_word_tool} PRIVATE capstone_static capstone_build_settings)
+    if(UNIX)
+        target_link_libraries(${capstone_word_tool} PRIVATE pthread)
     endif()
 endif()
 

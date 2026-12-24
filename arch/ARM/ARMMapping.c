@@ -700,13 +700,15 @@ void ARM_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
 	MI->flat_insn->usesAliasDetails = map_use_alias_details(MI);
 	MI->flat_insn->alias_id = 0;
 	ARM_LLVM_printInstruction(MI, O, info);
-	if (!MI->flat_insn->alias_id)
+	if (!MI->flat_insn->alias_id && MCInst_isAlias(MI))
 		map_set_alias_id(MI, O, insn_alias_mnem_map,
 				 ARR_SIZE(insn_alias_mnem_map) - 1);
-	ARM_add_not_defined_ops(MI);
-	ARM_post_index_detection(MI);
-	ARM_check_mem_access_validity(MI);
-	ARM_add_cs_groups(MI);
+	if (MI->flat_insn->detail) {
+		ARM_add_not_defined_ops(MI);
+		ARM_post_index_detection(MI);
+		ARM_check_mem_access_validity(MI);
+		ARM_add_cs_groups(MI);
+	}
 	int syntax_opt = MI->csh->syntax;
 	if (syntax_opt & CS_OPT_SYNTAX_CS_REG_ALIAS)
 		patch_cs_reg_alias(O->buffer);
@@ -845,13 +847,44 @@ void ARM_set_instr_map_data(MCInst *MI)
 	MI->flat_insn->id = arm_insns[MCInst_getOpcode(MI)].mapid;
 	if (!MI->flat_insn->detail)
 		return;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* A singleton can go straight into a fresh list. Keep the mapping
+	 * helpers' append order and bounds checks for all other nonempty
+	 * lists, including any effects already installed by the decoder. */
+	const insn_map *row = &arm_insns[MCInst_getOpcode(MI)];
+	cs_detail *out = MI->flat_insn->detail;
+	if (row->regs_use[0]) {
+		if (!out->regs_read_count && !row->regs_use[1]) {
+			out->regs_read[0] = row->regs_use[0];
+			out->regs_read_count = 1;
+		} else
+			map_implicit_reads(MI, arm_insns);
+	}
+	if (row->regs_mod[0]) {
+		if (!out->regs_write_count && !row->regs_mod[1]) {
+			out->regs_write[0] = row->regs_mod[0];
+			out->regs_write_count = 1;
+		} else
+			map_implicit_writes(MI, arm_insns);
+	}
+	ARM_check_updates_flags(MI);
+	if (row->groups[0]) {
+		if (!out->groups_count && !row->groups[1]) {
+			out->groups[0] = row->groups[0];
+			out->groups_count = 1;
+		} else
+			map_groups(MI, arm_insns);
+	}
+#else
 	map_implicit_reads(MI, arm_insns);
 	map_implicit_writes(MI, arm_insns);
 	ARM_check_updates_flags(MI);
 	map_groups(MI, arm_insns);
+#endif
 }
 
-#if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN)
+#if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 #ifdef ARM_MIXED_A32_SCAN
 __attribute__((always_inline)) inline
 #endif
@@ -889,6 +922,44 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 	if ((op == 13 || op == 15) && rn != 0)
 		return 0;
 	return opcodes[op];
+}
+#endif
+
+#if defined(ARM_MIXED_A32_SCAN) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
+static inline unsigned thumbScanOpcode(const uint8_t *code)
+{
+	static const uint16_t opcodes[32]
+#ifdef ARM_MIXED_A32_SCAN
+		__attribute__((section(".cs_thumb_mixed_scan_rodata")))
+#endif
+		= {
+		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
+		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
+		[0x09] = ARM_tLDRpci,
+		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
+		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
+		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
+		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
+		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
+	};
+	return opcodes[code[1] >> 3];
+}
+#endif
+
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+unsigned ARM_scanID(const cs_struct *h, const uint8_t *code, size_t size,
+		    uint16_t *length)
+{
+	const cs_mode mode = h->mode & ~CS_MODE_V8;
+	unsigned opcode = 0;
+	if (mode == CS_MODE_ARM && size >= 4)
+		opcode = armScanImmediateOpcode(code);
+	else if (mode == CS_MODE_THUMB && size >= 2 && !h->ITBlock.size &&
+		 !h->VPTBlock.size) {
+		opcode = thumbScanOpcode(code);
+		*length = 2;
+	}
+	return opcode ? arm_insns[opcode].mapid : 0;
 }
 #endif
 
@@ -939,20 +1010,9 @@ static __attribute__((nouwtable, section(".cs_thumb_mixed_scan_text"))) bool
 getThumbScanInstruction(csh handle, const uint8_t *code, size_t code_len,
 			MCInst *instr, uint16_t *size, uint64_t address, void *info)
 {
-	static const uint16_t opcodes[32]
-		__attribute__((section(".cs_thumb_mixed_scan_rodata"))) = {
-		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
-		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
-		[0x09] = ARM_tLDRpci,
-		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
-		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
-		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
-		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
-		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
-	};
 	if (code_len >= 2 && !instr->flat_insn->detail &&
 	    !instr->csh->ITBlock.size && !instr->csh->VPTBlock.size) {
-		const unsigned opcode = opcodes[code[1] >> 3];
+		const unsigned opcode = thumbScanOpcode(code);
 		if (opcode) {
 			MCInst_setOpcode(instr, opcode);
 			ARM_set_instr_map_data(instr);
@@ -1238,16 +1298,17 @@ static void ARM_set_mem_access(MCInst *MI, bool status)
 		return;
 	set_doing_mem(MI, status);
 	if (status) {
-		ARM_get_detail_op(MI, 0)->type = ARM_OP_MEM;
-		ARM_get_detail_op(MI, 0)->mem.base = ARM_REG_INVALID;
-		ARM_get_detail_op(MI, 0)->mem.index = ARM_REG_INVALID;
-		ARM_get_detail_op(MI, 0)->mem.scale = 1;
-		ARM_get_detail_op(MI, 0)->mem.disp = 0;
+		cs_arm_op *const op = ARM_get_detail_op(MI, 0);
+		op->type = ARM_OP_MEM;
+		op->mem.base = ARM_REG_INVALID;
+		op->mem.index = ARM_REG_INVALID;
+		op->mem.scale = 1;
+		op->mem.disp = 0;
 
 #ifndef CAPSTONE_DIET
 		uint8_t access =
 			map_get_op_access(MI, ARM_get_detail(MI)->op_count);
-		ARM_get_detail_op(MI, 0)->access = access;
+		op->access = access;
 #endif
 	} else {
 		// done, select the next operand slot
@@ -1302,20 +1363,7 @@ static void add_cs_detail_general(MCInst *MI, arm_op_group op_group,
 	case ARM_OP_GROUP_MandatoryRestrictedPredicateOperand: {
 		ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
 			MCInst_getOperand(MI, OpNum));
-		if ((unsigned)CC == 15 &&
-		    op_group == ARM_OP_GROUP_PredicateOperand) {
-			ARM_get_detail(MI)->cc = ARMCC_UNDEF;
-			return;
-		}
-		if (CC == ARMCC_HS &&
-		    op_group ==
-			    ARM_OP_GROUP_MandatoryRestrictedPredicateOperand) {
-			ARM_get_detail(MI)->cc = ARMCC_HS;
-			return;
-		}
-		ARM_get_detail(MI)->cc = CC;
-		if (CC != ARMCC_AL)
-			map_add_implicit_read(MI, ARM_REG_CPSR);
+		ARM_set_predicate_detail(MI, op_group, CC);
 		break;
 	}
 	case ARM_OP_GROUP_VPTPredicateOperand: {
@@ -1479,9 +1527,10 @@ static void add_cs_detail_general(MCInst *MI, arm_op_group op_group,
 				MCOperand_getReg(MCInst_getOperand(MI, i));
 
 			ARM_check_safe_inc(MI);
-			ARM_get_detail_op(MI, 0)->type = ARM_OP_REG;
-			ARM_get_detail_op(MI, 0)->reg = Reg;
-			ARM_get_detail_op(MI, 0)->access = access;
+			cs_arm_op *const op = ARM_get_detail_op(MI, 0);
+			op->type = ARM_OP_REG;
+			op->reg = Reg;
+			op->access = access;
 			ARM_inc_op_count(MI);
 		}
 		break;
@@ -2328,9 +2377,10 @@ void ARM_set_detail_op_reg(MCInst *MI, unsigned OpNum, arm_reg Reg)
 	CS_ASSERT_RET(!(map_get_op_type(MI, OpNum) & CS_OP_MEM));
 	CS_ASSERT_RET(map_get_op_type(MI, OpNum) == CS_OP_REG);
 
-	ARM_get_detail_op(MI, 0)->type = ARM_OP_REG;
-	ARM_get_detail_op(MI, 0)->reg = Reg;
-	ARM_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	cs_arm_op *const op = ARM_get_detail_op(MI, 0);
+	op->type = ARM_OP_REG;
+	op->reg = Reg;
+	op->access = map_get_op_access(MI, OpNum);
 	ARM_inc_op_count(MI);
 }
 
@@ -2347,9 +2397,10 @@ void ARM_set_detail_op_imm(MCInst *MI, unsigned OpNum, arm_op_type ImmType,
 	CS_ASSERT_RET(ImmType == ARM_OP_IMM || ImmType == ARM_OP_PIMM ||
 		      ImmType == ARM_OP_CIMM);
 
-	ARM_get_detail_op(MI, 0)->type = ImmType;
-	ARM_get_detail_op(MI, 0)->imm = Imm;
-	ARM_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	cs_arm_op *const op = ARM_get_detail_op(MI, 0);
+	op->type = ImmType;
+	op->imm = Imm;
+	op->access = map_get_op_access(MI, OpNum);
 	ARM_inc_op_count(MI);
 }
 
@@ -2387,13 +2438,14 @@ void ARM_set_detail_op_mem(MCInst *MI, unsigned OpNum, bool is_index_reg,
 		return;
 	CS_ASSERT_RET(map_get_op_type(MI, OpNum) & CS_OP_MEM);
 	cs_op_type secondary_type = map_get_op_type(MI, OpNum) & ~CS_OP_MEM;
+	cs_arm_op *const op = ARM_get_detail_op(MI, 0);
 	switch (secondary_type) {
 	default:
 		CS_ASSERT_RET(0 && "Secondary type not supported yet.");
 	case CS_OP_REG: {
 		CS_ASSERT_RET(secondary_type == CS_OP_REG);
 		if (!is_index_reg) {
-			ARM_get_detail_op(MI, 0)->mem.base = Val;
+			op->mem.base = Val;
 			if (MCInst_opIsTying(MI, OpNum) ||
 			    MCInst_opIsTied(MI, OpNum)) {
 				// Base registers can be writeback registers.
@@ -2413,24 +2465,23 @@ void ARM_set_detail_op_mem(MCInst *MI, unsigned OpNum, bool is_index_reg,
 				MI->flat_insn->detail->writeback = false;
 			}
 		} else {
-			ARM_get_detail_op(MI, 0)->mem.index = Val;
+			op->mem.index = Val;
 		}
-		ARM_get_detail_op(MI, 0)->mem.scale = scale;
+		op->mem.scale = scale;
 
 		break;
 	}
 	case CS_OP_IMM: {
 		CS_ASSERT_RET(secondary_type == CS_OP_IMM);
 		if (((int32_t)Val) < 0)
-			ARM_get_detail_op(MI, 0)->subtracted = true;
-		ARM_get_detail_op(MI, 0)->mem.disp = ((int64_t)Val < 0) ? -Val :
-									  Val;
+			op->subtracted = true;
+		op->mem.disp = ((int64_t)Val < 0) ? -Val : Val;
 		break;
 	}
 	}
 
-	ARM_get_detail_op(MI, 0)->type = ARM_OP_MEM;
-	ARM_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
+	op->type = ARM_OP_MEM;
+	op->access = map_get_op_access(MI, OpNum);
 }
 
 /// Sets the neon_lane in the previous operand to the value of

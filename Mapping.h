@@ -108,6 +108,12 @@ mapping_get_op_type_diet(MCInst *MI, unsigned OpNum,
 static inline cs_ac_type
 mapping_operand_access(const MCInst *MI, unsigned OpNum, cs_ac_type access)
 {
+#ifdef CAPSTONE_SKIP_EMPTY_TIES
+	/* Both ends of a tie are recorded through MCInst_recordTiedOperand.
+	 * The upper bound is zero only when no source slot is populated. */
+	if (!MI->tied_op_idx_size)
+		return access;
+#endif
 	if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {
 		const cs_ac_type other = access == CS_AC_READ ? CS_AC_WRITE :
 								CS_AC_READ;
@@ -170,13 +176,39 @@ void map_cs_id(MCInst *MI, const insn_map *imap, unsigned int imap_size);
 
 const void *map_get_suppl_info(MCInst *MI, const insn_map *imap);
 
+/// Returns the operand at detail->arch.operands[op_count + offset]
+/// Or NULL if detail is not set or the offset would be out of bounds.
+#define DEFINE_get_detail_op(arch, ARCH, ARCH_UPPER) \
+	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset) \
+	{ \
+		if (!MI->flat_insn->detail) \
+			return NULL; \
+		int OpIdx = MI->flat_insn->detail->arch.op_count + offset; \
+		if (OpIdx < 0 || OpIdx >= NUM_##ARCH_UPPER##_OPS) { \
+			return NULL; \
+		} \
+		return &MI->flat_insn->detail->arch.operands[OpIdx]; \
+	}
+
 #define DECL_get_detail_op(arch, ARCH) \
 	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset);
 
+#ifdef CAPSTONE_ARM_INLINE_SLOT
+static inline DEFINE_get_detail_op(arm, ARM, ARM);
+#else
 DECL_get_detail_op(arm, ARM);
+#endif
+#ifdef CAPSTONE_PPC_INLINE_SLOT
+static inline DEFINE_get_detail_op(ppc, PPC, PPC);
+#else
 DECL_get_detail_op(ppc, PPC);
+#endif
 DECL_get_detail_op(tricore, TriCore);
+#ifdef CAPSTONE_AARCH64_INLINE_SLOT
+static inline DEFINE_get_detail_op(aarch64, AArch64, AARCH64);
+#else
 DECL_get_detail_op(aarch64, AArch64);
+#endif
 DECL_get_detail_op(alpha, Alpha);
 DECL_get_detail_op(hppa, HPPA);
 DECL_get_detail_op(loongarch, LoongArch);
@@ -187,6 +219,19 @@ DECL_get_detail_op(xtensa, Xtensa);
 DECL_get_detail_op(bpf, BPF);
 DECL_get_detail_op(arc, ARC);
 DECL_get_detail_op(sparc, Sparc);
+
+/// Returns the operand at detail->arch.operands[index]
+/// Or NULL if detail is not set or the index would be out of bounds.
+#define DEFINE_get_detail_op_at(arch, ARCH, ARCH_UPPER) \
+	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int index) \
+	{ \
+		if (!MI->flat_insn->detail) \
+			return NULL; \
+		if (index < 0 || index >= NUM_##ARCH_UPPER##_OPS) { \
+			return NULL; \
+		} \
+		return &MI->flat_insn->detail->arch.operands[index]; \
+	}
 
 #define DECL_get_detail_op_at(arch, ARCH) \
 	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int offset);
@@ -199,7 +244,11 @@ DECL_get_detail_op_at(alpha, Alpha);
 DECL_get_detail_op_at(hppa, HPPA);
 DECL_get_detail_op_at(loongarch, LoongArch);
 DECL_get_detail_op_at(mips, Mips);
+#ifdef CAPSTONE_RISCV_INLINE_SLOT
+static inline DEFINE_get_detail_op_at(riscv, RISCV, RISCV);
+#else
 DECL_get_detail_op_at(riscv, RISCV);
+#endif
 DECL_get_detail_op_at(systemz, SystemZ);
 DECL_get_detail_op_at(xtensa, Xtensa);
 DECL_get_detail_op_at(bpf, BPF);
@@ -329,8 +378,9 @@ static inline cs_detail *get_detail(const MCInst *MI)
 			return; \
 	} while (0)
 
-#ifdef CAPSTONE_ARM_INLINE_ALIAS_DETAILS
-/* The dedicated printer uses both decisions while selecting alias operands. */
+#if defined(CAPSTONE_ARM_INLINE_ALIAS_DETAILS) || \
+	defined(CAPSTONE_PPC_INLINE_ALIAS_DETAILS)
+/* Use the same decisions in both printers and operand mappers. */
 #define CS_ALIAS_DETAIL_LINKAGE static inline
 #include "MappingAliasDetails.inc"
 #undef CS_ALIAS_DETAIL_LINKAGE

@@ -44854,6 +44854,8 @@ Decode:
 	return decodeToMCInst_4(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
 }
 
+#define ARM_THUMB16_LIMIT 0xe800u
+
 static DecodeStatus directInstruction_2(const uint8_t *Table, MCInst *MI, uint16_t insn, uint64_t Address, const void *Decoder)
 
 {

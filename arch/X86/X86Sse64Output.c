@@ -468,7 +468,23 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
 CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
 					   size_t *size, uint64_t *address, cs_insn *insn);
 #endif
+#ifdef CS_X86_WORD_TEMPLATES
+/* Share the selected Intel iterator with static clients. The old writer is
+ * still the non-recursive fallback for rows the generator did not admit. */
 CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+					  size_t *size, uint64_t *address,
+					  cs_insn *insn)
+{
+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+	if (handle && *size && handle->word_iter && !handle->no_text)
+		return handle->word_iter(ud, code, size, address, insn);
+	return X86_disasmIterTextOrdinary(ud, code, size, address, insn);
+}
+
+CAPSTONE_INTERNAL bool X86_disasmIterTextOrdinary(csh ud, const uint8_t **code,
+#else
+CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+#endif
 					  size_t *size, uint64_t *address,
 					  cs_insn *insn)
 {

@@ -3,6 +3,7 @@
 
 #include "../../arch/X86/X86ScanAdapter.h"
 #include "../../cs_priv.h"
+#include "../../WordTemplateOutput.h"
 #include "../../utils.h"
 #include <stdio.h>
 #include <string.h>
@@ -517,6 +518,24 @@ static bool check_vex_indexed(csh handles[2])
 						     flags + rm + rxb))
 						return false;
 			}
+
+	/* The projection requires a full lookahead window. Compare the
+	 * direct writer, its short-window fallback and an invalid map.
+	 * Exercise absent base/index, extended index and negative disp32. */
+	for (unsigned rxb = 0; rxb < 8; ++rxb)
+		for (unsigned sib = 0; sib < 256; ++sib) {
+			uint8_t input[24] = { 0xc4, (uint8_t)((rxb << 5) | 2),
+					      0x65, 0xa8,
+					      0x14, (uint8_t)sib,
+					      0,    0,
+					      0,    0x80 };
+			for (size_t n = 23; n <= sizeof(input); ++n)
+				if (!compare(handles, input, n, sib ^ rxb))
+					return false;
+			input[1] &= 0xe0;
+			if (!compare(handles, input, sizeof(input), sib))
+				return false;
+		}
 
 	const uint8_t base_shapes[][9] = {
 		{ 0xc5, 0xdd, 0xfe, 0x22 },
@@ -2084,6 +2103,82 @@ static bool check_group1_memory_immediates(csh handles[2])
 	return true;
 }
 
+/* Compare the public projected writer with the ordinary reader. Empty
+ * fragments can still have an immediate or a wrapped branch target. Use
+ * a full lookahead as well as the short and truncated inputs. */
+static bool check_projected_records(cs_mode mode)
+{
+	csh handles[2] = { 0 };
+	bool ok = false;
+	static const uint8_t code[][32] = {
+		{ 0xc3 },
+		{ 0xc2, 0xff, 0x80 },
+		{ 0xcd, 0xff },
+		{ 0xca, 0xff, 0xff },
+		{ 0xe6, 0xff },
+		{ 0x89, 0xc1 },
+		{ 0x8b, 0x44, 0x88, 0x80 },
+		{ 0x83, 0xc0, 0x80 },
+		{ 0x62, 0xf1, 0x74, 0x48, 0x58, 0xc2 },
+		{ 0x62, 0xf1, 0x74, 0xc9, 0x58, 0xc2 },
+		{ 0x62, 0xf3, 0x75, 0x48, 0x25, 0xc2, 0xff },
+		/* EVEX: extended banks, reversed moves, extract, and a
+		 * broadcast with compressed disp8. Include reserved vvvv. */
+		{ 0x62, 0x03, 0x25, 0x40, 0x44, 0xfb, 0x11 },
+		{ 0x62, 0x01, 0xfe, 0x48, 0x7f, 0xfa },
+		{ 0x62, 0x03, 0x7d, 0x48, 0x39, 0xfb, 3 },
+		{ 0x62, 0x03, 0x75, 0x48, 0x39, 0xfb, 3 },
+		{ 0x62, 0x72, 0xfd, 0x48, 0x1a, 0x53, 0x80 },
+		{ 0x62, 0xf2, 0xfd, 0x48, 0x1a, 0x44, 0x24, 0x7f },
+		{ 0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x58, 0x80 },
+		{ 0x6a, 0 },
+		{ 0x68, 0, 0, 0, 0x80 },
+		{ 0x75, 0xfe },
+		{ 0xe8, 0x40, 0, 0, 0 },
+		{ 0x0f, 0x84, 0, 0, 0, 0x80 },
+		{ 0xc5, 0xf8, 0x77 },
+		{ 0xc5, 0xf0, 0x77 },
+		{ 0xc5, 0xf8, 0x58, 0xc1 },
+		{ 0xc5, 0xf8, 0x58, 0x04, 0x24 }
+	};
+	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+	for (unsigned side = 0; side < 2; ++side)
+		if (cs_open(CS_ARCH_X86, mode, &handles[side]) != CS_ERR_OK ||
+		    cs_option(handles[side], CS_OPT_DETAIL, CS_OPT_ON))
+			goto done;
+	if (cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
+		goto done;
+	for (unsigned i = 0; i < sizeof(code) / sizeof(code[0]); ++i)
+		for (size_t length = 1; length <= sizeof(code[i]); ++length)
+			if (!compare_at(handles, code[i], length, 0xa5,
+					UINT64_MAX - 3) ||
+			    !compare_at(handles, code[i], length, 0x5a, 0x1000))
+				goto done;
+	/* Replace live hooks after the public iterator has been selected. */
+	if (mode == CS_MODE_64) {
+		cs_struct *a = (cs_struct *)(uintptr_t)handles[0];
+		cs_struct *b = (cs_struct *)(uintptr_t)handles[1];
+		PostPrinter_t original = a->post_printer;
+		a->post_printer = b->post_printer = custom_postprinter;
+		for (unsigned i = 0; i < ARR_SIZE(code); ++i)
+			if (code[i][0] == 0x62 &&
+			    !compare(handles, code[i], sizeof(code[i]), 0x5a))
+				goto done;
+		a->post_printer = b->post_printer = original;
+		a->insn_id = b->insn_id = custom_id;
+		for (unsigned i = 0; i < ARR_SIZE(code); ++i)
+			if (code[i][0] == 0x62 &&
+			    !compare(handles, code[i], sizeof(code[i]), 0xa5))
+				goto done;
+	}
+	ok = true;
+done:
+	for (unsigned side = 0; side < 2; ++side)
+		if (handles[side])
+			cs_close(&handles[side]);
+	return ok;
+}
+
 static bool check_mode(cs_mode mode)
 {
 	csh handles[2] = { 0 };
@@ -2515,10 +2610,43 @@ done:
 	return ok;
 }
 
+/* Exercise both common-header writers independently of host selection.
+ * Compare the entire record, including padding and the untouched union. */
+static bool check_word_header(void)
+{
+	cs_word_detail record = { 0 };
+	cs_detail sparse, block;
+	for (unsigned i = 0; i < 4; ++i) {
+		record.regs_read[i] = (uint16_t)(0x100 + i);
+		record.regs_write[i] = (uint16_t)(0x200 + i);
+	}
+	record.regs_read_count = record.regs_write_count = 4;
+	for (unsigned i = 0; i < sizeof(record.groups); ++i)
+		record.groups[i] = (uint8_t)(i + 1);
+	for (unsigned i = 0; i <= sizeof(record.groups); ++i) {
+		record.groups_count = (uint8_t)i;
+		record.writeback = i & 1;
+		memset(&sparse, 0xa5, sizeof(sparse));
+		memset(&block, 0xa5, sizeof(block));
+		word_put_common(&sparse, &record, false);
+		word_put_common(&block, &record, true);
+		if (memcmp(&sparse, &block, sizeof(block)) ||
+		    block.writeback != record.writeback ||
+		    block.groups_count != i)
+			return false;
+	}
+	return true;
+}
+
 int main(void)
 {
+	if (!check_word_header()) {
+		fprintf(stderr, "Different common detail headers\n");
+		return 1;
+	}
 	private_iter = cs_disasm_iter;
-	if (!check_legacy16())
+	if (!check_projected_records(CS_MODE_32) ||
+	    !check_projected_records(CS_MODE_64) || !check_legacy16())
 		return 1;
 	private_iter = X86_disasmIter32;
 	if (!check_mode(CS_MODE_32))

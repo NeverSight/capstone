@@ -34,6 +34,18 @@
 #if defined(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS) && defined(__clang__)
 CAPSTONE_INTERNAL void MCInst_InitConstructedOperands(MCInst *inst, cs_arch arch);
 #endif
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+/* Zero is a miss: ignore the length and use the ordinary decoder. */
+CAPSTONE_INTERNAL unsigned ARM_scanID(const cs_struct *handle,
+				      const uint8_t *code, size_t size,
+				      uint16_t *length);
+CAPSTONE_INTERNAL unsigned AArch64_scanID(const uint8_t *code);
+CAPSTONE_INTERNAL unsigned PPC_scanID(const uint8_t *code);
+CAPSTONE_INTERNAL unsigned RISCV_scanID(const cs_struct *handle,
+					const uint8_t *code, size_t size,
+					uint16_t *length);
+CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands(const cs_struct *handle);
+#endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 #include "arch/X86/X86ScanAdapter.h"
 #endif
@@ -115,10 +127,23 @@ typedef struct insn_map {
 enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
 #endif
 
-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#if defined(X86_MIXED_PUBLIC_ITER_ROUTE) || defined(CS_X86_WORD_TEMPLATES)
 typedef bool (*cs_public_iter_reader)(csh, const uint8_t **, size_t *,
 				     uint64_t *, cs_insn *);
+#endif
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
 CAPSTONE_INTERNAL void cs_select_public_iter(cs_struct *handle);
+#endif
+
+#ifdef CS_X86_WORD_TEMPLATES
+typedef cs_public_iter_reader x86_word_iter;
+CAPSTONE_INTERNAL x86_word_iter X86_wordIterator(const cs_struct *handle);
+CAPSTONE_INTERNAL bool
+X86_disasmIterTextOrdinary(csh handle, const uint8_t **code, size_t *size,
+			   uint64_t *address, cs_insn *insn);
+CAPSTONE_INTERNAL bool X86_disasmIterOrdinary(csh handle, const uint8_t **code,
+					      size_t *size, uint64_t *address,
+					      cs_insn *insn);
 #endif
 
 struct cs_struct {
@@ -168,6 +193,9 @@ struct cs_struct {
 	size_t alias_opcode_count; // cached sorted prefix length
 #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
 	cs_public_iter_reader public_iter;
+#endif
+#ifdef CS_X86_WORD_TEMPLATES
+	x86_word_iter word_iter;
 #endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 	X86ScanAdapter x86_scan_adapter;

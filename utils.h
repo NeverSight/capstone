@@ -13,6 +13,22 @@
 #endif
 #include "cs_priv.h"
 
+/* A disabled markup tag contributes no text. A callback can observe
+ * even an empty argument, and a markup stream can close a pending tag. */
+static inline void SStream_concatMarkupText(SStream *O, const char *text)
+{
+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+	!defined(_WIN32_WCE)
+	if (!text[0] && cs_vsnprintf == cs_default_vsnprintf && !O->is_closed &&
+	    !O->markup_stream && O->index < SSTREAM_BUF_LEN - 1) {
+		O->buffer[O->index] = '\0';
+		return;
+	}
+#endif
+	SStream_concat(O, "%s", text);
+}
+
 // threshold number, so above this number will be printed in hexa mode
 #define HEX_THRESHOLD 9
 

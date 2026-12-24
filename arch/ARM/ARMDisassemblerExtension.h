@@ -29,7 +29,11 @@ void ITBlock_setITState(ARM_ITBlock *it, char Firstcond, char Mask);
 
 bool isValidCoprocessorNumber(MCInst *Inst, unsigned Num);
 
-bool ARM_isVpred(arm_op_type op);
+// Imported from ARMMCTargetDesc.h
+static inline bool ARM_isVpred(arm_op_type op)
+{
+	return op == ARM_OP_VPRED_R || op == ARM_OP_VPRED_N;
+}
 
 bool isVPTOpcode(int Opc);
 

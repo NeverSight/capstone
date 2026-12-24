@@ -3910,6 +3910,24 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
 	return true;
 }
 
+#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) || \
+	(defined(CS_X86_WORD_TEMPLATES) && !defined(CAPSTONE_X86_ONLY))
+/* Non-x86 handles never need the scanner's prologue or admission.
+ * Use the same cursor, skipdata and retained-detail contract. */
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+__attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
+#else
+__attribute__((noinline))
+#endif
+static bool
+disasmIterOtherArch(csh ud, const uint8_t **code, size_t *size,
+		    uint64_t *address, cs_insn *insn)
+{
+	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
+				    address, insn, false);
+}
+#endif
+
 #if defined(X86_MIXED_PUBLIC_AMD64_TEXT)
 CAPSTONE_INTERNAL X86_DECODE_ALIGN bool
 cs_disasm_iter_default(csh ud, const uint8_t **code, size_t *size,
@@ -3931,16 +3949,6 @@ X86_disasmIterPacked32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 CAPSTONE_INTERNAL bool
 X86_disasmIterPacked64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 #endif
-
-/* Non-x86 handles never need the scanner's prologue or admission.
- * Use the same cursor, skipdata and retained-detail contract. */
-static __attribute__((nouwtable, section(".cs_x86_public_amd64_text"))) bool
-disasmIterOtherArch(csh ud, const uint8_t **code, size_t *size,
-		    uint64_t *address, cs_insn *insn)
-{
-	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
-				    address, insn, false);
-}
 
 /* The writer tests any mutable formatting callbacks itself. Text-off with
  * live detail must never enter a projected scan, even with an old cache. */
@@ -3978,25 +3986,55 @@ void cs_select_public_iter(cs_struct *handle)
 }
 
 
-CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
-bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
-				 uint64_t *address, cs_insn *insn)
+#endif
+
+#ifdef CS_X86_WORD_TEMPLATES
+/* One copy of the inline scanner serves template misses and ordinary x86
+ * handles. Keep its frame out of the public dispatch and non-x86 path. */
+__attribute__((noinline))
+bool X86_disasmIterOrdinary(csh ud, const uint8_t **code, size_t *size,
+			     uint64_t *address, cs_insn *insn)
 {
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-	if (!handle || !*size)
-		return false;
-	__attribute__((musttail)) return handle->public_iter(ud, code, size,
-							   address, insn);
+	return handle->public_iter(ud, code, size, address, insn);
+#else
+	return cs_disasm_iter_core(ud, code, size, address, insn);
+#endif
 }
+#endif
+
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
 #else
 CAPSTONE_EXPORT
 X86_DECODE_ALIGN
+#endif
 bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 				 uint64_t *address, cs_insn *insn)
 {
-	return cs_disasm_iter_core(ud, code, size, address, insn);
-}
+#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) || defined(CS_X86_WORD_TEMPLATES)
+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+	if (!handle || !*size)
+		return false;
 #endif
+#ifdef CS_X86_WORD_TEMPLATES
+#if !defined(CAPSTONE_X86_ONLY) && !defined(X86_MIXED_PUBLIC_AMD64_TEXT)
+	if (handle->arch != CS_ARCH_X86)
+		return disasmIterOtherArch(ud, code, size, address, insn);
+#endif
+	if (handle->word_iter)
+		return handle->word_iter(ud, code, size, address, insn);
+#endif
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+	__attribute__((musttail)) return handle->public_iter(ud, code, size,
+							   address, insn);
+#elif defined(CS_X86_WORD_TEMPLATES)
+	return X86_disasmIterOrdinary(ud, code, size, address, insn);
+#else
+	return cs_disasm_iter_core(ud, code, size, address, insn);
+#endif
+}
 
 X86_DECODE_ALIGN
 CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,

@@ -373,20 +373,6 @@ const cs_ac_type mapping_get_op_access(MCInst *MI, unsigned OpNum,
 	return mapping_operand_access(MI, OpNum, access);
 }
 
-/// Returns the operand at detail->arch.operands[op_count + offset]
-/// Or NULL if detail is not set or the offset would be out of bounds.
-#define DEFINE_get_detail_op(arch, ARCH, ARCH_UPPER) \
-	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset) \
-	{ \
-		if (!MI->flat_insn->detail) \
-			return NULL; \
-		int OpIdx = MI->flat_insn->detail->arch.op_count + offset; \
-		if (OpIdx < 0 || OpIdx >= NUM_##ARCH_UPPER##_OPS) { \
-			return NULL; \
-		} \
-		return &MI->flat_insn->detail->arch.operands[OpIdx]; \
-	}
-
 DEFINE_get_detail_op(arm, ARM, ARM);
 DEFINE_get_detail_op(ppc, PPC, PPC);
 DEFINE_get_detail_op(tricore, TriCore, TRICORE);
@@ -401,19 +387,6 @@ DEFINE_get_detail_op(xtensa, Xtensa, XTENSA);
 DEFINE_get_detail_op(bpf, BPF, BPF);
 DEFINE_get_detail_op(arc, ARC, ARC);
 DEFINE_get_detail_op(sparc, Sparc, SPARC);
-
-/// Returns the operand at detail->arch.operands[index]
-/// Or NULL if detail is not set or the index would be out of bounds.
-#define DEFINE_get_detail_op_at(arch, ARCH, ARCH_UPPER) \
-	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int index) \
-	{ \
-		if (!MI->flat_insn->detail) \
-			return NULL; \
-		if (index < 0 || index >= NUM_##ARCH_UPPER##_OPS) { \
-			return NULL; \
-		} \
-		return &MI->flat_insn->detail->arch.operands[index]; \
-	}
 
 DEFINE_get_detail_op_at(arm, ARM, ARM);
 DEFINE_get_detail_op_at(ppc, PPC, PPC);
