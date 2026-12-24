@@ -72,6 +72,20 @@ WORD_INLINE size_t x86_find(const cs_word_node *root, const cs_word_node *nodes,
 #define X86_BLOCK_OUTPUT false
 #endif
 
+#if defined(WORD_NEON) && defined(__linux__) && defined(__clang__) && \
+	__clang_major__ >= 15 && !defined(__ANDROID__) && \
+	!defined(__AARCH64EB__)
+#if __has_include( \
+	<arm_sve.h>) && __has_include(<sys/auxv.h>) && __has_include(<asm/hwcap.h>)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#if defined(AT_HWCAP) && defined(HWCAP_SVE)
+#include <arm_sve.h>
+#define X86_SVE_SCAN __attribute__((target("sve")))
+#endif
+#endif
+#endif
+
 #ifdef X86_MASKED
 /* Write exactly the decoded bytes without reading the previous record. */
 X86_MASKED static inline void
@@ -79,6 +93,15 @@ x86_masked_bytes(uint8_t *out, const uint8_t *code, uint32_t size)
 {
 	_mm_mask_storeu_epi8(out, (__mmask16)((1u << size) - 1),
 			     _mm_loadu_si128((const __m128i *)code));
+}
+#elif defined(X86_SVE_SCAN)
+/* The predicate spans at most 15 lanes, regardless of the thread's SVE
+ * vector length. Do not merge a previous instruction's bytes. */
+X86_SVE_SCAN static inline void
+x86_masked_bytes(uint8_t *out, const uint8_t *code, uint32_t size)
+{
+	const svbool_t active = svwhilelt_b8_u32(0, size);
+	svst1_u8(active, out, svld1_u8(active, code));
 }
 #endif
 
@@ -94,7 +117,7 @@ WORD_INLINE void x86_write_header(cs_insn *insn, uint32_t id, uint64_t address,
 	/* The fast reader and the padded tail both provide X86_READ_AHEAD
 	 * readable bytes. Merge just the decoded instruction; a reused
 	 * record must retain every byte beyond its current length. */
-#ifdef X86_MASKED
+#if defined(X86_MASKED) || defined(X86_SVE_SCAN)
 	if (masked) {
 		x86_masked_bytes(insn->bytes, code, size);
 		return;

@@ -757,6 +757,40 @@ WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,
 	return 3 + three + (bits & 1) + ((bits >> 1) & tail);
 }
 
+#if X86_WIDE && defined(X86_SVE_SCAN)
+/* Overlap both candidate length calculations with REX selection. All
+ * sixteen REX banks and the unprefixed bank have 512 entries. Even the
+ * unselected loads are in range. ID and validation use only one plan. */
+WORD_INLINE uint32_t X86_FUNCTION(primary_parallel)(uint64_t bytes,
+						    uint32_t *result)
+{
+	const uint32_t first = (uint32_t)bytes;
+	const bool rex = (first & 0xf0) == 0x40;
+	const unsigned bank = ((first & 15) + 1) * 512;
+	const uint32_t *plans = x86_scan64.primary;
+	const uint8_t *lengths = x86_scan32.address_length;
+	const uint32_t a = plans[first & 255];
+	const uint32_t b = plans[bank + (first >> 8 & 255)];
+	const uint32_t tail_a = lengths[first >> 8 & 2047];
+	const uint32_t tail_b = lengths[first >> 16 & 2047];
+	uint32_t modrm, plan, length;
+	bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
+	if (WORD_UNLIKELY((bytes & 255) == 0x0f)) {
+		plan = plans[(rex ? bank : 0) + 256 + (bytes >> 8 & 255)];
+		modrm = (uint32_t)(bytes >> 16);
+		length = rex + ((plan >> 3) & 15) +
+			 (plan & lengths[modrm & 2047]);
+	} else {
+		plan = WORD_CHOICE(rex) ? b : a;
+		length = WORD_CHOICE(rex) ? 1 + ((b >> 3) & 15) + (b & tail_b) :
+					    ((a >> 3) & 15) + (a & tail_a);
+		modrm = (uint32_t)(bytes >> 8);
+	}
+	*result = x86_scan64.ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
+	return length;
+}
+#endif
+
 /* The caller initializes *result to zero. Only a nonzero ID commits
  * the length; early prefix failures and rejected plans leave a miss. */
 WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
@@ -824,6 +858,10 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				 ((plan >> 1) & lengths[addr & 2047]);
 		}
 	} else {
+#if X86_WIDE && defined(X86_SVE_SCAN)
+		if (split_map)
+			return X86_FUNCTION(primary_parallel)(bytes, result);
+#endif
 		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
 		const uint32_t *plans = X86_WIDE ? x86_scan64.primary :
 						   x86_scan32.primary;
@@ -1026,6 +1064,12 @@ __attribute__((target("avx2,bmi2")))
 X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)
 #endif
 #endif
+#if X86_WIDE && defined(X86_SVE_SCAN)
+X86_SVE_SCAN X86_DEFINE_NEXT(Predicated, X86_ID, ID, true, false)
+#ifdef HWCAP_CPUID
+X86_SVE_SCAN X86_DEFINE_NEXT(Parallel, X86_ID, ID, true, true)
+#endif
+#endif
 #undef X86_DEFINE_NEXT
 #undef X86_DEFINE_DECODERS
 
@@ -1047,6 +1091,24 @@ static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 		    __builtin_cpu_supports("bmi2"))
 			return X86_FUNCTION(nextVector);
 #endif
+#endif
+#if X86_WIDE && defined(X86_SVE_SCAN)
+		const unsigned long caps = getauxval(AT_HWCAP);
+		if (caps & HWCAP_SVE) {
+#ifdef HWCAP_CPUID
+			/* This is only a scheduling hint: both paths require
+			 * exactly the same ISA if the thread migrates. */
+			if (caps & HWCAP_CPUID) {
+				uint64_t midr;
+				__asm__("mrs %0, midr_el1" : "=r"(midr));
+				/* Arm Neoverse V3 (implementer 0x41, part 0xd84). */
+				if ((midr >> 24 & 255) == 0x41 &&
+				    (midr >> 4 & 0xfff) == 0xd84)
+					return X86_FUNCTION(nextParallel);
+			}
+#endif
+			return X86_FUNCTION(nextPredicated);
+		}
 #endif
 		return X86_FUNCTION(nextID);
 	}

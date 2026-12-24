@@ -1223,7 +1223,10 @@ Rows requiring additional operands still use the full writer.
 
 On little-endian AArch64 with NEON and the standard detail layout, pack
 the common register and group fields and their surrounding clear bytes
-into ten complete vectors. Other layouts retain the portable stores.
+into ten complete vectors. The two eight-byte runs beginning at the
+read and write counts come from independent in-record vector loads;
+the upper halves are discarded, even for the last generated record.
+Other layouts retain the portable stores.
 Only the low two halfwords of a pair are widened into the output.
 For projected detail rows, clear the unused lanes early except for the
 first eight bytes of the spare. Clear those after the last patch.
@@ -1254,12 +1257,24 @@ operand-size prefixes and a single segment override on memory forms.
 The tree must be independent of the segment, and the longest address
 and immediate must still fit in 15 bytes. A hit writes only the decoded
 bytes and commits the cursor after the header. A miss writes nothing.
-The 64-bit primary scan selects its opcode map before looking up the
-plan and address length. On SSE2 hosts the 32-bit reader also selects
+On Linux AArch64, a Clang build with SVE ACLE can select predicated
+byte loads and stores for AMD64 scans at handle configuration time.
+Require AT_HWCAP's SVE bit, not just compile-time support. Only lanes
+below the decoded length are active; this does not assume a fixed
+vector length. The ordinary reader remains available without SVE.
+
+On Neoverse V3 the SVE scanner overlaps the two bounded primary plan
+and address-length lookups with REX selection. It uses just the selected
+plan for validation and treats an escaped opcode separately. MIDR_EL1
+is read only with HWCAP_CPUID, for scheduling only: both paths use
+the same ISA and yield the same result after thread migration. Other
+64-bit primary scans select the map before looking up the plan and
+address length. On SSE2 hosts the 32-bit reader also selects
 the map before loading either plan, avoiding two live length candidates.
 The masked 32-bit scan and the Intel masked 64-bit scan branch on 0F
 to use constant shifts for the two candidate ModR/M positions. Other
-64-bit hosts retain the branchless selection for mixed maps. Read the
+64-bit scans retain branchless selection for mixed maps except for the
+parallel primary lookup described above. Read the
 address for a scan hit only after ID validation; do not move cursor
 stores ahead of copying the instruction.
 Other 32-bit readers can evaluate both lengths in parallel. Only the
