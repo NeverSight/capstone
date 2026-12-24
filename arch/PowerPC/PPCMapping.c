@@ -209,19 +209,6 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 }
 #endif // CAPSTONE_DIET
 
-#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-__attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
-static void PPC_set_public_id(MCInst *MI)
-{
-	const unsigned opcode = MCInst_getOpcode(MI);
-	if (opcode < ARR_SIZE(ppc_insns) && ppc_insns[opcode].id == opcode) {
-		MI->flat_insn->id = ppc_insns[opcode].mapid;
-		return;
-	}
-	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
-}
-#endif
-
 #if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
 /* Fresh records typically have at most two entries per list. The ordinary
  * append functions still handle a long row or a partially populated record. */
@@ -286,11 +273,12 @@ static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 
 void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 {
-#ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-	PPC_set_public_id(MI);
-#else
-	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
-#endif
+	/* The decoder uses this same opcode-indexed row for implicit effects. */
+	const unsigned opcode = MCInst_getOpcode(MI);
+	if (opcode < ARR_SIZE(ppc_insns) && ppc_insns[opcode].id == opcode)
+		MI->flat_insn->id = ppc_insns[opcode].mapid;
+	else
+		map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
 #ifndef CAPSTONE_DIET
 	if (MI->flat_insn->detail)
 		PPC_map_detail(MI, Bytes, BytesLen);

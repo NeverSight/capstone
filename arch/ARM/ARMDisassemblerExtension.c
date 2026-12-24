@@ -140,12 +140,6 @@ bool isValidCoprocessorNumber(MCInst *Inst, unsigned Num)
 	return true;
 }
 
-// Imported from ARMMCTargetDesc.h
-bool ARM_isVpred(arm_op_type op)
-{
-	return op == ARM_OP_VPRED_R || op == ARM_OP_VPRED_N;
-}
-
 // Imported from ARMBaseInstrInfo.h
 //
 // This table shows the VPT instruction variants, i.e. the different

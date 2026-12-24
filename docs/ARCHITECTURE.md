@@ -1430,7 +1430,11 @@ index or change the initialization of public records.
 For Thumb, the fixed-width generator finds the largest five-bit prefix
 that can reach a decode attempt in any 16-bit table. Above that range
 the reader skips all three 16-bit probes, not the four-byte input check
-or any 32-bit decode, IT, or VPT handling.
+or any 32-bit decode, IT, or VPT handling. Thumb predicate insertion
+locates the first scalar and vector predicates in one pass over the full
+descriptor. Clamp the vector insertion position to the *new* operand
+count after inserting any scalar predicate. IT/VPT state advances once,
+even when the instruction is reported as a soft failure.
 
 For ARM and Thumb the mixed reader uses the dedicated printer's operand
 defaults and literal writers. Copy the defaults for **all** public operands,
@@ -1454,3 +1458,5 @@ PowerPC uses the dedicated decoder's primary dispatch. Read the first
 word once in target byte order. Only major opcodes admitted by the
 generated prefix or extension tables need the corresponding feature and
 decode checks. The extension order and ordinary decoder stay unchanged.
+Use the same opcode-indexed mapping as implicit effects for the public
+ID, checking the row before use and retaining the generic fallback.
