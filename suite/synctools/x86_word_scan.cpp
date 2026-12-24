@@ -174,6 +174,13 @@ uint16_t writerFlags(const Tables &t, const x86_word_row &r, uint64_t word)
 			die("unsupported direct number: %s", r.mnemonic);
 		return 0;
 	}
+	/* The short writers read the numeric immediate directly from the
+	 * input. No fragment or detail patch may select on its word bits. */
+	for (const auto &slot : r.slot)
+		if ((uint64_t(slot.mask) << (slot.shift & 63)) &
+		    (UINT64_C(0xff) << X86_WORD_IMMEDIATE))
+			die("short row selects an immediate byte: %s",
+			    r.mnemonic);
 	const bool empty = emptyHead(r);
 	if (kind && kind != X86_CONTROL_IMMEDIATE &&
 	    !(empty && kind == (X86_CONTROL_IMMEDIATE | X86_CONTROL_TARGET)))

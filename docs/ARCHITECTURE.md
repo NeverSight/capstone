@@ -1213,7 +1213,10 @@ Both the primary and VEX projections encode this property and the
 all-four-slots-empty case in the selected 16-bit entry. The low 13 bits
 are the row index. The generator checks that every omitted patch targets
 the spare operand, that both text tables start with an empty entry and
-that register forms have no address fields to emit. No slots does not
+that register forms have no address fields to emit. It also proves that
+these short rows never index a slot with the low immediate byte. They
+read any number from the original input without first adding that byte
+to the word used for register selection. No slots does not
 mean no operands: copy the operand image, write the number and format it
 as usual. Clear the spare and all unused operands after patching.
 Rows requiring additional operands still use the full writer.

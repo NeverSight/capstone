@@ -947,8 +947,6 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				*code = at + parts.length; \
 				*size = left - parts.length; \
 				*address = where + parts.length; \
-				parts.word |= (uint64_t)at[parts.immediate_at] \
-					      << X86_WORD_IMMEDIATE; \
 				if (output == X86_DETAIL && \
 				    (choice & X86_ROW_SHORT)) { \
 					if (choice & X86_ROW_NO_SLOTS) { \
@@ -970,6 +968,10 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 					(insn, tables, at, &parts, &encoding, \
 					 where, row, output, X86_SHORT); \
 				} else { \
+					parts.word |= \
+						(uint64_t) \
+							at[parts.immediate_at] \
+						<< X86_WORD_IMMEDIATE; \
 					X86_FUNCTION(emit) \
 					(insn, tables, at, &parts, &encoding, \
 					 where, row, output, X86_DIRECT); \
