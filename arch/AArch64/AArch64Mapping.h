@@ -12,6 +12,15 @@
 #include "capstone/capstone.h"
 #include "../../MCInst.h"
 #include "../../SStream.h"
+#include "../../utils.h"
+
+#ifdef CAPSTONE_AARCH64_FORMAT_MARKUP
+#define AArch64_printMarkup(stream, tag) \
+	SStream_concatMarkupText((stream), markup(tag))
+#else
+#define AArch64_printMarkup(stream, tag) \
+	SStream_concat((stream), "%s", markup(tag))
+#endif
 
 typedef enum {
 #include "AArch64GenCSOpGroup.inc"

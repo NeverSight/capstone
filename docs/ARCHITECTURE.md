@@ -1518,6 +1518,12 @@ including invalid lanes, rather than clearing and initializing the same
 storage twice. Empty markup, punctuation and positive imm12 suffixes can
 avoid formatted appends only under the existing per-write checks. Custom
 formatters must still observe the original format strings and arguments.
+The mixed AArch64 printer shares the ARM empty-tag check. A disabled
+tag still terminates the stream, and a custom formatter can give an empty
+tag visible text. Append pairs of strings with one markup close. ARM shift
+counts stay decimal, even when ordinary immediates use hex. RISC-V can
+skip opening an immediate or branch target tag only on unmarked streams.
+
 For ordinary predicates, pass the condition already read by the printer to
 the same detail writer as the mandatory forms. Check both the current
 detail option and the alias operand selection before writing. Reuse the

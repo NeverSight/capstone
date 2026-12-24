@@ -166,8 +166,9 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 	}
 
 	if (MCOperand_isImm(MO)) {
-		printInt64(markup_OS(O, Markup_Immediate),
-			   MCOperand_getImm(MO));
+		if (O->markup_stream)
+			O = markup_OS(O, Markup_Immediate);
+		printInt64(O, MCOperand_getImm(MO));
 		return;
 	}
 
@@ -183,13 +184,15 @@ void printBranchOperand(MCInst *MI, uint64_t Address, unsigned OpNo, SStream *O)
 	if (!MCOperand_isImm(MO))
 		return printOperand(MI, OpNo, O);
 
+	if (O->markup_stream)
+		O = markup_OS(O, Markup_Target);
 	if (MI->csh->PrintBranchImmAsAddress) {
 		uint64_t Target = Address + MCOperand_getImm(MO);
 		if (!RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit))
 			Target &= 0xffffffff;
-		printUInt64(markup_OS(O, Markup_Target), Target);
+		printUInt64(O, Target);
 	} else {
-		printInt64(markup_OS(O, Markup_Target), MCOperand_getImm(MO));
+		printInt64(O, MCOperand_getImm(MO));
 	}
 }
 

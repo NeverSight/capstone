@@ -36,7 +36,11 @@ class StreamOperations(Patch):
             literal = get_text_from_node(src, ops[0])
             if len(literal) == 3 and literal[:1] == b'"' and 0x20 <= literal[1] < 0x7F:
                 return b"ARM_printFormattedChar(" + s_name + b", " + literal + b");\n"
-        if self.arch == "ARM" and len(ops) == 1 and ops[0].type == "call_expression":
+        if (
+            self.arch in ("ARM", "AArch64")
+            and len(ops) == 1
+            and ops[0].type == "call_expression"
+        ):
             function = ops[0].child_by_field_name("function")
             arguments = ops[0].child_by_field_name("arguments")
             if (
@@ -46,7 +50,8 @@ class StreamOperations(Patch):
                 and len(arguments.named_children) == 1
             ):
                 tag = get_text_from_node(src, arguments.named_children[0])
-                return b"ARM_printMarkup(" + s_name + b", " + tag + b");\n"
+                writer = self.arch.encode() + b"_printMarkup"
+                return writer + b"(" + s_name + b", " + tag + b");\n"
         args = b", ".join(get_text_from_node(src, op) for op in ops)
         if len(ops) == 2:
             return b"SStream_concat2(" + s_name + b", " + args + b");\n"

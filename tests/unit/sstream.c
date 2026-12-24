@@ -178,6 +178,51 @@ static bool test_concat2_appends(void)
 	return result == 0;
 }
 
+static int markup_hook(char *out, size_t size, const char *fmt, va_list ap)
+{
+	if (strcmp(fmt, "%s") != 0)
+		return -1;
+	return snprintf(out, size, "[%s]", va_arg(ap, const char *));
+}
+
+static bool test_markup_text(void)
+{
+	const char *tags[] = { "", "<imm:" };
+	const size_t offsets[] = { 0, 3, SSTREAM_BUF_LEN - 2,
+				   SSTREAM_BUF_LEN - 1, SSTREAM_BUF_LEN };
+	cs_vsnprintf_t saved = cs_vsnprintf;
+	bool ok = true;
+	for (unsigned hook = 0; hook < 2; ++hook) {
+		cs_vsnprintf = hook ? markup_hook : saved_formatter;
+		for (unsigned flags = 0; flags < 8; ++flags) {
+			for (size_t i = 0; i < ARR_SIZE(offsets); ++i) {
+				for (size_t t = 0; t < ARR_SIZE(tags); ++t) {
+					SStream expected, actual;
+					memset(&expected, 0xa5,
+					       sizeof(expected));
+					expected.index = offsets[i];
+					expected.is_closed = (flags & 1) != 0;
+					expected.markup_stream = (flags & 2) !=
+								 0;
+					expected.prefixed_by_markup =
+						(flags & 4) != 0;
+					expected.unsigned_num = false;
+					memcpy(&actual, &expected,
+					       sizeof(actual));
+					SStream_concat(&expected, "%s",
+						       tags[t]);
+					SStream_concatMarkupText(&actual,
+								 tags[t]);
+					ok &= !memcmp(&actual, &expected,
+						      sizeof(actual));
+				}
+			}
+		}
+	}
+	cs_vsnprintf = saved;
+	return ok;
+}
+
 static void overflow_SStream_concat0(SStream *OS, bool *returned_in_time)
 {
 	char buf[SSTREAM_BUF_LEN + 1] = { 0 };
@@ -1714,6 +1759,7 @@ int main()
 	if (cs_support(CS_SUPPORT_DIET))
 		return result && test_diet_appends() ? 0 : -1;
 	result &= test_markup_os();
+	result &= test_markup_text();
 	result &= test_overflow_check();
 	result &= test_truncating_appends();
 	result &= test_aliased_appends();
