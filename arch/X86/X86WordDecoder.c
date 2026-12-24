@@ -8,7 +8,7 @@
 #include "../../cs_priv.h"
 #include "X86Module.h"
 
-#ifdef CS_X86_WORD_TEMPLATES
+#if defined(CS_X86_WORD_TEMPLATES) && !defined(CAPSTONE_DIET)
 
 #include "../../cs_disasm_internal.h"
 #include "X86OutputOptions.h"
@@ -78,8 +78,6 @@ WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
 	copy_insn_bytes(insn, code, true);
 #endif
 }
-
-#ifndef CAPSTONE_DIET
 
 static const struct x86_number_texts {
 	/* By what goes in front, sign, and base. */
@@ -158,8 +156,6 @@ WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
 	const int64_t wide = (int32_t)*value;
 	memcpy(to, &wide, 8);
 }
-
-#endif
 
 #include "X86GenWordScan.inc"
 #include "X86GenWordTemplates64.inc"

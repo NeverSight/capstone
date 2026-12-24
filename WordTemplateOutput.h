@@ -74,9 +74,6 @@ WORD_INLINE const void *word_table(const void *pointer)
 #endif
 }
 
-/* What decoding a word came to: nothing, a special row, or an instruction. */
-enum word_result { WORD_ORDINARY, WORD_SPECIAL, WORD_DONE };
-
 /* The number of zeros above the highest set bit of a value that has one. */
 WORD_INLINE unsigned word_zeros(uint64_t value)
 {

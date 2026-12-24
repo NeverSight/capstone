@@ -226,8 +226,6 @@ WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
 	return true;
 }
 
-#ifndef CAPSTONE_DIET
-
 /* The number of a control word. */
 WORD_INLINE uint64_t X86_FUNCTION(number)(uint64_t control, const uint8_t *code,
 					  const x86_word_parts *parts,
@@ -399,14 +397,6 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	immediate_at = immediate_size ? immediate_at : 0;
 	const uint32_t wide = X86_WIDE && !(word >> X86_WORD_ADSIZE & 1) ? 1 :
 									   0;
-	const uint32_t has_sib = 0 - parts->has_sib;
-	const uint32_t index = (uint32_t)(word >> X86_WORD_INDEX) & 15;
-	const uint32_t index_name =
-		(index == 4 ? 0u : names[32 * wide + index]) & has_sib;
-	const uint32_t base_name =
-		names[32 * wide + ((uint32_t)(word >> X86_WORD_BASE) & 31)] &
-		has_sib;
-	const uint32_t scale = (1u << (word >> X86_WORD_SCALE & 3)) & has_sib;
 	const uint32_t prefix = (encoding->prefix & 0xffffff00u) |
 				(row->control & X86_CONTROL_REPEAT ?
 					 encoding->prefix & 0xff :
@@ -415,11 +405,27 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 				    encoding->rex | (4u + 4 * wide) << 8 |
 					    parts->modrm << 16 |
 					    parts->sib << 24 };
-	const uint64_t second[2] = { (uint64_t)disp,
-				     index_name | (uint64_t)scale << 32 };
-	memcpy(x86, first, 16);
-	memcpy(x86 + 16, second, 16);
-	memcpy(x86 + offsetof(cs_x86, sib_base), &base_name, 4);
+	memcpy(x86, first, sizeof(first));
+	memcpy(x86 + offsetof(cs_x86, disp), &disp, sizeof(disp));
+	if (parts->has_sib) {
+		const uint32_t index = (uint32_t)(word >> X86_WORD_INDEX) & 15;
+		const uint32_t index_name =
+			index == 4 ? 0 : names[32 * wide + index];
+		const uint32_t base_name =
+			names[32 * wide +
+			      ((uint32_t)(word >> X86_WORD_BASE) & 31)];
+		const uint64_t scale = UINT64_C(1)
+				       << (word >> X86_WORD_SCALE & 3);
+		const uint64_t pair = index_name | scale << 32;
+		memcpy(x86 + offsetof(cs_x86, sib_index), &pair, sizeof(pair));
+		memcpy(x86 + offsetof(cs_x86, sib_base), &base_name,
+		       sizeof(base_name));
+	} else {
+		/* Include the alignment bytes after the one-byte scale. */
+		memset(x86 + offsetof(cs_x86, sib_index), 0,
+		       offsetof(cs_x86, sib_base) + sizeof(x86_reg) -
+			       offsetof(cs_x86, sib_index));
+	}
 	const uint64_t offsets = modrm_at | disp_at << 8 | disp_size << 16 |
 				 immediate_at << 24 |
 				 (uint64_t)immediate_size << 32;
@@ -482,34 +488,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	}
 }
 
-#endif
-
-/* Write an instruction that was split. Without the argument special this
- * leaves special rows alone. */
-WORD_INLINE enum word_result
-X86_FUNCTION(write)(cs_insn *insn, const struct X86_TABLES *tables,
-		    const uint8_t *code, const x86_word_parts *parts,
-		    const x86_word_encoding *encoding, uint64_t address,
-		    enum x86_output output, bool special)
+/* No output and no cursor updates until all checks on a row have passed. */
+WORD_INLINE const x86_word_row *
+X86_FUNCTION(checked_row)(const struct X86_TABLES *tables,
+			  const x86_word_parts *parts, enum x86_output output,
+			  bool special)
 {
-	if (output == X86_ID) {
-		const uint32_t id = (uint32_t)x86_find(
-			tables->scan_root, tables->scan_nodes,
-			tables->scan_entries, parts->word, parts->root);
-		if (WORD_UNLIKELY(!id))
-			return WORD_ORDINARY;
-		x86_put_header(insn, id, address, parts->length, code);
-		insn->mnemonic[0] = '\0';
-		insn->op_str[0] = '\0';
-		return WORD_DONE;
-	}
-#ifndef CAPSTONE_DIET
 	const x86_word_row *row =
 		(const x86_word_row *)word_table(tables->word_rows) +
 		x86_find(tables->rows_root, tables->rows_nodes,
 			 tables->rows_entries, parts->word, parts->root);
 	if (WORD_UNLIKELY((parts->word & row->check_mask) != row->check_value))
-		return WORD_ORDINARY;
+		return NULL;
 	const uint64_t control = row->control;
 	if (!special &&
 	    WORD_UNLIKELY(
@@ -517,31 +507,38 @@ X86_FUNCTION(write)(cs_insn *insn, const struct X86_TABLES *tables,
 		    (output == X86_DETAIL ?
 			     X86_CONTROL_SPECIAL | X86_CONTROL_SPECIAL_DETAIL :
 			     X86_CONTROL_SPECIAL)))
-		return WORD_SPECIAL;
+		return NULL;
+	return row;
+}
+
+WORD_INLINE void X86_FUNCTION(emit)(cs_insn *insn,
+				    const struct X86_TABLES *tables,
+				    const uint8_t *code,
+				    const x86_word_parts *parts,
+				    const x86_word_encoding *encoding,
+				    uint64_t address, const x86_word_row *row,
+				    enum x86_output output, bool special)
+{
+	const uint64_t control = row->control;
 	const int64_t disp = x86_displacement(code, parts);
 	const uint64_t next = address + parts->length;
 	const uint64_t number =
 		X86_FUNCTION(number)(control, code, parts, disp, next);
-	x86_put_header(insn, row->id, address, parts->length, code);
+
 	if (output == X86_DETAIL && WORD_LIKELY(insn->detail != NULL))
-		X86_FUNCTION(put_detail)(insn->detail, tables, row, code, parts,
-					 encoding, disp, number, next, special);
+		X86_FUNCTION(put_detail)
+		(insn->detail, tables, row, code, parts, encoding, disp, number,
+		 next, special);
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
 	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
 	if (special && control & X86_CONTROL_SPECIAL) {
-		X86_FUNCTION(put_pieces)(insn->op_str, tables, row, code, parts,
-					 disp, next);
+		X86_FUNCTION(put_pieces)
+		(insn->op_str, tables, row, code, parts, disp, next);
 	} else
-		X86_FUNCTION(put_strings)(insn, tables, row, parts->word,
-					  number,
-					  X86_FUNCTION(is_absolute)(parts));
-	return WORD_DONE;
-#else
-	(void)encoding;
-	(void)special;
-	return WORD_ORDINARY;
-#endif
+		X86_FUNCTION(put_strings)
+		(insn, tables, row, parts->word, number,
+		 X86_FUNCTION(is_absolute)(parts));
 }
 
 /* Everything the common path leaves to it. */
@@ -582,9 +579,27 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	} else if (!X86_FUNCTION(parse_prefixed)(tables, code, &parts,
 						 &encoding))
 		return false;
-	return parts.length <= size &&
-	       X86_FUNCTION(write)(insn, tables, code, &parts, &encoding,
-				   address, output, true) == WORD_DONE;
+	if (parts.length > size)
+		return false;
+	if (output == X86_ID) {
+		const uint32_t id = (uint32_t)x86_find(tables->scan_root,
+						       tables->scan_nodes,
+						       tables->scan_entries,
+						       parts.word, parts.root);
+		if (!id)
+			return false;
+		x86_put_header(insn, id, address, parts.length, code);
+		insn->mnemonic[0] = insn->op_str[0] = 0;
+		return true;
+	}
+	const x86_word_row *row =
+		X86_FUNCTION(checked_row)(tables, &parts, output, true);
+	if (!row)
+		return false;
+	x86_put_header(insn, row->id, address, parts.length, code);
+	X86_FUNCTION(emit)
+	(insn, tables, code, &parts, &encoding, address, row, output, true);
+	return true;
 }
 
 /* Primary plans combine opcode length and ID selection. Neither position
@@ -718,15 +733,23 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		} \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
 		    WORD_LIKELY(X86_FUNCTION(parse)(tables, at, &parts, \
-						    &encoding, output)) && \
-		    WORD_LIKELY(X86_FUNCTION(write)(insn, tables, at, &parts, \
-						    &encoding, where, output, \
-						    false) == WORD_DONE)) { \
-			handle->errnum = CS_ERR_OK; \
-			*code = at + parts.length; \
-			*size = left - parts.length; \
-			*address = where + parts.length; \
-			return true; \
+						    &encoding, output))) { \
+			const x86_word_row *row = X86_FUNCTION( \
+				checked_row)(tables, &parts, output, false); \
+			if (WORD_LIKELY(row)) { \
+				x86_put_header(insn, row->id, where, \
+					       parts.length, at); \
+				/* From here the writer cannot decline. Publish the \
+				 * next cursor without waiting for operand stores. */ \
+				handle->errnum = CS_ERR_OK; \
+				*code = at + parts.length; \
+				*size = left - parts.length; \
+				*address = where + parts.length; \
+				X86_FUNCTION(emit) \
+				(insn, tables, at, &parts, &encoding, where, \
+				 row, output, false); \
+				return true; \
+			} \
 		} \
 		return X86_FUNCTION(rare##name)(ud, code, size, address, \
 						insn); \

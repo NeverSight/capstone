@@ -1184,6 +1184,10 @@ parser. A short buffer is copied into a zero-filled scratch window; the
 reported length still has to fit the original input. A missing row or a
 failed guard leaves the cursor and record untouched for the original reader.
 The fallback must not reenter the template dispatcher.
+For a common text or detail hit, row validation is the last fallible
+step. The iterator can then advance the cursor before writing operands,
+using the saved input start and address for displacements and targets.
+Without a SIB, clear the whole SIB record including padding.
 
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
