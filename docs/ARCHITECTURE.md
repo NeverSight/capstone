@@ -1187,11 +1187,15 @@ The fallback must not reenter the template dispatcher.
 For a common text or detail hit, row validation is the last fallible
 step. The iterator can then advance the cursor before writing operands,
 using the saved input start and address for displacements and targets.
-For one-byte and 0F opcodes, defer the immediate byte until the writer
-needs it. The 0F C2 comparison predicate selects the output row itself,
-so that opcode uses the full parser. The scan generator traverses both
-row trees and checks the leaf guards before allowing this split. A new
-dependency must be handled before the projection can be regenerated.
+For one-byte and 0F opcodes, `x86_word_scan` separately projects the
+**output** trees and leaf guards for each REX and ModR/M byte. The plan
+contains the immediate size and a mask selecting only ModR/M bits that
+can change the checked row. A zero choice is a miss; a text-only choice
+must take the full parser for detail. Never infer output validity from
+a scan ID. The generator checks every mask against all 256 choices and
+rejects trees or guards that depend on SIB-varying bits or the deferred
+immediate. The 0F C2 predicate and group 3 still use the full parser.
+The writer uses the actual SIB and immediate to fill output fields.
 Without a SIB, clear the whole SIB record including padding.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the

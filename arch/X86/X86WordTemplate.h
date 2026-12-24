@@ -16,6 +16,15 @@
 #include "../../WordTemplate.h"
 #include "X86WordFields.h"
 
+/* Projected primary rows use the high bit for records which can write
+ * text directly but need the full reader for detail. Put Mod and Reg in
+ * the low five bits: most choices ignore R/M and need at most 32 slots. */
+#define X86_ROW_TEXT_ONLY 0x8000u
+static inline uint8_t x86_row_key(uint8_t modrm)
+{
+	return (uint8_t)(modrm >> 3 | modrm << 5);
+}
+
 /* The second slot's strings. */
 typedef struct x86_word_wide {
 	char text[31];

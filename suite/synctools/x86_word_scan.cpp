@@ -1,7 +1,7 @@
 /// Capstone Disassembly Engine
 /// SPDX-License-Identifier: BSD-3-Clause
 ///
-/// Project the checked-in word decoder's scan trees into length/ID plans.
+/// Project the checked-in word decoder's scan and output trees into plans.
 /// This tool only consumes the existing trees; it never samples instructions.
 
 #include "../../arch/X86/X86WordTemplate.h"
@@ -12,18 +12,20 @@
 namespace
 {
 
-template <class Tables>
+template <bool Rows = false, class Tables>
 uint16_t lookup(const Tables &t, unsigned root, uint64_t word)
 {
-	cs_word_node node = t.scan_root[root];
+	cs_word_node node = Rows ? t.rows_root[root] : t.scan_root[root];
 	for (;;) {
 		const unsigned field = (word >> CS_WORD_NODE_SHIFT(node)) &
 				       CS_WORD_NODE_MASK(node);
-		const uint16_t entry =
-			t.scan_entries[CS_WORD_NODE_BASE(node) + field];
+		const unsigned index = CS_WORD_NODE_BASE(node) + field;
+		const uint16_t entry = Rows ? t.rows_entries[index] :
+					      t.scan_entries[index];
 		if (entry < CS_WORD_NODE)
 			return entry;
-		node = t.scan_nodes[entry - CS_WORD_NODE];
+		node = Rows ? t.rows_nodes[entry - CS_WORD_NODE] :
+			      t.scan_nodes[entry - CS_WORD_NODE];
 	}
 }
 
@@ -55,11 +57,19 @@ uint64_t dependencies(const Tables &t, cs_word_node node)
 /// When there is a SIB, only its three base bits can affect the length.
 /// Check all 65536 ModR/M and SIB pairs. The low 16 bits of the field
 /// word must also be independent of the SIB, including the REX masks.
-template <class Tables> void addresses(Writer &out, const Tables &t)
+template <class Tables> uint64_t addresses(Writer &out, const Tables &t)
 {
+	uint64_t varies = 0;
 	std::vector<uint8_t> bytes(2048);
 	for (unsigned i = 0; i < 65536; ++i) {
 		const uint64_t addr = x86_address(t.modrm, t.sib, i);
+		// A projected output row also checks leaf guards. Account for
+		// every bit a SIB can change, including the REX extension mask.
+		const uint64_t delta = addr ^ t.modrm[i & 255];
+		varies |= uint32_t(delta) |
+			  (uint32_t(delta >> 32) &
+			   (X86_WORD_REX_REGISTERS | X86_WORD_REX_BASE |
+			    X86_WORD_REX_INDEX));
 		const unsigned length = X86_ADDRESS_LENGTH(addr);
 		if (i < bytes.size())
 			bytes[i] = length;
@@ -68,6 +78,7 @@ template <class Tables> void addresses(Writer &out, const Tables &t)
 			die("unprojectable ModR/M and SIB: %#x", i);
 	}
 	out.integers("uint8_t", "address_length", bytes);
+	return varies;
 }
 
 /// The low nibble holds the size before addressing, bits 4..6 select
@@ -88,11 +99,6 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 				plans.push_back(0);
 				continue;
 			}
-			if (!prefix && root != X86_WORD_PREDICATE_ROOT &&
-			    (dependencies<true>(t, t.rows_root[root]) &
-			     (UINT64_C(0xff) << X86_WORD_IMMEDIATE)))
-				die("output row %#x needs its immediate before selection",
-				    root);
 			if (dependencies(t, t.scan_root[root]) >> 16)
 				die("scan opcode %#x reads address or immediate",
 				    root);
@@ -131,6 +137,90 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 	}
 	out.integers("uint32_t", "primary", plans);
 	out.integers("uint16_t", "ids", ids);
+}
+
+/// Combine the opcode, the row tree and its guard for each primary-map
+/// instruction. These plans do not use scan IDs: scan and output can
+/// accept different encodings. Zero is always a miss, never a valid row.
+template <class Tables>
+void outputs(Writer &out, const Tables &t, bool wide, uint64_t sibBits)
+{
+	std::vector<uint32_t> plans;
+	const size_t count = sizeof(t.word_rows) / sizeof(t.word_rows[0]);
+	if (count > X86_ROW_TEXT_ONLY)
+		die("too many primary output rows");
+	std::vector<uint16_t> choices(count);
+	for (size_t i = 0; i < count; ++i)
+		choices[i] = uint16_t(i);
+	std::map<std::vector<uint16_t>, size_t> known;
+	for (unsigned prefix = 0; prefix <= (wide ? 16 : 0); ++prefix) {
+		const unsigned rex = prefix ? 15 + prefix : 0;
+		for (unsigned root = 0; root < 512; ++root) {
+			const unsigned op = t.opcodes[root];
+			if ((op & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)) ||
+			    root == X86_WORD_PREDICATE_ROOT) {
+				plans.push_back(0);
+				continue;
+			}
+			if (!prefix &&
+			    (dependencies<true>(t, t.rows_root[root]) &
+			     (sibBits | (UINT64_C(0xff) << X86_WORD_IMMEDIATE))))
+				die("output row %#x needs SIB or immediate before selection",
+				    root);
+			const bool modrm = op & X86_OPCODE_MODRM;
+			std::vector<uint16_t> row(256);
+			for (unsigned i = 0; i < 256; ++i) {
+				const uint64_t addr = modrm ? t.modrm[i] :
+							      X86_ADDRESS_NONE;
+				const uint32_t word =
+					uint32_t(addr) |
+					(t.rex[rex] & (addr >> 32));
+				const uint16_t index =
+					lookup<true>(t, root, word);
+				const auto &r = t.word_rows[index];
+				if (!index ||
+				    (word & r.check_mask) != r.check_value ||
+				    (r.control & X86_CONTROL_SPECIAL))
+					continue;
+				const bool textOnly =
+					r.control & X86_CONTROL_SPECIAL_DETAIL;
+				row[x86_row_key(uint8_t(i))] =
+					index |
+					(textOnly ? X86_ROW_TEXT_ONLY : 0);
+			}
+			// Retain a bit iff changing that bit can change the choice.
+			unsigned mask = 0;
+			for (unsigned bit = 1; bit < 256; bit <<= 1)
+				for (unsigned i = 0; i < 256; ++i)
+					if (row[i] != row[i ^ bit]) {
+						mask |= bit;
+						break;
+					}
+			size_t base = row.front();
+			if (mask || base >= count) {
+				auto item = known.emplace(row, choices.size());
+				if (item.second)
+					choices.insert(choices.end(),
+						       row.begin(),
+						       row.begin() + mask + 1);
+				base = item.first->second;
+			}
+			if (base > UINT16_MAX)
+				die("oversized output plan");
+			for (unsigned i = 0; i < 256; ++i)
+				if (choices[base + (i & mask)] != row[i])
+					die("incorrect output projection at %#x",
+					    root);
+			const unsigned width = rex >> 3 & 1;
+			const unsigned immediate =
+				op >> X86_OPCODE_IMMEDIATE_SHIFT(width) & 15;
+			plans.push_back(uint32_t(base) << 16 | mask << 8 |
+					immediate << 4 |
+					(op & X86_OPCODE_MODRM));
+		}
+	}
+	out.integers("uint32_t", "output_plans", plans);
+	out.integers("uint16_t", "output_rows", choices);
 }
 
 /// For the common 66/F3/F2 0F encodings, admit a single ID only if every
@@ -241,8 +331,8 @@ int main(int argc, char **argv)
 	if (argc < 2 || argc > 3 || (argc == 3 && strcmp(argv[2], "--check")))
 		die("usage: x86_word_scan FILE [--check]");
 	Writer a, b;
-	addresses(a, X86_32_word_tables);
-	addresses(b, X86_64_word_tables);
+	const uint64_t sib32 = addresses(a, X86_32_word_tables);
+	const uint64_t sib64 = addresses(b, X86_64_word_tables);
 	if (a.text != b.text)
 		die("address lengths differ between 32- and 64-bit modes");
 	b = Writer();
@@ -251,6 +341,8 @@ int main(int argc, char **argv)
 	secondary(a, X86_32_word_tables, false);
 	secondary(b, X86_64_word_tables, true);
 	vectors(b, X86_64_word_tables);
+	outputs(a, X86_32_word_tables, false, sib32);
+	outputs(b, X86_64_word_tables, true, sib64);
 	return save(argv[1],
 		    a.structure("x86_scan32", "x86_word_scan.cpp") + "\n" +
 			    b.structure("x86_scan64", "x86_word_scan.cpp"),

@@ -29,14 +29,18 @@ WORD_INLINE void X86_FUNCTION(split)(const struct X86_TABLES *tables,
 		  opcode_at, root, prefixes, parts);
 }
 
-/* Split an instruction without legacy prefixes. False if it has one, or an
- * opcode of another map. This looks up what each place of the opcode would mean
- * and chooses then, because everything waits for the length. */
-WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
-				     const uint8_t *code, x86_word_parts *parts,
-				     x86_word_encoding *encoding)
+/* The generated primary plan includes the immediate size, ModR/M flag
+ * and a checked output row. No SIB or immediate lookup is needed to
+ * decide whether the writer can commit. */
+WORD_INLINE const x86_word_row *
+X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
+		    x86_word_parts *parts, x86_word_encoding *encoding,
+		    enum x86_output output)
 {
-	const uint32_t *opcodes = (const uint32_t *)word_table(tables->opcodes);
+	const uint32_t *plans = X86_WIDE ? x86_scan64.output_plans :
+					   x86_scan32.output_plans;
+	const uint16_t *rows = X86_WIDE ? x86_scan64.output_rows :
+					  x86_scan32.output_rows;
 	const uint64_t *modrms = (const uint64_t *)word_table(tables->modrm),
 		       *sibs = (const uint64_t *)word_table(tables->sib);
 	uint64_t bytes;
@@ -46,12 +50,18 @@ WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
 	const uint64_t behind = bytes >> 8;
 	bytes = WORD_CHOICE(extended) ? behind : bytes;
 	const bool escaped = (bytes & 0xff) == 0x0f;
-	const uint32_t short_entry = opcodes[bytes & 0xff],
-		       long_entry = opcodes[256 + (bytes >> 8 & 0xff)];
-	const uint32_t entry = WORD_CHOICE(escaped) ? long_entry : short_entry;
-	/* F6 and F7 are rare enough for the outlined code. */
-	if (WORD_UNLIKELY(entry & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)))
-		return false;
+	const uint32_t root = WORD_CHOICE(escaped) ? 256 + (bytes >> 8 & 255) :
+						     bytes & 255;
+	const uint32_t base = WORD_CHOICE(extended) ? ((first & 15) + 1) * 512 :
+						      0;
+	const uint32_t entry = plans[base + root];
+	if (WORD_UNLIKELY(!entry))
+		return NULL;
+	const uint8_t key = x86_row_key((uint8_t)(bytes >> (escaped ? 16 : 8)));
+	const uint32_t choice = rows[(entry >> 16) + (key & (entry >> 8))];
+	if (WORD_UNLIKELY(!choice || (output == X86_DETAIL &&
+				      (choice & X86_ROW_TEXT_ONLY))))
+		return NULL;
 	const uint64_t short_address = x86_address(modrms, sibs, bytes >> 8),
 		       long_address = x86_address(modrms, sibs, bytes >> 16);
 	uint64_t address = WORD_CHOICE(escaped) ? long_address : short_address;
@@ -60,9 +70,9 @@ WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
 	const uint32_t at =
 		1 + extended + escaped + X86_ADDRESS_LENGTH(address);
 	const uint32_t rex = WORD_CHOICE(extended) ? (first & 15) + 16 : 0;
-	const uint32_t size = entry >> (4 + (rex >> 1 & 4)) & 15;
+	const uint32_t size = entry >> 4 & 15;
 	bytes >>= 8 * escaped;
-	parts->root = (uint32_t)escaped << 8 | ((uint32_t)bytes & 0xff);
+	parts->root = root;
 	parts->address = address;
 	parts->opcode_at = extended + escaped;
 	parts->has_sib = (uint32_t)(address >> 63);
@@ -74,15 +84,11 @@ WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
 	parts->length = at + size;
 	parts->word = (uint32_t)address |
 		      (X86_WIDE ? tables->rex[rex] & address >> 32 : 0);
-	/* Only the comparison predicates need the immediate to select a
-	 * row. Let the full prefix parser supply it for that opcode. */
-	if (WORD_UNLIKELY(parts->root == X86_WORD_PREDICATE_ROOT))
-		return false;
 	encoding->prefix = 0;
 	encoding->opcode = escaped ? ((uint32_t)bytes << 8 & 0xff00) | 0x0f :
 				     (uint32_t)bytes & 0xff;
 	encoding->rex = extended ? first & 0xff : 0;
-	return true;
+	return tables->word_rows + (choice & ~X86_ROW_TEXT_ONLY);
 }
 
 /* Split an instruction with any prefixes the tables have rows for. */
@@ -488,22 +494,13 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 /* No output and no cursor updates until all checks on a row have passed. */
 WORD_INLINE const x86_word_row *
 X86_FUNCTION(checked_row)(const struct X86_TABLES *tables,
-			  const x86_word_parts *parts, enum x86_output output,
-			  bool special)
+			  const x86_word_parts *parts)
 {
 	const x86_word_row *row =
 		(const x86_word_row *)word_table(tables->word_rows) +
 		x86_find(tables->rows_root, tables->rows_nodes,
 			 tables->rows_entries, parts->word, parts->root);
 	if (WORD_UNLIKELY((parts->word & row->check_mask) != row->check_value))
-		return NULL;
-	const uint64_t control = row->control;
-	if (!special &&
-	    WORD_UNLIKELY(
-		    control &
-		    (output == X86_DETAIL ?
-			     X86_CONTROL_SPECIAL | X86_CONTROL_SPECIAL_DETAIL :
-			     X86_CONTROL_SPECIAL)))
 		return NULL;
 	return row;
 }
@@ -589,8 +586,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 		insn->mnemonic[0] = insn->op_str[0] = 0;
 		return true;
 	}
-	const x86_word_row *row =
-		X86_FUNCTION(checked_row)(tables, &parts, output, true);
+	const x86_word_row *row = X86_FUNCTION(checked_row)(tables, &parts);
 	if (!row)
 		return false;
 	x86_put_header(insn, row->id, address, parts.length, code);
@@ -761,11 +757,9 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 			*address = where + length; \
 			return true; \
 		} \
-		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
-		    WORD_LIKELY(X86_FUNCTION(parse)(tables, at, &parts, \
-						    &encoding))) { \
+		if (WORD_LIKELY(left >= X86_READ_AHEAD)) { \
 			const x86_word_row *row = X86_FUNCTION( \
-				checked_row)(tables, &parts, output, false); \
+				parse)(tables, at, &parts, &encoding, output); \
 			if (WORD_LIKELY(row)) { \
 				x86_put_header(insn, row->id, where, \
 					       parts.length, at); \
