@@ -70,6 +70,10 @@ enum {
 	X86_MAPS
 };
 
+/* Immediate-dependent row on the two primary maps. x86_word_scan
+ * checks the decision nodes and leaf guards of all other direct rows. */
+#define X86_WORD_PREDICATE_ROOT ((X86_MAP_0F << 8) | 0xc2u)
+
 /* An entry of the ModRM table, and of the SIB table that adds to it. The lower
  * half are fields of the word. The upper half has the bits of a REX prefix that
  * count, in their places, and between them the number of bytes, the size of the

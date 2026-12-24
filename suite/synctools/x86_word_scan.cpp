@@ -28,7 +28,7 @@ uint16_t lookup(const Tables &t, unsigned root, uint64_t word)
 }
 
 /// Test every reachable branch, not just the first decision for an opcode.
-template <class Tables>
+template <bool Rows = false, class Tables>
 uint64_t dependencies(const Tables &t, cs_word_node node)
 {
 	const unsigned mask = CS_WORD_NODE_MASK(node);
@@ -36,11 +36,18 @@ uint64_t dependencies(const Tables &t, cs_word_node node)
 	for (unsigned i = 0; i <= mask; ++i) {
 		if (i & ~mask)
 			continue;
-		const uint16_t entry =
-			t.scan_entries[CS_WORD_NODE_BASE(node) + i];
-		if (entry >= CS_WORD_NODE)
-			bits |= dependencies(
-				t, t.scan_nodes[entry - CS_WORD_NODE]);
+		const unsigned index = CS_WORD_NODE_BASE(node) + i;
+		const uint16_t entry = Rows ? t.rows_entries[index] :
+					      t.scan_entries[index];
+		if (entry >= CS_WORD_NODE) {
+			const unsigned next = entry - CS_WORD_NODE;
+			bits |= dependencies<Rows>(t,
+						   Rows ? t.rows_nodes[next] :
+							  t.scan_nodes[next]);
+		} else if (Rows) {
+			// Text and detail slots are read after the choice, not here.
+			bits |= t.word_rows[entry].check_mask;
+		}
 	}
 	return bits;
 }
@@ -81,6 +88,11 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 				plans.push_back(0);
 				continue;
 			}
+			if (!prefix && root != X86_WORD_PREDICATE_ROOT &&
+			    (dependencies<true>(t, t.rows_root[root]) &
+			     (UINT64_C(0xff) << X86_WORD_IMMEDIATE)))
+				die("output row %#x needs its immediate before selection",
+				    root);
 			if (dependencies(t, t.scan_root[root]) >> 16)
 				die("scan opcode %#x reads address or immediate",
 				    root);

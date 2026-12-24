@@ -1187,6 +1187,11 @@ The fallback must not reenter the template dispatcher.
 For a common text or detail hit, row validation is the last fallible
 step. The iterator can then advance the cursor before writing operands,
 using the saved input start and address for displacements and targets.
+For one-byte and 0F opcodes, defer the immediate byte until the writer
+needs it. The 0F C2 comparison predicate selects the output row itself,
+so that opcode uses the full parser. The scan generator traverses both
+row trees and checks the leaf guards before allowing this split. A new
+dependency must be handled before the projection can be regenerated.
 Without a SIB, clear the whole SIB record including padding.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
