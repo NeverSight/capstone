@@ -51,8 +51,11 @@ WORD_INLINE size_t x86_find(const cs_word_node *root, const cs_word_node *nodes,
 #if defined(WORD_SSE2) && defined(__linux__) && defined(__x86_64__) && \
 	defined(__clang__) && __clang_major__ >= 15
 #define X86_WORD_WIDE_DETAIL
+#define X86_BLOCK_OUTPUT true
 #include <immintrin.h>
 #define X86_MASKED __attribute__((target("avx512bw,avx512vl,bmi2")))
+#else
+#define X86_BLOCK_OUTPUT false
 #endif
 
 #ifdef X86_MASKED

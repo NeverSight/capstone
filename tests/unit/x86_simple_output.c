@@ -3,6 +3,7 @@
 
 #include "../../arch/X86/X86ScanAdapter.h"
 #include "../../cs_priv.h"
+#include "../../WordTemplateOutput.h"
 #include "../../utils.h"
 #include <stdio.h>
 #include <string.h>
@@ -2515,8 +2516,40 @@ done:
 	return ok;
 }
 
+/* Exercise both common-header writers independently of host selection.
+ * Compare the entire record, including padding and the untouched union. */
+static bool check_word_header(void)
+{
+	cs_word_detail record = { 0 };
+	cs_detail sparse, block;
+	for (unsigned i = 0; i < 4; ++i) {
+		record.regs_read[i] = (uint16_t)(0x100 + i);
+		record.regs_write[i] = (uint16_t)(0x200 + i);
+	}
+	record.regs_read_count = record.regs_write_count = 4;
+	for (unsigned i = 0; i < sizeof(record.groups); ++i)
+		record.groups[i] = (uint8_t)(i + 1);
+	for (unsigned i = 0; i <= sizeof(record.groups); ++i) {
+		record.groups_count = (uint8_t)i;
+		record.writeback = i & 1;
+		memset(&sparse, 0xa5, sizeof(sparse));
+		memset(&block, 0xa5, sizeof(block));
+		word_put_common(&sparse, &record, false);
+		word_put_common(&block, &record, true);
+		if (memcmp(&sparse, &block, sizeof(block)) ||
+		    block.writeback != record.writeback ||
+		    block.groups_count != i)
+			return false;
+	}
+	return true;
+}
+
 int main(void)
 {
+	if (!check_word_header()) {
+		fprintf(stderr, "Different common detail headers\n");
+		return 1;
+	}
 	private_iter = cs_disasm_iter;
 	if (!check_legacy16())
 		return 1;

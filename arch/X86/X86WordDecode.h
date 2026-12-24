@@ -382,7 +382,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	char *const x86 = start + offsetof(cs_detail, x86);
 	uint32_t immediate_size = parts->immediate_size,
 		 disp_size = compact ? 0 : X86_ADDRESS_DISP(parts->address);
-	word_put_common(detail, record);
+	word_put_common(detail, record, X86_BLOCK_OUTPUT);
 	word_copy(x86 + X86_IMAGE_START, image,
 		  offsetof(cs_x86, operands) - X86_IMAGE_START +
 			  CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
@@ -447,15 +447,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 				 (uint64_t)immediate_size << 32;
 	memcpy(x86 + offsetof(cs_x86, encoding), &offsets, 8);
 
+#ifdef X86_WORD_WIDE_DETAIL
+	/* Use each 32-bit field directly instead of unpacking it from
+	 * the high half of a pair. */
+	uint32_t patches[4], slots[4];
+#define X86_LANE(a, i) ((a)[i])
+#else
 	uint64_t patches[2], slots[2];
-	memcpy(patches, record->value, 16);
-	memcpy(slots, row->slot, 16);
+#define X86_LANE(a, i) ((uint32_t)((a)[(i) / 2] >> (32 * ((i) % 2))))
+#endif
+	memcpy(patches, record->value, sizeof(patches));
+	memcpy(slots, row->slot, sizeof(slots));
 #define X86_PATCH(i, put) \
 	do { \
-		const uint32_t patch = \
-			(uint32_t)(patches[i / 2] >> 32 * (i % 2)); \
-		const uint32_t slot = \
-			(uint32_t)(slots[i / 2] >> 32 * (i % 2)); \
+		const uint32_t patch = X86_LANE(patches, i); \
+		const uint32_t slot = X86_LANE(slots, i); \
 		put(start + (patch >> 16), \
 		    values + (patch & 0xffff) + x86_index(slot, word)); \
 	} while (0)
@@ -466,6 +472,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 		X86_PATCH(3, x86_put_signed);
 	}
 #undef X86_PATCH
+#undef X86_LANE
 	memcpy(start + record->number, &number, 8);
 	/* Unused patches target the first spare operand. Clear it and all
 	 * remaining lanes just as the ordinary decoder does. */

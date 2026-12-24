@@ -185,11 +185,10 @@ WORD_INLINE void word_copy(char *to, const char *from, size_t size)
 
 /* Write what comes before the architecture's record in cs_detail. */
 WORD_INLINE void word_put_common(cs_detail *detail,
-				 const cs_word_detail *record)
+				 const cs_word_detail *record, bool block)
 {
-	/* Copy contiguous runs of the template, not a cleared header followed
-	 * by seven overlapping stores. The generated zero gap after the read
-	 * count also covers cs_detail's alignment byte. */
+	/* The generated zero gap after the read count also covers
+	 * cs_detail's alignment byte. */
 	char *const out = (char *)detail;
 	const char *const in = (const char *)record;
 	enum {
@@ -203,6 +202,26 @@ WORD_INLINE void word_put_common(cs_detail *detail,
 		count = offsetof(cs_detail, groups_count),
 		end = offsetof(cs_detail, writeback) + sizeof(detail->writeback)
 	};
+	/* A contiguous clear exposes full vectors to the wide writer.
+	 * Install the last two fields and their surrounding zero bytes
+	 * together, without unaligned overlapping stores after the count. */
+	enum { tail = offsetof(cs_detail, x86) - sizeof(uint64_t) };
+	if (block && count >= tail && end <= offsetof(cs_detail, x86)) {
+		uint64_t last = 0;
+		memcpy((char *)&last + (count - tail),
+		       in + offsetof(cs_word_detail, groups_count),
+		       end - count);
+		memset(out, 0, offsetof(cs_detail, x86));
+		memcpy(out, record->regs_read, read_end);
+		memcpy(out + writes,
+		       in + offsetof(cs_word_detail, regs_read_count),
+		       write_end - writes);
+		memcpy(out + groups,
+		       in + offsetof(cs_word_detail, regs_write_count),
+		       group_end - groups);
+		memcpy(out + tail, &last, sizeof(last));
+		return;
+	}
 	memcpy(out, record->regs_read, read_end);
 	memset(out + read_end, 0, writes - read_end);
 	memcpy(out + writes, in + offsetof(cs_word_detail, regs_read_count),

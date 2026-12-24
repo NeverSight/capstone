@@ -1213,8 +1213,13 @@ Special rows, including additional operands, still use the full writer.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
 same detail reader compiled for AVX2 and BMI2 only when both are
-available on the host. This includes the outlined reader for legacy and
-VEX prefixes. The selection runs on handle configuration, not
+available on the host. In this build the x86 detail writers clear the
+common header as one block, copy its register and group runs, and install
+the final count and writeback together with the surrounding zero bytes.
+The slot and patch descriptors are read as four independent 32-bit fields.
+Neither change affects the generated layout, the active operand count, or
+the obligation to initialize the spare lanes. This includes the outlined
+reader for legacy and VEX prefixes. The selection runs on handle configuration, not
 for each instruction. It does not depend on the ISA of the input or
 change the text reader. Independently, on the same platform with AVX-512BW,
 AVX-512VL and BMI2, a 32- or 64-bit scan can store just the decoded bytes
