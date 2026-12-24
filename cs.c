@@ -1164,6 +1164,10 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 #endif
 	MCInst mci;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	const bool constructed = handle->arch != CS_ARCH_X86 &&
+				 MCInst_UsesConstructedOperands(handle);
+#endif
 #ifdef CAPSTONE_HAS_X86
 	if (handle->arch == CS_ARCH_X86) {
 #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
@@ -1228,6 +1232,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 	 * performs better on some full-detail workloads with the shared
 	 * initializer below. */
 	MCInst_InitStorage(&mci, CS_ARCH_AARCH64, false);
+#elif defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
+	if (constructed)
+		MCInst_InitStorage(&mci, handle->arch, false);
+	else
+		MCInst_Init(&mci, handle->arch);
 #elif defined(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS) && defined(__clang__)
 	MCInst_InitConstructedOperands(&mci, handle->arch);
 #else
@@ -1279,14 +1288,20 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #else
 			const bool known_length = false;
 #endif
-#if defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 			/* An allocation hook can change the formatter mid-print.
 			 * In that case, and for post-printers, preserve the full
 			 * zeroed buffer. Alias rewrites can shorten the visible
 			 * string, so the index is not a length guarantee. */
 			const bool private_stream =
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+				constructed &&
+#else
 				handle->arch != CS_ARCH_X86 &&
-				!handle->post_printer && cs_vsnprintf == vsnprintf &&
+				!handle->post_printer &&
+#endif
+				cs_vsnprintf == vsnprintf &&
 				cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
 				cs_mem_realloc == realloc && cs_mem_free == free;
 #else

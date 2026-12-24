@@ -343,6 +343,15 @@ option(CAPSTONE_X86_REDUCE "x86 with reduce instruction sets to minimize library
 option(CAPSTONE_X86_ATT_DISABLE "Disable x86 AT&T syntax" OFF)
 option(CAPSTONE_X86_NEAR_INDIRECT_OUTPUT "Enable near CALL/JMP output in the static x86-64 iterator" OFF)
 option(CAPSTONE_X86_WORD_TEMPLATES "Use generated Intel iterator records on 64-bit little-endian hosts" OFF)
+option(CAPSTONE_MIXED_NATIVE_OPERANDS "Initialize constructed operands in the eight-backend static reader" OFF)
+if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+   AND capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;SPARC;X86;RISCV;XTENSA"
+   AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+   AND NOT CAPSTONE_USE_ARCH_REGISTRATION AND CMAKE_SIZEOF_VOID_P EQUAL 8
+   AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set_property(SOURCE cs.c MCInstStorage.c APPEND PROPERTY COMPILE_DEFINITIONS CAPSTONE_MIXED_NATIVE_OPERANDS)
+    set(capstone_storage_source MCInstStorage.c)
+endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
 option(CAPSTONE_OSXKERNEL_SUPPORT "Support to embed Capstone into OS X Kernel extensions" OFF)
 

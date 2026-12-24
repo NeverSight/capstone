@@ -34,6 +34,9 @@
 #if defined(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS) && defined(__clang__)
 CAPSTONE_INTERNAL void MCInst_InitConstructedOperands(MCInst *inst, cs_arch arch);
 #endif
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands(const cs_struct *handle);
+#endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 #include "arch/X86/X86ScanAdapter.h"
 #endif

@@ -1168,7 +1168,10 @@ the batch scanner, or the semantics of `CS_OPT_TEXT`: turning text off does
 not request decoded operands. A handle reselects its reader after option
 changes. Non-Intel syntax, 16-bit mode, unsupported detail options and ABI
 layouts use the ordinary decoder. The reader also checks live callbacks and
-mnemonic overrides before entering a template.
+mnemonic overrides before entering a template. The scanner is instantiated
+once for ordinary x86 handles and template misses. Other architectures
+enter the shared iterator with scanning disabled, without allocating the
+scanner's frame or probing a template.
 
 `X86WordFields.h` separates the length calculation from output selection.
 For the common case the next cursor depends on the opcode, ModR/M and SIB,
@@ -1352,3 +1355,19 @@ to populate the `cs_insn` with the operand information and details.
 
 Again the `InstPrinter` and `AsmWriter` are translated code from LLVM,
 so they mirror the behavior of `llvm-objdump`.
+
+
+### Mixed operand storage
+
+`CAPSTONE_MIXED_NATIVE_OPERANDS` is independent of the x86 templates.
+The eight-backend static target includes SPARC and Xtensa, so the
+six-backend rule cannot be applied to the whole target. Check the live
+decoder, ID mapper, printer and absence of a post-printer for ARM, AArch64,
+PowerPC and RISC-V. These decoders initialize each active operand. Initialize
+the first operand and all metadata as usual; keep the full clear for
+substituted callbacks, SPARC and Xtensa. MIPS and x86 keep their own rules.
+
+Only these built-in printers with the standard formatter and allocators may
+start with an empty private stream instead of a cleared tail. Keep using the
+visible string after alias rewrites. Do not infer its length from the stream
+index or change the initialization of public records.

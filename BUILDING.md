@@ -97,6 +97,11 @@ Capstone allows some more customization via the following options:
   Clang/GCC host, static-only build, default allocator and full x86 without
   the scan adapter. Unsupported configurations keep the ordinary reader.
   See [generation and verification](docs/ARCHITECTURE.md#x86-iterator-templates).
+- `CAPSTONE_MIXED_NATIVE_OPERANDS`: independently enable the
+  [mixed operand initializer](docs/ARCHITECTURE.md#mixed-operand-storage)
+  in a static 64-bit Clang build with ARM, AArch64, MIPS, PowerPC, SPARC,
+  x86, RISC-V and Xtensa. Off by default. Requires the default allocator,
+  automatic registration and a non-DIET userspace build.
 - `CAPSTONE_X86_SCAN_ADAPTER`: opt in to the private static-link x86 scan
   adapter hook. Requires the full x86 decoder. Off by default; disabled builds
   contain neither callback dispatch nor per-handle adapter state.
