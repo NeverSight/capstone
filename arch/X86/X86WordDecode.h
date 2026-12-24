@@ -595,8 +595,8 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	return true;
 }
 
-/* Primary plans combine opcode length and ID selection. Neither position
- * of the address has to wait for the opcode map or a SIB decision. */
+/* Primary plans combine opcode length and ID selection. Select the
+ * opcode and the following address together before indexing either table. */
 WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 					uint64_t where, bool masked)
 {
@@ -673,23 +673,18 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
 		const unsigned base =
 			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
-		const uint32_t *plans =
-			(X86_WIDE ? x86_scan64.primary : x86_scan32.primary) +
-			base;
+		const uint32_t *plans = X86_WIDE ? x86_scan64.primary :
+						   x86_scan32.primary;
 		const uint16_t *ids = X86_WIDE ? x86_scan64.ids :
 						 x86_scan32.ids;
 		bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
 		const bool escaped = (bytes & 255) == 0x0f;
-		const uint32_t a = plans[bytes & 255];
-		const uint32_t b = plans[256 + (bytes >> 8 & 255)];
-		const uint32_t plan = WORD_CHOICE(escaped) ? b : a;
-		const uint32_t short_addr = lengths[bytes >> 8 & 2047];
-		const uint32_t long_addr = lengths[bytes >> 16 & 2047];
-		const uint32_t tail = WORD_CHOICE(escaped) ? long_addr :
-							     short_addr;
-		const uint32_t modrm = (uint32_t)(WORD_CHOICE(escaped) ?
-							  bytes >> 16 :
-							  bytes >> 8);
+		const uint32_t root = WORD_CHOICE(escaped) ?
+					      256 + (bytes >> 8 & 255) :
+					      bytes & 255;
+		const uint32_t plan = plans[base + root];
+		const uint32_t modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
+		const uint32_t tail = lengths[modrm & 2047];
 		length = rex + (plan & 15) + ((plan >> 4) & tail);
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
