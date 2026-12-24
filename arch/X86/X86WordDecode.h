@@ -595,6 +595,21 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	return true;
 }
 
+/* C5 implies map 1 and W=0. Use constant shifts on either side of
+ * the C4 map check, which already needs to distinguish the two. */
+WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,
+					    bool three, uint32_t *id)
+{
+	const uint32_t opcode = fields >> 8 & 255;
+	const uint32_t memory = (fields >> 16 & 255) < 0xc0;
+	const uint32_t plan =
+		x86_scan64.vex[header | opcode << 5 | memory << 4];
+	const uint32_t tail = x86_scan32.address_length[fields >> 16 & 2047];
+	const uint32_t invalid = (plan >> 4) & ((fields & 0x78) != 0x78);
+	*id = WORD_CHOICE(invalid) ? 0 : plan >> 5;
+	return 3 + three + (plan & 1) + ((plan >> 1) & tail);
+}
+
 /* Primary plans combine opcode length and ID selection. */
 WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 					uint64_t where, bool masked)
@@ -605,28 +620,20 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 	const uint32_t first = (uint32_t)bytes;
 	uint32_t id, length;
 	if (X86_WIDE && (first & 0xfe) == 0xc4) {
-		/* Derive the two possible headers before aligning the fields.
-		 * C5 implies map 1 and W=0. C4 supplies W and the map. */
-		const bool three = (first & 1) == 0;
-		const uint32_t map = (first >> 8) & 31;
-		if (WORD_UNLIKELY(three && map - 1 > 2))
-			return 0;
-		const uint32_t fields = WORD_CHOICE(three) ?
-						(uint32_t)(bytes >> 16) :
-						(uint32_t)(bytes >> 8);
-		const uint32_t c5 = (first >> 8) & 7;
-		const uint32_t c4 = ((map - 1) << 13) | (first >> 20 & 8) |
-				    (first >> 16 & 7);
-		const uint32_t header = WORD_CHOICE(three) ? c4 : c5;
-		const uint32_t opcode = fields >> 8 & 255;
-		const uint32_t memory = (fields >> 16 & 255) < 0xc0;
-		const uint32_t plan =
-			x86_scan64.vex[header | opcode << 5 | memory << 4];
-		const uint32_t tail = lengths[fields >> 16 & 2047];
-		const uint32_t invalid = (plan >> 4) &
-					 ((fields & 0x78) != 0x78);
-		id = WORD_CHOICE(invalid) ? 0 : plan >> 5;
-		length = 3 + three + (plan & 1) + ((plan >> 1) & tail);
+		if (first & 1) {
+			length = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 8),
+							first >> 8 & 7, false,
+							&id);
+		} else {
+			const uint32_t map = first >> 8 & 31;
+			if (WORD_UNLIKELY(map - 1 > 2))
+				return 0;
+			const uint32_t header = ((map - 1) << 13) |
+						(first >> 20 & 8) |
+						(first >> 16 & 7);
+			length = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 16),
+							header, true, &id);
+		}
 	} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {
 		const uint8_t lead = (uint8_t)first;
 		const uint32_t group = lead == 0x66 ? 0 : 0xf4 - lead;

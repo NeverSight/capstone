@@ -1217,7 +1217,12 @@ operand-size prefixes and a single segment override on memory forms.
 The tree must be independent of the segment, and the longest address
 and immediate must still fit in 15 bytes. A hit writes only the decoded
 bytes and commits the cursor after the header. A miss writes nothing.
-VEX plans distinguish memory from register forms and reject
+The primary scan selects its opcode map before looking up the plan and
+address length. For 32-bit input on SSE2 hosts, the two possible addresses
+are known up front; look them up in parallel instead of shifting by CL.
+The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
+and W) before extracting opcode and address fields at constant offsets.
+Both use the same plans, distinguish memory from register forms and reject
 non-reserved vvvv values when required. Missing entries, short windows
 and unsupported prefixes still use the full readers.
 
