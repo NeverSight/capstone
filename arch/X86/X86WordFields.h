@@ -129,6 +129,9 @@ typedef struct x86_word_parts {
 /* Split what follows the opcode. The lowest byte of the given ones is the last
  * byte of the opcode, and prefixes has the fields that come before it. Code has
  * to have 24 readable bytes. */
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
 static inline void x86_split(const uint32_t *opcodes, const uint64_t *modrms,
 			     const uint64_t *sibs, const uint8_t *code,
 			     uint64_t bytes, uint32_t opcode_at, uint32_t root,

@@ -73,7 +73,7 @@ template <class Tables> uint64_t addresses(Writer &out, const Tables &t)
 		const unsigned length = X86_ADDRESS_LENGTH(addr);
 		if (i < bytes.size())
 			bytes[i] = length;
-		if (bytes[i & 2047] != length ||
+		if (!length || bytes[i & 2047] != length ||
 		    ((addr ^ t.modrm[i & 255]) & (0xffff | X86_ADDRESS_NONE)))
 			die("unprojectable ModR/M and SIB: %#x", i);
 	}
@@ -277,6 +277,63 @@ template <class Tables> void secondary(Writer &out, const Tables &t, bool wide)
 	out.integers("uint16_t", "secondary", plans);
 }
 
+constexpr uint64_t vectorFields =
+	(1ull << X86_WORD_MEMORY) | (1ull << X86_WORD_WIDE) |
+	(3ull << X86_WORD_REPEAT) | (1ull << X86_WORD_OPSIZE) |
+	(15ull << X86_WORD_SECOND) | (1ull << X86_WORD_LENGTH);
+
+uint64_t vectorWord(uint32_t op, unsigned selector)
+{
+	return uint64_t(selector & 3) << X86_WORD_REPEAT |
+	       uint64_t(selector >> 2 & 1) << X86_WORD_LENGTH |
+	       uint64_t(selector >> 3 & 1) << X86_WORD_WIDE |
+	       uint64_t((op & X86_OPCODE_MODRM) && (selector & 16))
+		       << X86_WORD_MEMORY;
+}
+
+/// VEX output and scan can have different trees and different misses.
+/// Project only leaves whose guards and indices depend on the selector
+/// and vvvv alone. The actual address and registers still feed the writer.
+template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
+{
+	std::vector<uint16_t> rows(3 * 256 * 32);
+	for (unsigned i = 0; i < 3 * 256; ++i) {
+		const unsigned root = 256 * X86_MAP_VEX_0F + i;
+		const uint32_t op = t.opcodes[root];
+		if ((op & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)) ||
+		    (dependencies<true>(t, t.rows_root[root]) & ~vectorFields))
+			continue;
+		for (unsigned selector = 0; selector < 32; ++selector) {
+			const uint64_t word = vectorWord(op, selector);
+			auto choice = [&](unsigned v) -> uint16_t {
+				const uint64_t w =
+					word | uint64_t(v) << X86_WORD_SECOND;
+				const uint16_t index = lookup<true>(t, root, w);
+				const auto &r = t.word_rows[index];
+				if ((w & r.check_mask) != r.check_value ||
+				    (r.control & (X86_CONTROL_SPECIAL |
+						  X86_CONTROL_SPECIAL_DETAIL)))
+					return 0;
+				return index;
+			};
+			const uint16_t first = choice(0);
+			if (!first)
+				continue;
+			bool same = true, reserved = true;
+			for (unsigned v = 1; v < 16; ++v) {
+				const uint16_t entry = choice(v);
+				same &= entry == first;
+				reserved &= entry == 0;
+			}
+			if (same || reserved)
+				rows[i * 32 + selector] =
+					first |
+					(reserved ? X86_VEX_ZERO_SECOND : 0);
+		}
+	}
+	out.integers("uint16_t", "vex_rows", rows);
+}
+
 /// A direct VEX entry must agree for every value of vvvv, apart from
 /// the reserved-vvvv check. Memory forms can reserve vvvv where the
 /// register form of the same instruction has a third operand.
@@ -284,15 +341,11 @@ template <class Tables> void vectors(Writer &out, const Tables &t)
 {
 	std::vector<uint16_t> plans(3 * 256 * 32);
 	std::vector<uint8_t> shapes(3 * 256);
-	const uint64_t fields =
-		(1ull << X86_WORD_MEMORY) | (1ull << X86_WORD_WIDE) |
-		(3ull << X86_WORD_REPEAT) | (1ull << X86_WORD_OPSIZE) |
-		(15ull << X86_WORD_SECOND) | (1ull << X86_WORD_LENGTH);
 	for (unsigned i = 0; i < 3 * 256; ++i) {
 		const unsigned root = 256 * X86_MAP_VEX_0F + i;
 		const uint32_t op = t.opcodes[root];
 		if ((op & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)) ||
-		    (dependencies(t, t.scan_root[root]) & ~fields))
+		    (dependencies(t, t.scan_root[root]) & ~vectorFields))
 			continue;
 		const bool modrm = op & X86_OPCODE_MODRM;
 		bool seen = false;
@@ -300,12 +353,7 @@ template <class Tables> void vectors(Writer &out, const Tables &t)
 			const unsigned width = selector >> 3 & 1;
 			const unsigned immediate =
 				op >> X86_OPCODE_IMMEDIATE_SHIFT(width) & 15;
-			const uint64_t word =
-				uint64_t(selector & 3) << X86_WORD_REPEAT |
-				uint64_t(selector >> 2 & 1) << X86_WORD_LENGTH |
-				uint64_t(width) << X86_WORD_WIDE |
-				uint64_t(modrm && (selector & 16))
-					<< X86_WORD_MEMORY;
+			const uint64_t word = vectorWord(op, selector);
 			const uint16_t id = lookup(t, root, word);
 			if (!id || id >= 2048 || immediate > 1)
 				continue;
@@ -352,6 +400,7 @@ int main(int argc, char **argv)
 	secondary(a, X86_32_word_tables, false);
 	secondary(b, X86_64_word_tables, true);
 	vectors(b, X86_64_word_tables);
+	vectorOutputs(b, X86_64_word_tables);
 	outputs(a, X86_32_word_tables, false, sib32);
 	outputs(b, X86_64_word_tables, true, sib64);
 	return save(argv[1],

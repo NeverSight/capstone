@@ -1179,8 +1179,8 @@ scanner's frame or probing a template.
 
 `X86WordFields.h` separates the length calculation from output selection.
 For the common case the next cursor depends on the opcode, ModR/M and SIB,
-not on the selected output row. VEX and longer prefixes use a separate
-parser. A short buffer is copied into a zero-filled scratch window; the
+not on the selected output row. Bare VEX and longer prefixes have their own
+parsers. A short buffer is copied into a zero-filled scratch window; the
 reported length still has to fit the original input. A missing row or a
 failed guard leaves the cursor and record untouched for the original reader.
 The fallback must not reenter the template dispatcher.
@@ -1195,6 +1195,13 @@ must take the full parser for detail. Never infer output validity from
 a scan ID. The generator checks every mask against all 256 choices and
 rejects trees or guards that depend on SIB-varying bits or the deferred
 immediate. The 0F C2 predicate and group 3 still use the full parser.
+In 64-bit mode a separate VEX **output** projection covers map, opcode,
+W, L, pp and memory/register form. Only choices that select the same
+checked, fixed-size row for every vvvv, or that accept only encoded
+vvvv=1111 for direct output, may bypass the tree. Dynamic register and
+immediate guards, extra detail patches and special text still take the
+full reader. The extension bits come from the REX table without its two
+presence bits. Never treat a VEX prefix as an actual REX prefix.
 The writer uses the actual SIB and immediate to fill output fields.
 Without a SIB, clear the whole SIB record including padding.
 
@@ -1219,8 +1226,10 @@ The tree must be independent of the segment, and the longest address
 and immediate must still fit in 15 bytes. A hit writes only the decoded
 bytes and commits the cursor after the header. A miss writes nothing.
 The 64-bit primary scan selects its opcode map before looking up the
-plan and address length. Without REX, the 32-bit reader can evaluate
-both lengths in parallel. Only the selected plan resolves an ID.
+plan and address length. On SSE2 hosts the 32-bit reader also selects
+the map before loading either plan, avoiding two live length candidates.
+Other 32-bit readers can evaluate both lengths in parallel. Only the
+selected plan resolves an ID.
 The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
 and W) before extracting opcode and address fields at constant offsets.
 The generator checks that every admitted selector of a map and opcode
