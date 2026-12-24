@@ -1202,8 +1202,8 @@ A prefixed 0F entry must agree across all register extensions and ModR/M
 bytes. In 64-bit mode, the same 66 0F projection can handle repeated
 operand-size prefixes and a single segment override on memory forms.
 The tree must be independent of the segment, and the longest address
-and immediate must still fit in 15 bytes. A scan hit advances the cursor
-before copying the exact instruction bytes. A miss writes nothing.
+and immediate must still fit in 15 bytes. A hit writes only the decoded
+bytes and commits the cursor after the header. A miss writes nothing.
 VEX plans distinguish memory from register forms and reject
 non-reserved vvvv values when required. Missing entries, short windows
 and unsupported prefixes still use the full readers.

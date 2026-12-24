@@ -602,9 +602,9 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 }
 
 /* Primary plans combine opcode length and ID selection. Neither position
- * of the address has to wait for the opcode map or a SIB decision. The
- * caller initializes the output ID to zero and accepts only nonzero IDs. */
-WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
+ * of the address has to wait for the opcode map or a SIB decision. */
+WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
+					uint64_t where)
 {
 	const uint8_t *lengths = x86_scan32.address_length;
 	uint64_t bytes;
@@ -699,7 +699,10 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 		length = rex + (plan & 15) + ((plan >> 4) & tail);
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
-	*result = id;
+	if (WORD_UNLIKELY(!id))
+		return 0;
+	x86_put_header(insn, id, where, length, code);
+	insn->mnemonic[0] = insn->op_str[0] = 0;
 	return length;
 }
 
@@ -743,20 +746,17 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 			return X86_disasmIterOrdinary(ud, code, size, address, \
 						      insn); \
 		if (output == X86_ID) { \
-			uint32_t id = 0; \
 			const uint32_t length = \
 				left >= X86_READ_AHEAD ? \
-					X86_FUNCTION(scan)(at, &id) : \
+					X86_FUNCTION(scan)(insn, at, where) : \
 					0; \
-			if (WORD_UNLIKELY(!id)) \
+			if (WORD_UNLIKELY(!length)) \
 				return X86_FUNCTION(rare##name)( \
 					ud, code, size, address, insn); \
 			handle->errnum = CS_ERR_OK; \
 			*code = at + length; \
 			*size = left - length; \
 			*address = where + length; \
-			x86_put_header(insn, id, where, length, at); \
-			insn->mnemonic[0] = insn->op_str[0] = 0; \
 			return true; \
 		} \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
