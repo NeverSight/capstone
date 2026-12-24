@@ -34,7 +34,8 @@ WORD_INLINE void X86_FUNCTION(split)(const struct X86_TABLES *tables,
  * and chooses then, because everything waits for the length. */
 WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
 				     const uint8_t *code, x86_word_parts *parts,
-				     x86_word_encoding *encoding)
+				     x86_word_encoding *encoding,
+				     enum x86_output output)
 {
 	const uint32_t *opcodes = (const uint32_t *)word_table(tables->opcodes);
 	const uint64_t *modrms = (const uint64_t *)word_table(tables->modrm),
@@ -73,8 +74,12 @@ WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
 	parts->immediate_size = size;
 	parts->length = at + size;
 	parts->word = (uint32_t)address |
-		      (X86_WIDE ? tables->rex[rex] & address >> 32 : 0) |
-		      (uint64_t)code[at] << X86_WORD_IMMEDIATE;
+		      (X86_WIDE ? tables->rex[rex] & address >> 32 : 0);
+	/* The ID trees for these two maps never read immediate bits. Do not
+	 * stall them on a load indexed by the just-computed address length.
+	 * VEX comparisons and the text/detail readers still need that byte. */
+	if (output != X86_ID)
+		parts->word |= (uint64_t)code[at] << X86_WORD_IMMEDIATE;
 	encoding->prefix = 0;
 	encoding->opcode = escaped ? ((uint32_t)bytes << 8 & 0xff00) | 0x0f :
 				     (uint32_t)bytes & 0xff;
@@ -608,7 +613,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 						      insn); \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
 		    WORD_LIKELY(X86_FUNCTION(parse)(tables, at, &parts, \
-						    &encoding)) && \
+						    &encoding, output)) && \
 		    WORD_LIKELY(X86_FUNCTION(write)(insn, tables, at, &parts, \
 						    &encoding, where, output, \
 						    false) == WORD_DONE)) { \

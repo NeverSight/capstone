@@ -2252,6 +2252,13 @@ void buildTrees(const std::vector<uint32_t> &selected)
 			if (value != anyRow)
 				value = value ? o.programs[value]->scanId : 0;
 		reduce(scan);
+		// X86_FUNCTION(parse) does not load immediate data for ID-only
+		// lookups. Other maps use the full prefix parser.
+		if ((root >> 8) <= X86_MAP_0F)
+			for (uint8_t bit : scan.bits)
+				if ((Word(1) << bit) & immediateBits)
+					die("scan opcode %#x requires an immediate byte",
+					    root);
 	});
 	rowTree.name = "rows";
 	scanTree.name = "scan";
