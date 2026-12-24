@@ -2122,6 +2122,15 @@ static bool check_projected_records(cs_mode mode)
 		{ 0x62, 0xf1, 0x74, 0x48, 0x58, 0xc2 },
 		{ 0x62, 0xf1, 0x74, 0xc9, 0x58, 0xc2 },
 		{ 0x62, 0xf3, 0x75, 0x48, 0x25, 0xc2, 0xff },
+		/* EVEX: extended banks, reversed moves, extract, and a
+		 * broadcast with compressed disp8. Include reserved vvvv. */
+		{ 0x62, 0x03, 0x25, 0x40, 0x44, 0xfb, 0x11 },
+		{ 0x62, 0x01, 0xfe, 0x48, 0x7f, 0xfa },
+		{ 0x62, 0x03, 0x7d, 0x48, 0x39, 0xfb, 3 },
+		{ 0x62, 0x03, 0x75, 0x48, 0x39, 0xfb, 3 },
+		{ 0x62, 0x72, 0xfd, 0x48, 0x1a, 0x53, 0x80 },
+		{ 0x62, 0xf2, 0xfd, 0x48, 0x1a, 0x44, 0x24, 0x7f },
+		{ 0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x58, 0x80 },
 		{ 0x6a, 0 },
 		{ 0x68, 0, 0, 0, 0x80 },
 		{ 0x75, 0xfe },
@@ -2145,6 +2154,23 @@ static bool check_projected_records(cs_mode mode)
 					UINT64_MAX - 3) ||
 			    !compare_at(handles, code[i], length, 0x5a, 0x1000))
 				goto done;
+	/* Replace live hooks after the public iterator has been selected. */
+	if (mode == CS_MODE_64) {
+		cs_struct *a = (cs_struct *)(uintptr_t)handles[0];
+		cs_struct *b = (cs_struct *)(uintptr_t)handles[1];
+		PostPrinter_t original = a->post_printer;
+		a->post_printer = b->post_printer = custom_postprinter;
+		for (unsigned i = 0; i < ARR_SIZE(code); ++i)
+			if (code[i][0] == 0x62 &&
+			    !compare(handles, code[i], sizeof(code[i]), 0x5a))
+				goto done;
+		a->post_printer = b->post_printer = original;
+		a->insn_id = b->insn_id = custom_id;
+		for (unsigned i = 0; i < ARR_SIZE(code); ++i)
+			if (code[i][0] == 0x62 &&
+			    !compare(handles, code[i], sizeof(code[i]), 0xa5))
+				goto done;
+	}
 	ok = true;
 done:
 	for (unsigned side = 0; side < 2; ++side)
