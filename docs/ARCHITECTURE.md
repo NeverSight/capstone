@@ -1437,7 +1437,11 @@ formatters must still observe the original format strings and arguments.
 AArch64 initializes the nonzero operand defaults after the full detail clear;
 it need not clear each operand again. Its short register names retain the
 formatter and markup guards. RISC-V reuses the indexed operand mapping for
-type and access unless the operand is tied. Both printers test the detail
+type and access unless the operand is tied. The mixed Release RISC-V
+printer also uses checked inline copies for local compressed expansions.
+As in the dedicated printer, a two-character GPR name goes through the
+bounded append helper; markup and closed streams retain their checks.
+Both printers test the detail
 view before entering the operand mapper. These optimizations do not remove
 any public operand slots or change their initialization.
 

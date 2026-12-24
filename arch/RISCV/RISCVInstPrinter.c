@@ -126,7 +126,8 @@ const char *doGetRegisterName(MCRegister Reg)
 
 static inline void printRegName(SStream *O, MCRegister Reg)
 {
-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
+#if (defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_SHORT_GPR_NAMES)) && \
+	!defined(CAPSTONE_DIET)
 	if (O->markup_stream)
 		O = markup_OS(O, Markup_Register);
 	const char *name = doGetRegisterName(Reg);

@@ -372,6 +372,10 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c arch/RISCV/RISCVMapping.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_RISCV_INLINE_OPERAND_DETAILS)
     set(capstone_mixed_native ON)
+    # Use the dedicated RISC-V printer's checked local copies and short
+    # GPR append, without enabling its single-backend decoder assumptions.
+    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES>")
     set(capstone_storage_source MCInstStorage.c)
 endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
