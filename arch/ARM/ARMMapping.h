@@ -26,8 +26,10 @@ const char *ARM_reg_name(csh handle, unsigned int reg);
  * applications that install a formatter through CS_OPT_MEM. */
 #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-	!defined(_WIN32_WCE) && defined(__linux__) && defined(__clang__) && \
-	(defined(CAPSTONE_ARM_ONLY) && (defined(__x86_64__) || defined(__aarch64__)))
+	!defined(_WIN32_WCE) && defined(__clang__) && \
+	(defined(CAPSTONE_ARM_NATIVE_FORMAT) || \
+	 (defined(__linux__) && defined(CAPSTONE_ARM_ONLY) && \
+	  (defined(__x86_64__) || defined(__aarch64__))))
 static inline void ARM_printFormattedChar(SStream *O, const char *literal)
 {
 	if (cs_vsnprintf == cs_default_vsnprintf) {

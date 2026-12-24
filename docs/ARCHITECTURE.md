@@ -1371,3 +1371,10 @@ Only these built-in printers with the standard formatter and allocators may
 start with an empty private stream instead of a cleared tail. Keep using the
 visible string after alias rewrites. Do not infer its length from the stream
 index or change the initialization of public records.
+
+For ARM and Thumb the mixed reader uses the dedicated printer's operand
+defaults and literal writers. Copy the defaults for **all** public operands,
+including invalid lanes, rather than clearing and initializing the same
+storage twice. Empty markup, punctuation and positive imm12 suffixes can
+avoid formatted appends only under the existing per-write checks. Custom
+formatters must still observe the original format strings and arguments.
