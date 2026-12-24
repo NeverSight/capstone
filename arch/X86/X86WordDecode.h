@@ -626,13 +626,19 @@ WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,
 	 * reserved forms, none for forms with a register operand. */
 	const uint32_t invalid = plan & (~fields >> 3) & 15;
 	*id = WORD_CHOICE(invalid) ? 0 : plan >> 4;
-	const uint32_t bits = x86_scan64.vex_shape[(header >> 5) | opcode];
+	/* Every admitted 0F38 and 0F3A form has ModR/M. Only 0F3A
+	 * has an imm8. The generator checks this for every valid plan. */
+	const uint32_t map = header >> 13;
+	if (three && map)
+		return 4 + tail + (map - 1);
+	const uint32_t bits = x86_scan64.vex_shape[opcode];
 	return 3 + three + (bits & 1) + ((bits >> 1) & tail);
 }
 
 /* The caller initializes *result to zero. Only a nonzero ID commits
  * the length; early prefix failures and rejected plans leave a miss. */
-WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
+WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
+					bool split_map)
 {
 	const uint8_t *lengths = x86_scan32.address_length;
 	uint64_t bytes;
@@ -722,11 +728,24 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 		 * candidate lengths and the iterator pointers in PE32. */
 		const unsigned base =
 			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
-		const uint32_t root = WORD_CHOICE(escaped) ?
-					      256 + (bytes >> 8 & 255) :
-					      bytes & 255;
-		const uint32_t plan = plans[base + root];
-		const uint32_t modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
+		/* An explicit escape test gives both loads constant shifts.
+		 * Keep the branchless plan for hosts sensitive to mixed maps. */
+		uint32_t plan, modrm;
+		if (split_map) {
+			if (WORD_UNLIKELY(escaped)) {
+				plan = plans[base + 256 + (bytes >> 8 & 255)];
+				modrm = (uint32_t)(bytes >> 16);
+			} else {
+				plan = plans[base + (bytes & 255)];
+				modrm = (uint32_t)(bytes >> 8);
+			}
+		} else {
+			const uint32_t root = WORD_CHOICE(escaped) ?
+						      256 + (bytes >> 8 & 255) :
+						      bytes & 255;
+			plan = plans[base + root];
+			modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
+		}
 		const uint32_t tail = lengths[modrm & 2047];
 		length = rex + ((plan >> 3) & 15) + (plan & tail);
 #endif
@@ -756,16 +775,15 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 		cs_disasm_iter_advance(code, size, address, insn->size); \
 		return true; \
 	} \
-	X86_DEFINE_NEXT(name, output, name, false)
+	X86_DEFINE_NEXT(name, output, name, false, false)
 
-#define X86_DEFINE_NEXT(name, output, fallback, masked) \
+#define X86_DEFINE_NEXT(name, output, fallback, masked, split_map) \
 	WORD_INLINE bool X86_FUNCTION( \
 		next##name)(csh ud, const uint8_t **code, size_t *size, \
 			    uint64_t *address, cs_insn *insn) \
 	{ \
 		const uint8_t *const at = *code; \
 		const size_t left = *size; \
-		const uint64_t where = *address; \
 		const struct X86_TABLES *tables = X86_FUNCTION(tables)(); \
 		cs_struct *handle = (cs_struct *)(uintptr_t)ud; \
 		x86_word_parts parts; \
@@ -782,11 +800,13 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 			uint32_t id = 0; \
 			const uint32_t length = \
 				left >= X86_READ_AHEAD ? \
-					X86_FUNCTION(scan)(at, &id) : \
+					X86_FUNCTION(scan)(at, &id, \
+							   split_map) : \
 					0; \
 			if (WORD_UNLIKELY(!id)) \
 				return X86_FUNCTION(rare##fallback)( \
 					ud, code, size, address, insn); \
+			const uint64_t where = *address; \
 			x86_write_header(insn, id, where, length, at, masked); \
 			insn->mnemonic[0] = insn->op_str[0] = 0; \
 			handle->errnum = CS_ERR_OK; \
@@ -795,6 +815,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 			*address = where + length; \
 			return true; \
 		} \
+		const uint64_t where = *address; \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD)) { \
 			const x86_word_row *row = X86_FUNCTION( \
 				parse)(tables, at, &parts, &encoding, output); \
@@ -840,9 +861,12 @@ X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 #pragma clang attribute pop
 #endif
 #ifdef X86_MASKED
-X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true)
-#if !X86_WIDE
-__attribute__((target("avx2,bmi2"))) X86_DEFINE_NEXT(Vector, X86_ID, ID, false)
+X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, !X86_WIDE)
+#if X86_WIDE
+X86_MASKED X86_DEFINE_NEXT(SplitMap, X86_ID, ID, true, true)
+#else
+__attribute__((target("avx2,bmi2")))
+X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)
 #endif
 #endif
 #undef X86_DEFINE_NEXT
@@ -854,8 +878,13 @@ static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 #ifdef X86_MASKED
 		if (__builtin_cpu_supports("avx512bw") &&
 		    __builtin_cpu_supports("avx512vl") &&
-		    __builtin_cpu_supports("bmi2"))
+		    __builtin_cpu_supports("bmi2")) {
+#if X86_WIDE
+			if (__builtin_cpu_is("intel"))
+				return X86_FUNCTION(nextSplitMap);
+#endif
 			return X86_FUNCTION(nextMasked);
+		}
 #if !X86_WIDE
 		if (__builtin_cpu_supports("avx2") &&
 		    __builtin_cpu_supports("bmi2"))

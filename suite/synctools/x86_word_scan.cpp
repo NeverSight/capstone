@@ -371,7 +371,7 @@ template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
 template <class Tables> void vectors(Writer &out, const Tables &t)
 {
 	std::vector<uint16_t> plans(3 * 256 * 32);
-	std::vector<uint8_t> shapes(3 * 256);
+	std::vector<uint8_t> shapes(256);
 	for (unsigned i = 0; i < 3 * 256; ++i) {
 		const unsigned root = 256 * X86_MAP_VEX_0F + i;
 		const uint32_t op = t.opcodes[root];
@@ -401,11 +401,14 @@ template <class Tables> void vectors(Writer &out, const Tables &t)
 			// Length need not wait for W, L, pp, or the register/memory
 			// decision. Only successful entries can publish the length.
 			const unsigned shape = (modrm ? 14 : 0) | immediate;
-			if (seen && shapes[i] != shape)
-				die("VEX length depends on selector: %#x",
-				    root);
-			shapes[i] = shape;
-			seen = true;
+			if (i < 256) {
+				if (seen && shapes[i] != shape)
+					die("VEX length depends on selector: %#x",
+					    root);
+				shapes[i] = shape;
+				seen = true;
+			} else if (!modrm || immediate != (i >= 512))
+				die("unexpected VEX map length: %#x", root);
 			plans[i * 32 + selector] = id << 4 |
 						   (reserved ? 15 : 0);
 		}

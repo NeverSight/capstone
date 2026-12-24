@@ -1234,12 +1234,19 @@ bytes and commits the cursor after the header. A miss writes nothing.
 The 64-bit primary scan selects its opcode map before looking up the
 plan and address length. On SSE2 hosts the 32-bit reader also selects
 the map before loading either plan, avoiding two live length candidates.
+The masked 32-bit scan and the Intel masked 64-bit scan branch on 0F
+to use constant shifts for the two candidate ModR/M positions. Other
+64-bit hosts retain the branchless selection for mixed maps. Read the
+address for a scan hit only after ID validation; do not move cursor
+stores ahead of copying the instruction.
 Other 32-bit readers can evaluate both lengths in parallel. Only the
 selected plan resolves an ID.
 The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
 and W) before extracting opcode and address fields at constant offsets.
 The generator checks that every admitted selector of a map and opcode
-has the same length rule. The reader can thus compute length separately
+has the same length rule. Only map 0F needs an opcode-indexed length
+table: the generator verifies ModR/M for all admitted 0F38 and 0F3A
+forms and an additional imm8 exactly for 0F3A. Compute length separately
 from checking the register or memory form and the four inverted vvvv
 bits. Only a nonzero ID commits a scan. Missing entries, short windows
 and unsupported prefixes still use the full readers.
