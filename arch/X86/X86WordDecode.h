@@ -335,7 +335,7 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 		(const cs_word_text *)word_table(tables->word_texts);
 	const x86_word_wide *wides =
 		(const x86_word_wide *)word_table(tables->word_wides);
-	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
+	const bool compact = x86_compact_writer(writer);
 	char *to = insn->op_str;
 	uint64_t slots[2];
 	memcpy(slots, row->slot, 16);
@@ -356,9 +356,11 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 	if (!compact)
 		to = word_put_text(to, texts,
 				   x86_entry((uint32_t)slots[1], word));
-	to = X86_FUNCTION(put_number)(
-		to, number, (uint32_t)(row->control >> X86_CONTROL_STYLE),
-		absolute);
+	if (writer != X86_PLAIN)
+		to = X86_FUNCTION(put_number)(to, number,
+					      (uint32_t)(row->control >>
+							 X86_CONTROL_STYLE),
+					      absolute);
 	if (!compact)
 		to = word_put_text(to, texts,
 				   x86_entry((uint32_t)(slots[1] >> 32), word));
@@ -373,7 +375,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 			 uint64_t number, uint64_t next, enum x86_writer writer)
 {
 	const bool special = writer == X86_GENERAL;
-	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
+	const bool compact = x86_compact_writer(writer);
 	const cs_word_detail *record =
 		(const cs_word_detail *)word_table(tables->word_details) +
 		row->detail;
@@ -418,16 +420,20 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	disp = disp_size ? disp : 0;
 	disp_at = disp_size ? disp_at : 0;
 	immediate_at = immediate_size ? immediate_at : 0;
-	const uint32_t wide = X86_WIDE && !(word >> X86_WORD_ADSIZE & 1) ? 1 :
+	/* Projected rows have neither legacy prefixes nor an address-size override. */
+	const uint32_t wide =
+		X86_WIDE && (!special || !(word >> X86_WORD_ADSIZE & 1)) ? 1 :
 									   0;
-	const uint32_t prefix = (encoding->prefix & 0xffffff00u) |
-				(row->control & X86_CONTROL_REPEAT ?
-					 encoding->prefix & 0xff :
-					 0);
+	const uint32_t prefix =
+		!special ? 0 :
+			   (encoding->prefix & 0xffffff00u) |
+				   (row->control & X86_CONTROL_REPEAT ?
+					    encoding->prefix & 0xff :
+					    0);
 	const uint64_t first[2] = { prefix | (uint64_t)encoding->opcode << 32,
 				    encoding->rex | (4u + 4 * wide) << 8 |
 					    parts->modrm << 16 |
-					    parts->sib << 24 };
+					    (compact ? 0 : parts->sib << 24) };
 	memcpy(x86, first, sizeof(first));
 	memcpy(x86 + offsetof(cs_x86, disp), &disp, sizeof(disp));
 	if (!compact && parts->has_sib) {
@@ -482,7 +488,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	}
 #undef X86_PATCH
 #undef X86_LANE
-	memcpy(start + record->number, &number, 8);
+	if (writer != X86_PLAIN)
+		memcpy(start + record->number, &number, 8);
 	/* Unused patches target the first spare operand. Clear it and all
 	 * remaining lanes just as the ordinary decoder does. */
 	if (special && record->op_count > CS_WORD_COPIED_OPERANDS)
@@ -543,12 +550,39 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 		   const x86_word_row *row, enum x86_output output,
 		   enum x86_writer writer)
 {
-	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
+	const bool compact = x86_compact_writer(writer);
 	const uint64_t control = row->control;
 	const int64_t disp = compact ? 0 : x86_displacement(code, parts);
 	const uint64_t next = address + parts->length;
-	const uint64_t number =
-		X86_FUNCTION(number)(control, code, parts, disp, next);
+	/* writerFlags checks these cases on every projected detail row.
+	 * Text-only plans can select additional rows, so keep the full
+	 * number computation for them and for the general reader. */
+	uint64_t number;
+	if (writer == X86_PLAIN) {
+		number = 0;
+	} else if (writer == X86_DIRECT && output == X86_DETAIL) {
+		const uint64_t byte = parts->word >> X86_WORD_IMMEDIATE & 255;
+		const uint64_t value =
+			WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? byte : 0;
+		number = WORD_CHOICE(control & X86_CONTROL_DISP) ?
+				 (uint64_t)disp :
+				 value;
+	} else if (compact) {
+		uint64_t raw;
+		memcpy(&raw, code + parts->immediate_at, 8);
+		const uint32_t left = X86_CONTROL_LEFT(control),
+			       narrow = X86_CONTROL_NARROW(control);
+		uint64_t value = (uint64_t)((int64_t)(raw << left) >> left);
+		if (writer == X86_NO_SLOTS)
+			value += WORD_CHOICE(control & X86_CONTROL_TARGET) ?
+					 next :
+					 0;
+		value = value << narrow >> narrow;
+		number = WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? value :
+									0;
+	} else {
+		number = X86_FUNCTION(number)(control, code, parts, disp, next);
+	}
 
 	if (output == X86_DETAIL && WORD_LIKELY(insn->detail != NULL))
 		X86_FUNCTION(put_detail)
@@ -567,11 +601,14 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 }
 
 /* Everything the common path leaves to it. */
-WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
-				    size_t size, uint64_t address,
-				    enum x86_output output)
+WORD_INLINE bool X86_FUNCTION(rare)(cs_struct *handle, cs_insn *insn,
+				    const uint8_t *code, size_t size,
+				    uint64_t address, enum x86_output output)
 {
 	const struct X86_TABLES *tables = X86_FUNCTION(tables)();
+#ifndef CS_X86_WORD_EVEX
+	(void)handle;
+#endif
 	uint8_t padded[X86_READ_AHEAD];
 	x86_word_parts parts;
 	x86_word_encoding encoding;
@@ -584,6 +621,17 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (X86_WIDE && code[0] == 0x62) {
 #ifdef CS_X86_WORD_EVEX
+		/* Use the existing register writer before re-entering the
+		 * ordinary iterator. Pass the real extent, not the padding. */
+		if (output == X86_DETAIL && size >= 6 && code[5] >= 0xc0 &&
+		    X86_plainEvexMap(code)) {
+			uint16_t length;
+			if (X86_writePlainEvexRegisters(handle, code, size,
+							insn, &length)) {
+				insn->address = address;
+				return true;
+			}
+		}
 		/* Only a full input window can take the bare scan shortcut.
 		 * A padded tail must not turn a truncated prefix into a hit. */
 		if (output == X86_ID && size >= X86_READ_AHEAD) {
@@ -779,7 +827,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 			    uint64_t *address, cs_insn *insn) \
 	{ \
 		cs_struct *handle = (cs_struct *)(uintptr_t)ud; \
-		if (!X86_FUNCTION(rare)(insn, *code, *size, *address, \
+		if (!X86_FUNCTION(rare)(handle, insn, *code, *size, *address, \
 					output)) { \
 			if (output != X86_ID) \
 				return X86_disasmIterTextOrdinary( \
@@ -858,6 +906,14 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 						(insn, tables, at, &parts, \
 						 &encoding, where, row, \
 						 output, X86_NO_SLOTS); \
+						return true; \
+					} \
+					if (!(row->control & \
+					      X86_CONTROL_IMMEDIATE)) { \
+						X86_FUNCTION(emit) \
+						(insn, tables, at, &parts, \
+						 &encoding, where, row, \
+						 output, X86_PLAIN); \
 						return true; \
 					} \
 					X86_FUNCTION(emit) \

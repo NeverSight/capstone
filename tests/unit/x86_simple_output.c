@@ -2088,21 +2088,32 @@ static bool check_group1_memory_immediates(csh handles[2])
 /* Compare the public projected writer with the ordinary reader. Empty
  * fragments can still have an immediate or a wrapped branch target. Use
  * a full lookahead as well as the short and truncated inputs. */
-static bool check_no_slots(cs_mode mode)
+static bool check_projected_records(cs_mode mode)
 {
 	csh handles[2] = { 0 };
 	bool ok = false;
-	static const uint8_t code[][32] = { { 0xc3 },
-					    { 0xc2, 0xff, 0x80 },
-					    { 0x6a, 0 },
-					    { 0x68, 0, 0, 0, 0x80 },
-					    { 0x75, 0xfe },
-					    { 0xe8, 0x40, 0, 0, 0 },
-					    { 0x0f, 0x84, 0, 0, 0, 0x80 },
-					    { 0xc5, 0xf8, 0x77 },
-					    { 0xc5, 0xf0, 0x77 },
-					    { 0xc5, 0xf8, 0x58, 0xc1 },
-					    { 0xc5, 0xf8, 0x58, 0x04, 0x24 } };
+	static const uint8_t code[][32] = {
+		{ 0xc3 },
+		{ 0xc2, 0xff, 0x80 },
+		{ 0xcd, 0xff },
+		{ 0xca, 0xff, 0xff },
+		{ 0xe6, 0xff },
+		{ 0x89, 0xc1 },
+		{ 0x8b, 0x44, 0x88, 0x80 },
+		{ 0x83, 0xc0, 0x80 },
+		{ 0x62, 0xf1, 0x74, 0x48, 0x58, 0xc2 },
+		{ 0x62, 0xf1, 0x74, 0xc9, 0x58, 0xc2 },
+		{ 0x62, 0xf3, 0x75, 0x48, 0x25, 0xc2, 0xff },
+		{ 0x6a, 0 },
+		{ 0x68, 0, 0, 0, 0x80 },
+		{ 0x75, 0xfe },
+		{ 0xe8, 0x40, 0, 0, 0 },
+		{ 0x0f, 0x84, 0, 0, 0, 0x80 },
+		{ 0xc5, 0xf8, 0x77 },
+		{ 0xc5, 0xf0, 0x77 },
+		{ 0xc5, 0xf8, 0x58, 0xc1 },
+		{ 0xc5, 0xf8, 0x58, 0x04, 0x24 }
+	};
 	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
 	for (unsigned side = 0; side < 2; ++side)
 		if (cs_open(CS_ARCH_X86, mode, &handles[side]) != CS_ERR_OK ||
@@ -2590,8 +2601,8 @@ int main(void)
 		return 1;
 	}
 	private_iter = cs_disasm_iter;
-	if (!check_no_slots(CS_MODE_32) || !check_no_slots(CS_MODE_64) ||
-	    !check_legacy16())
+	if (!check_projected_records(CS_MODE_32) ||
+	    !check_projected_records(CS_MODE_64) || !check_legacy16())
 		return 1;
 	private_iter = X86_disasmIter32;
 	if (!check_mode(CS_MODE_32))

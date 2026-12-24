@@ -209,8 +209,6 @@ __wrap_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
 #endif
 
 #if defined(X86_AMD64_EARLY_BARE_SCAN) || defined(CS_X86_WORD_EVEX)
-extern CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256];
-
 /* The caller checked an unprefixed AMD64 EVEX instruction and six bytes. */
 #ifdef CS_X86_WORD_EVEX
 CAPSTONE_INTERNAL uint32_t X86_readWordEvexScan(const uint8_t *code, size_t size)
@@ -219,8 +217,7 @@ CAPSTONE_INTERNAL __attribute__((section(".cs_x86_early_evex_scan_text"))) uint3
 X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
 #endif
 {
-	const unsigned map = code[1] & 15;
-	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+	if (!X86_plainEvexMap(code))
 		return 0;
 #ifdef CS_X86_WORD_EVEX
 	/* A miss must let the ordinary iterator own extension dispatch. */

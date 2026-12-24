@@ -153,20 +153,42 @@ bool emptyHead(const x86_word_row &r)
 	return !first;
 }
 
-uint16_t writerFlags(const x86_word_row &r, uint64_t word)
+constexpr size_t spare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +
+			 CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
+
+/// Only the projected detail writers specialize numeric output. Do not
+/// infer the presence of a patch from the printed operand count.
+template <class Tables>
+uint16_t writerFlags(const Tables &t, const x86_word_row &r, uint64_t word)
 {
-	if (!x86_short_row(&r, word))
+	const uint64_t kind =
+		r.control &
+		(X86_CONTROL_DISP | X86_CONTROL_IMMEDIATE | X86_CONTROL_TARGET);
+	if (!x86_short_row(&r, word)) {
+		if (kind &&
+		    !(kind == X86_CONTROL_DISP &&
+		      !X86_CONTROL_NARROW(r.control)) &&
+		    !(kind == X86_CONTROL_IMMEDIATE &&
+		      X86_CONTROL_LEFT(r.control) == 56 &&
+		      X86_CONTROL_NARROW(r.control) == 56))
+			die("unsupported direct number: %s", r.mnemonic);
 		return 0;
-	return X86_ROW_SHORT | (emptyHead(r) ? X86_ROW_NO_SLOTS : 0);
+	}
+	const bool empty = emptyHead(r);
+	if (kind && kind != X86_CONTROL_IMMEDIATE &&
+	    !(empty && kind == (X86_CONTROL_IMMEDIATE | X86_CONTROL_TARGET)))
+		die("unsupported short number: %s", r.mnemonic);
+	if (!empty && !kind &&
+	    ((r.control >> X86_CONTROL_STYLE) ||
+	     t.word_details[r.detail].number != spare))
+		die("live number on plain row: %s", r.mnemonic);
+	return X86_ROW_SHORT | (empty ? X86_ROW_NO_SLOTS : 0);
 }
 
 /// An empty text field can still carry a detail patch. The short writer
 /// only skips stores into the first spare operand, never live fields.
 template <class Tables> void checkShortRows(const Tables &t)
 {
-	constexpr size_t spare = offsetof(cs_detail, x86) +
-				 offsetof(cs_x86, operands) +
-				 CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
 	if (std::size(t.word_rows) > X86_ROW_INDEX + 1)
 		die("too many output rows");
 	if (t.word_texts[0].length || t.word_wides[0].length)
@@ -234,7 +256,7 @@ void outputs(Writer &out, const Tables &t, bool wide, uint64_t sibBits)
 				row[x86_row_key(uint8_t(i))] =
 					index |
 					(textOnly ? X86_ROW_TEXT_ONLY :
-						    writerFlags(r, word));
+						    writerFlags(t, r, word));
 			}
 			// Retain a bit iff changing that bit can change the choice.
 			unsigned mask = 0;
@@ -380,7 +402,8 @@ template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
 			if (same || reserved)
 				rows[i * 32 + selector] =
 					first |
-					writerFlags(t.word_rows[first], word) |
+					writerFlags(t, t.word_rows[first],
+						    word) |
 					(reserved ? X86_VEX_ZERO_SECOND : 0);
 		}
 	}
