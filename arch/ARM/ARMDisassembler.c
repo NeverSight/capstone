@@ -969,8 +969,14 @@ static DecodeStatus getThumbInstruction(csh ud, const uint8_t *Bytes,
 	}
 
 	uint16_t Insn16 = readBytes16(MI, Bytes);
-	DecodeStatus Result = decodeInstruction_2(DecoderTableThumb16, MI,
-						  Insn16, Address, NULL);
+	DecodeStatus Result;
+#ifdef CAPSTONE_ARM_THUMB_WIDTH
+	/* No halfword decoder can reach an operand or predicate update. */
+	if (Insn16 >= ARM_THUMB16_LIMIT)
+		goto wide_thumb;
+#endif
+	Result = decodeInstruction_2(DecoderTableThumb16, MI, Insn16, Address,
+				     NULL);
 	if (Result != MCDisassembler_Fail) {
 		*Size = 2;
 		Check(&Result, AddThumbPredicate(MI));
@@ -1019,6 +1025,9 @@ static DecodeStatus getThumbInstruction(csh ud, const uint8_t *Bytes,
 		return Result;
 	}
 
+#ifdef CAPSTONE_ARM_THUMB_WIDTH
+wide_thumb:
+#endif
 	// We want to read exactly 4 bytes of data.
 	if (BytesLen < 4) {
 		*Size = 0;

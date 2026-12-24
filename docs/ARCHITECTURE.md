@@ -1398,6 +1398,11 @@ start with an empty private stream instead of a cleared tail. Keep using the
 visible string after alias rewrites. Do not infer its length from the stream
 index or change the initialization of public records.
 
+For Thumb, the fixed-width generator finds the largest five-bit prefix
+that can reach a decode attempt in any 16-bit table. Above that range
+the reader skips all three 16-bit probes, not the four-byte input check
+or any 32-bit decode, IT, or VPT handling.
+
 For ARM and Thumb the mixed reader uses the dedicated printer's operand
 defaults and literal writers. Copy the defaults for **all** public operands,
 including invalid lanes, rather than clearing and initializing the same
