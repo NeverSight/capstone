@@ -349,7 +349,8 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
    AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_OSXKERNEL_SUPPORT
    AND NOT CAPSTONE_USE_ARCH_REGISTRATION AND CMAKE_SIZEOF_VOID_P EQUAL 8
    AND CMAKE_C_COMPILER_ID MATCHES "Clang")
-    set_property(SOURCE cs.c MCInstStorage.c APPEND PROPERTY COMPILE_DEFINITIONS CAPSTONE_MIXED_NATIVE_OPERANDS)
+    set_property(SOURCE cs.c MCInstStorage.c SStream.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_MIXED_NATIVE_OPERANDS)
     set_property(SOURCE arch/ARM/ARMDisassembler.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_ARM_THUMB_WIDTH)
     # Use the dedicated ARM printer's guarded paths in the mixed reader too.
@@ -373,10 +374,10 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c arch/RISCV/RISCVMapping.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_RISCV_INLINE_OPERAND_DETAILS)
     set(capstone_mixed_native ON)
-    # Use the dedicated RISC-V printer's checked local copies and short
-    # GPR append, without enabling its single-backend decoder assumptions.
+    # Reuse the checked compressed expansion, alias and GPR paths without
+    # enabling the single-backend decoder assumptions.
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES>")
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
     set(capstone_storage_source MCInstStorage.c)
 endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
