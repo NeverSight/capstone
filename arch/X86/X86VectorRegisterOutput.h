@@ -44,7 +44,12 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
 static inline __attribute__((always_inline)) bool
 writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
 #else
-static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+#ifdef X86_VECTOR_TOKENS_ONLY
+static inline __attribute__((always_inline)) bool
+#else
+static bool
+#endif
+writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 #endif
 				 uint16_t *insn_size,
 				 const struct VectorOutputRow *row,

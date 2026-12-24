@@ -160,8 +160,8 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
 #else
 		return false;
 #endif
-	} else if (!X86_writePlainEvexRegisters(handle, plain, available, insn,
-						insn_size)) {
+	} else if (!X86_writeAdmittedEvexRegisters(plain, available, insn,
+						   insn_size)) {
 		return false;
 	}
 	insn->bytes[3] = code[3];
@@ -307,7 +307,8 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
 		return true;
 #endif
 	if (size >= 6 && code[0] == 0x62 && code[5] >= 0xc0 &&
-	    X86_writePlainEvexRegisters(handle, code, size, insn, insn_size))
+	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+	    X86_writeAdmittedEvexRegisters(code, size, insn, insn_size))
 		return true;
 #ifndef CAPSTONE_X86_PUBLIC_OUTPUT
 	if (size >= 6 && code[0] == 0x62 && (code[3] & 7) &&

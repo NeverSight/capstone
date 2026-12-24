@@ -28,11 +28,12 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
 CAPSTONE_INTERNAL bool X86_writeVex32IndexedMemory(
 	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *insn_size);
 
-/* Six bytes, bare EVEX, register ModR/M and 64-bit mode were checked by the iterator. */
-CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
-						   const uint8_t *code,
-						   size_t size, cs_insn *insn,
-						   uint16_t *insn_size);
+/* Intel output options and callbacks, 64-bit mode, six readable bytes,
+ * bare EVEX and a register ModR/M were checked by the caller. */
+CAPSTONE_INTERNAL bool X86_writeAdmittedEvexRegisters(const uint8_t *code,
+						      size_t size,
+						      cs_insn *insn,
+						      uint16_t *insn_size);
 
 /* Called after the static i386 memory writer declines the encoding. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool

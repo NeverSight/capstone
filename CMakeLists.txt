@@ -777,6 +777,8 @@ if(CAPSTONE_X86_SUPPORT)
             list(APPEND SOURCES_X86 arch/X86/X86PublicScan.c)
             set_property(SOURCE arch/X86/X86WordDecoder.c arch/X86/X86PublicScan.c
                 arch/X86/X86Mapping.c APPEND PROPERTY COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
+            set_property(SOURCE arch/X86/X86PlainEvexOutput.c APPEND PROPERTY
+                COMPILE_DEFINITIONS X86_VECTOR_TOKENS_ONLY)
         endif()
         if(capstone_mixed_native AND NOT CAPSTONE_X86_ATT_DISABLE AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
             set_property(SOURCE arch/X86/X86WordDecoder.c APPEND PROPERTY

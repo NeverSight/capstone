@@ -659,14 +659,11 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 }
 
 /* Everything the common path leaves to it. */
-WORD_INLINE bool X86_FUNCTION(rare)(cs_struct *handle, cs_insn *insn,
-				    const uint8_t *code, size_t size,
-				    uint64_t address, enum x86_output output)
+WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
+				    size_t size, uint64_t address,
+				    enum x86_output output)
 {
 	const struct X86_TABLES *tables = X86_FUNCTION(tables)();
-#ifndef CS_X86_WORD_EVEX
-	(void)handle;
-#endif
 	uint8_t padded[X86_READ_AHEAD];
 	x86_word_parts parts;
 	x86_word_encoding encoding;
@@ -679,13 +676,13 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_struct *handle, cs_insn *insn,
 	}
 	if (X86_WIDE && code[0] == 0x62) {
 #ifdef CS_X86_WORD_EVEX
-		/* Use the existing register writer before re-entering the
-		 * ordinary iterator. Pass the real extent, not the padding. */
+		/* nextDetail checked live output options and hooks before
+		 * dispatch. Pass the real extent, not the padding. */
 		if (output == X86_DETAIL && size >= 6 && code[5] >= 0xc0 &&
 		    X86_plainEvexMap(code)) {
 			uint16_t length;
-			if (X86_writePlainEvexRegisters(handle, code, size,
-							insn, &length)) {
+			if (X86_writeAdmittedEvexRegisters(code, size, insn,
+							   &length)) {
 				insn->address = address;
 				return true;
 			}
@@ -923,7 +920,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 			    uint64_t *address, cs_insn *insn) \
 	{ \
 		cs_struct *handle = (cs_struct *)(uintptr_t)ud; \
-		if (!X86_FUNCTION(rare)(handle, insn, *code, *size, *address, \
+		if (!X86_FUNCTION(rare)(insn, *code, *size, *address, \
 					output)) { \
 			if (output != X86_ID) \
 				return X86_disasmIterTextOrdinary( \

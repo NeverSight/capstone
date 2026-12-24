@@ -1297,6 +1297,14 @@ A rejected record, short buffer, or leading legacy prefix still follows
 ordinary dispatch. The 64-bit verifier also checks EVEX register, memory,
 mask and truncation cases against the ordinary iterator.
 
+For bare EVEX register detail, the Intel iterator checks the live options
+and callbacks before selecting the writer, including on a reused handle.
+The writer still checks map, prefix, reserved sources, operand order and
+immediate extent. It uses the generated vector register tokens for both
+text and operand IDs. The masked-move and ordinary fallback callers check
+the same live options before invoking it. AT&T keeps its own admission
+and rounding rules.
+
 Generate tables from a **separate ordinary build**. The generator queries
 that build for operand images and text fragments, and shares the runtime
 field extraction. This is a sampled derivation, not a proof of coverage.
