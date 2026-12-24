@@ -388,19 +388,6 @@ DEFINE_get_detail_op(bpf, BPF, BPF);
 DEFINE_get_detail_op(arc, ARC, ARC);
 DEFINE_get_detail_op(sparc, Sparc, SPARC);
 
-/// Returns the operand at detail->arch.operands[index]
-/// Or NULL if detail is not set or the index would be out of bounds.
-#define DEFINE_get_detail_op_at(arch, ARCH, ARCH_UPPER) \
-	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int index) \
-	{ \
-		if (!MI->flat_insn->detail) \
-			return NULL; \
-		if (index < 0 || index >= NUM_##ARCH_UPPER##_OPS) { \
-			return NULL; \
-		} \
-		return &MI->flat_insn->detail->arch.operands[index]; \
-	}
-
 DEFINE_get_detail_op_at(arm, ARM, ARM);
 DEFINE_get_detail_op_at(ppc, PPC, PPC);
 DEFINE_get_detail_op_at(tricore, TriCore, TRICORE);

@@ -1496,8 +1496,11 @@ declared access directly when the tied-operand index is empty. A nonempty
 index is only an upper bound: keep both tie checks, even for an operand
 above that bound, since it can be the target of a lower-numbered slot.
 
-RISC-V reuses the indexed operand mapping for
-type and access unless the operand is tied. The mixed Release RISC-V
+RISC-V reuses the indexed operand mapping for type and access unless
+the operand is tied. The mixed mapper inlines the same bounded slot
+accessor as the standalone function. It starts a fresh group list with
+the first two distinct nonzero entries, keeping the general deduplicating
+append for longer lists and instruction-specific groups. The mixed Release RISC-V
 printer also uses checked inline copies for local compressed expansions.
 As in the dedicated printer, a two-character GPR name goes through the
 bounded append helper; markup and closed streams retain their checks.

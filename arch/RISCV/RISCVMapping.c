@@ -205,10 +205,13 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
 
 static inline void RISCV_add_adhoc_groups(MCInst *MI);
 
-#if defined(RISCV_MIXED_GROUP_PREFIX) && !defined(CAPSTONE_DIET)
+#if (defined(RISCV_MIXED_GROUP_PREFIX) || defined(CAPSTONE_RISCV_GROUP_PREFIX)) && \
+	!defined(CAPSTONE_DIET)
 /* Keep the rare third or later group off the common writer. */
-static __attribute__((noinline, nouwtable))
-void appendRemainingGroups(MCInst *MI, const uint8_t *groups)
+#ifdef RISCV_MIXED_GROUP_PREFIX
+__attribute__((noinline, nouwtable))
+#endif
+static void appendRemainingGroups(MCInst *MI, const uint8_t *groups)
 {
 	const uint8_t *end = memchr(groups, 0, MAX_NUM_GROUPS - 2);
 	if (!end)
@@ -223,7 +226,8 @@ void RISCV_add_groups(MCInst *MI)
 	if (!detail_is_set(MI))
 		return;
 
-#if defined(RISCV_MIXED_GROUP_PREFIX) && !defined(CAPSTONE_DIET)
+#if (defined(RISCV_MIXED_GROUP_PREFIX) || defined(CAPSTONE_RISCV_GROUP_PREFIX)) && \
+	!defined(CAPSTONE_DIET)
 	cs_detail *detail = get_detail(MI);
 	const uint8_t *groups = insns[MI->Opcode].groups;
 	detail->groups_count = 0;

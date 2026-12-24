@@ -212,6 +212,19 @@ DECL_get_detail_op(bpf, BPF);
 DECL_get_detail_op(arc, ARC);
 DECL_get_detail_op(sparc, Sparc);
 
+/// Returns the operand at detail->arch.operands[index]
+/// Or NULL if detail is not set or the index would be out of bounds.
+#define DEFINE_get_detail_op_at(arch, ARCH, ARCH_UPPER) \
+	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int index) \
+	{ \
+		if (!MI->flat_insn->detail) \
+			return NULL; \
+		if (index < 0 || index >= NUM_##ARCH_UPPER##_OPS) { \
+			return NULL; \
+		} \
+		return &MI->flat_insn->detail->arch.operands[index]; \
+	}
+
 #define DECL_get_detail_op_at(arch, ARCH) \
 	cs_##arch##_op *ARCH##_get_detail_op_at(MCInst *MI, int offset);
 
@@ -223,7 +236,11 @@ DECL_get_detail_op_at(alpha, Alpha);
 DECL_get_detail_op_at(hppa, HPPA);
 DECL_get_detail_op_at(loongarch, LoongArch);
 DECL_get_detail_op_at(mips, Mips);
+#ifdef CAPSTONE_RISCV_INLINE_SLOT
+static inline DEFINE_get_detail_op_at(riscv, RISCV, RISCV);
+#else
 DECL_get_detail_op_at(riscv, RISCV);
+#endif
 DECL_get_detail_op_at(systemz, SystemZ);
 DECL_get_detail_op_at(xtensa, Xtensa);
 DECL_get_detail_op_at(bpf, BPF);
