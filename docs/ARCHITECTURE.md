@@ -1204,9 +1204,10 @@ available on the host. This includes the outlined reader for legacy and
 VEX prefixes. The selection runs on handle configuration, not
 for each instruction. It does not depend on the ISA of the input or
 change the text reader. Independently, on the same platform with AVX-512BW,
-AVX-512VL and BMI2, a 64-bit input scan can store just the decoded bytes
+AVX-512VL and BMI2, a 32- or 64-bit scan can store just the decoded bytes
 with a 128-bit masked store. A reused instruction keeps its previous bytes
-past the new length. Short inputs and misses use the existing reader.
+past the new length. The 32-bit scan can also use the existing byte merge
+with AVX2 and BMI2. Short inputs and misses use the existing reader.
 
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
@@ -1217,13 +1218,15 @@ operand-size prefixes and a single segment override on memory forms.
 The tree must be independent of the segment, and the longest address
 and immediate must still fit in 15 bytes. A hit writes only the decoded
 bytes and commits the cursor after the header. A miss writes nothing.
-The primary scan selects its opcode map before looking up the plan and
-address length. For 32-bit input on SSE2 hosts, the two possible addresses
-are known up front; look them up in parallel instead of shifting by CL.
+The 64-bit primary scan selects its opcode map before looking up the
+plan and address length. Without REX, the 32-bit reader can evaluate
+both lengths in parallel. Only the selected plan resolves an ID.
 The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
 and W) before extracting opcode and address fields at constant offsets.
-Both use the same plans, distinguish memory from register forms and reject
-non-reserved vvvv values when required. Missing entries, short windows
+The generator checks that every admitted selector of a map and opcode
+has the same length rule. The reader can thus compute length separately
+from checking the register or memory form and the four inverted vvvv
+bits. Only a nonzero ID commits a scan. Missing entries, short windows
 and unsupported prefixes still use the full readers.
 
 In the eight-backend build with both options, a bare AMD64 EVEX scan

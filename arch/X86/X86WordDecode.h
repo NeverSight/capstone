@@ -605,14 +605,17 @@ WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,
 	const uint32_t plan =
 		x86_scan64.vex[header | opcode << 5 | memory << 4];
 	const uint32_t tail = x86_scan32.address_length[fields >> 16 & 2047];
-	const uint32_t invalid = (plan >> 4) & ((fields & 0x78) != 0x78);
-	*id = WORD_CHOICE(invalid) ? 0 : plan >> 5;
-	return 3 + three + (plan & 1) + ((plan >> 1) & tail);
+	/* vvvv is inverted on the wire. The plan tests all four bits for
+	 * reserved forms, none for forms with a register operand. */
+	const uint32_t invalid = plan & (~fields >> 3) & 15;
+	*id = WORD_CHOICE(invalid) ? 0 : plan >> 4;
+	const uint32_t bits = x86_scan64.vex_shape[(header >> 5) | opcode];
+	return 3 + three + (bits & 1) + ((bits >> 1) & tail);
 }
 
-/* Primary plans combine opcode length and ID selection. */
-WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
-					uint64_t where, bool masked)
+/* The caller initializes *result to zero. Only a nonzero ID commits
+ * the length; early prefix failures and rejected plans leave a miss. */
+WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 {
 	const uint8_t *lengths = x86_scan32.address_length;
 	uint64_t bytes;
@@ -683,20 +686,20 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 						 x86_scan32.ids;
 		bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
 		const bool escaped = (bytes & 255) == 0x0f;
-#if !X86_WIDE && defined(WORD_SSE2)
-		/* Without a REX prefix both positions are known immediately.
-		 * Index them in parallel rather than making the address-length
-		 * load wait on a variable shift through CL. */
-		const uint32_t a = plans[bytes & 255];
-		const uint32_t b = plans[256 + (bytes >> 8 & 255)];
+#if !X86_WIDE
+		/* No REX: both opcode and addressing positions are known.
+		 * Compute both candidate lengths before selecting the next
+		 * cursor. The ID still uses a single lookup. */
+		const uint32_t a = plans[first & 255];
+		const uint32_t b = plans[256 + (first >> 8 & 255)];
+		const uint32_t short_addr = lengths[first >> 8 & 2047];
+		const uint32_t long_addr = lengths[first >> 16 & 2047];
+		const uint32_t modrm = WORD_CHOICE(escaped) ? first >> 16 :
+							      first >> 8;
 		const uint32_t plan = WORD_CHOICE(escaped) ? b : a;
-		const uint32_t short_addr = lengths[bytes >> 8 & 2047];
-		const uint32_t long_addr = lengths[bytes >> 16 & 2047];
-		const uint32_t tail = WORD_CHOICE(escaped) ? long_addr :
-							     short_addr;
-		const uint32_t modrm = (uint32_t)(WORD_CHOICE(escaped) ?
-							  bytes >> 16 :
-							  bytes >> 8);
+		const uint32_t short_len = ((a >> 3) & 15) + (a & short_addr);
+		const uint32_t long_len = ((b >> 3) & 15) + (b & long_addr);
+		length = WORD_CHOICE(escaped) ? long_len : short_len;
 #else
 		const unsigned base =
 			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
@@ -706,14 +709,11 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		const uint32_t plan = plans[base + root];
 		const uint32_t modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
 		const uint32_t tail = lengths[modrm & 2047];
+		length = rex + ((plan >> 3) & 15) + (plan & tail);
 #endif
-		length = rex + (plan & 15) + ((plan >> 4) & tail);
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
-	if (WORD_UNLIKELY(!id))
-		return 0;
-	x86_write_header(insn, id, where, length, code, masked);
-	insn->mnemonic[0] = insn->op_str[0] = 0;
+	*result = id;
 	return length;
 }
 
@@ -760,14 +760,16 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 			return X86_disasmIterOrdinary(ud, code, size, address, \
 						      insn); \
 		if (output == X86_ID) { \
+			uint32_t id = 0; \
 			const uint32_t length = \
 				left >= X86_READ_AHEAD ? \
-					X86_FUNCTION(scan)(insn, at, where, \
-							   masked) : \
+					X86_FUNCTION(scan)(at, &id) : \
 					0; \
-			if (WORD_UNLIKELY(!length)) \
+			if (WORD_UNLIKELY(!id)) \
 				return X86_FUNCTION(rare##fallback)( \
 					ud, code, size, address, insn); \
+			x86_write_header(insn, id, where, length, at, masked); \
+			insn->mnemonic[0] = insn->op_str[0] = 0; \
 			handle->errnum = CS_ERR_OK; \
 			*code = at + length; \
 			*size = left - length; \
@@ -808,20 +810,30 @@ X86_DEFINE_DECODERS(Detail, X86_DETAIL)
 X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 #pragma clang attribute pop
 #endif
-#if X86_WIDE && defined(X86_MASKED)
+#ifdef X86_MASKED
 X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true)
+#if !X86_WIDE
+	__attribute__((target("avx2,bmi2")))
+	X86_DEFINE_NEXT(Vector, X86_ID, ID, false)
+#endif
 #endif
 #undef X86_DEFINE_NEXT
 #undef X86_DEFINE_DECODERS
 
-	static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
+		static x86_word_iter
+	X86_FUNCTION(select)(const cs_struct *handle)
 {
 	if (handle->no_text) {
-#if X86_WIDE && defined(X86_MASKED)
+#ifdef X86_MASKED
 		if (__builtin_cpu_supports("avx512bw") &&
 		    __builtin_cpu_supports("avx512vl") &&
 		    __builtin_cpu_supports("bmi2"))
 			return X86_FUNCTION(nextMasked);
+#if !X86_WIDE
+		if (__builtin_cpu_supports("avx2") &&
+		    __builtin_cpu_supports("bmi2"))
+			return X86_FUNCTION(nextVector);
+#endif
 #endif
 		return X86_FUNCTION(nextID);
 	}

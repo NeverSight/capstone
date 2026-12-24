@@ -81,8 +81,8 @@ template <class Tables> uint64_t addresses(Writer &out, const Tables &t)
 	return varies;
 }
 
-/// The low nibble holds the size before addressing, bits 4..6 select
-/// the address length. Bits 8..15 mask the ModR/M byte for the ID lookup.
+/// The low three bits mask the address length and bits 3..6 hold the
+/// base size. Bits 8..15 mask the ModR/M byte for the ID lookup.
 /// A constant ID uses mask zero and indexes the identity prefix of ids.
 template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 {
@@ -131,8 +131,8 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 			const unsigned length = 1 + (root >> 8) + immediate;
 			if (index > UINT16_MAX || length > 15)
 				die("oversized scan plan");
-			plans.push_back(index << 16 | mask << 8 |
-					(modrm ? 0x70 : 0) | length);
+			plans.push_back(index << 16 | mask << 8 | length << 3 |
+					(modrm ? 7 : 0));
 		}
 	}
 	out.integers("uint32_t", "primary", plans);
@@ -283,6 +283,7 @@ template <class Tables> void secondary(Writer &out, const Tables &t, bool wide)
 template <class Tables> void vectors(Writer &out, const Tables &t)
 {
 	std::vector<uint16_t> plans(3 * 256 * 32);
+	std::vector<uint8_t> shapes(3 * 256);
 	const uint64_t fields =
 		(1ull << X86_WORD_MEMORY) | (1ull << X86_WORD_WIDE) |
 		(3ull << X86_WORD_REPEAT) | (1ull << X86_WORD_OPSIZE) |
@@ -294,6 +295,7 @@ template <class Tables> void vectors(Writer &out, const Tables &t)
 		    (dependencies(t, t.scan_root[root]) & ~fields))
 			continue;
 		const bool modrm = op & X86_OPCODE_MODRM;
+		bool seen = false;
 		for (unsigned selector = 0; selector < 32; ++selector) {
 			const unsigned width = selector >> 3 & 1;
 			const unsigned immediate =
@@ -315,12 +317,21 @@ template <class Tables> void vectors(Writer &out, const Tables &t)
 				all &= entry == id;
 				reserved &= entry == 0;
 			}
-			if (all || reserved)
-				plans[i * 32 + selector] =
-					id << 5 | (reserved ? 16 : 0) |
-					(modrm ? 14 : 0) | immediate;
+			if (!all && !reserved)
+				continue;
+			// Length need not wait for W, L, pp, or the register/memory
+			// decision. Only successful entries can publish the length.
+			const unsigned shape = (modrm ? 14 : 0) | immediate;
+			if (seen && shapes[i] != shape)
+				die("VEX length depends on selector: %#x",
+				    root);
+			shapes[i] = shape;
+			seen = true;
+			plans[i * 32 + selector] = id << 4 |
+						   (reserved ? 15 : 0);
 		}
 	}
+	out.integers("uint8_t", "vex_shape", shapes);
 	out.integers("uint16_t", "vex", plans);
 }
 
