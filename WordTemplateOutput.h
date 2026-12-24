@@ -202,6 +202,46 @@ WORD_INLINE void word_put_common(cs_detail *detail,
 		count = offsetof(cs_detail, groups_count),
 		end = offsetof(cs_detail, writeback) + sizeof(detail->writeback)
 	};
+#if defined(WORD_NEON) && !defined(__AARCH64EB__)
+	/* Pack the four live runs into complete vectors. In particular, do
+	 * not start an unaligned clear after the last write register or
+	 * split the final count and writeback across narrow stores. */
+	if (!block && read_end == 8 && writes == 40 && write_end == 50 &&
+	    groups == 136 && group_end == 144 && count == 153 && end == 155 &&
+	    offsetof(cs_detail, x86) == 160) {
+		const uint8x8_t zero = vdup_n_u8(0);
+		const uint8x16_t empty = vdupq_n_u8(0);
+		const uint8_t *src = (const uint8_t *)in;
+		uint8_t *dst = (uint8_t *)out;
+		const uint8x16_t reads = vcombine_u8(
+			vld1_u8(src + offsetof(cs_word_detail, regs_read)),
+			zero);
+		const uint8x16_t head = vcombine_u8(
+			zero, vld1_u8(src + offsetof(cs_word_detail,
+						     regs_read_count)));
+		const uint16x8_t last = vsetq_lane_u16(record->regs_write[3],
+						       vdupq_n_u16(0), 0);
+		const uint8x16_t group = vcombine_u8(
+			zero, vld1_u8(src + offsetof(cs_word_detail,
+						     regs_write_count)));
+		uint16_t pair;
+		memcpy(&pair, in + offsetof(cs_word_detail, groups_count),
+		       sizeof(pair));
+		const uint64x2_t tail =
+			vsetq_lane_u64((uint64_t)pair << 8, vdupq_n_u64(0), 1);
+		vst1q_u8(dst, reads);
+		vst1q_u8(dst + 16, empty);
+		vst1q_u8(dst + 32, head);
+		vst1q_u8(dst + 48, vreinterpretq_u8_u16(last));
+		vst1q_u8(dst + 64, empty);
+		vst1q_u8(dst + 80, empty);
+		vst1q_u8(dst + 96, empty);
+		vst1q_u8(dst + 112, empty);
+		vst1q_u8(dst + 128, group);
+		vst1q_u8(dst + 144, vreinterpretq_u8_u64(tail));
+		return;
+	}
+#endif
 	/* A contiguous clear exposes full vectors to the wide writer.
 	 * Install the last two fields and their surrounding zero bytes
 	 * together, without unaligned overlapping stores after the count. */
