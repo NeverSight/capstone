@@ -1499,6 +1499,12 @@ For ordinary predicates, pass the condition already read by the printer to
 the same detail writer as the mandatory forms. Check both the current
 detail option and the alias operand selection before writing. Reuse the
 checked operand pointer only until its operand count changes.
+In the mixed reader, the ARM and PowerPC mappers inline the same
+bounds-checked operand accessor as the other readers. PowerPC also uses
+the shared alias-detail decision inline. ARM skips empty generated
+lists and installs a single register or group in an empty list directly.
+Keep the general append path for longer or prepopulated lists. Check
+for flag updates after implicit writes, including writes already present.
 
 AArch64 initializes the nonzero operand defaults after the full detail clear;
 it need not clear each operand again. Its mixed operand mapper inlines the

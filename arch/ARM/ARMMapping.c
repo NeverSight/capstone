@@ -847,10 +847,40 @@ void ARM_set_instr_map_data(MCInst *MI)
 	MI->flat_insn->id = arm_insns[MCInst_getOpcode(MI)].mapid;
 	if (!MI->flat_insn->detail)
 		return;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* A singleton can go straight into a fresh list. Keep the mapping
+	 * helpers' append order and bounds checks for all other nonempty
+	 * lists, including any effects already installed by the decoder. */
+	const insn_map *row = &arm_insns[MCInst_getOpcode(MI)];
+	cs_detail *out = MI->flat_insn->detail;
+	if (row->regs_use[0]) {
+		if (!out->regs_read_count && !row->regs_use[1]) {
+			out->regs_read[0] = row->regs_use[0];
+			out->regs_read_count = 1;
+		} else
+			map_implicit_reads(MI, arm_insns);
+	}
+	if (row->regs_mod[0]) {
+		if (!out->regs_write_count && !row->regs_mod[1]) {
+			out->regs_write[0] = row->regs_mod[0];
+			out->regs_write_count = 1;
+		} else
+			map_implicit_writes(MI, arm_insns);
+	}
+	ARM_check_updates_flags(MI);
+	if (row->groups[0]) {
+		if (!out->groups_count && !row->groups[1]) {
+			out->groups[0] = row->groups[0];
+			out->groups_count = 1;
+		} else
+			map_groups(MI, arm_insns);
+	}
+#else
 	map_implicit_reads(MI, arm_insns);
 	map_implicit_writes(MI, arm_insns);
 	ARM_check_updates_flags(MI);
 	map_groups(MI, arm_insns);
+#endif
 }
 
 #if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN) || \

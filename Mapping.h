@@ -193,8 +193,16 @@ const void *map_get_suppl_info(MCInst *MI, const insn_map *imap);
 #define DECL_get_detail_op(arch, ARCH) \
 	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset);
 
+#ifdef CAPSTONE_ARM_INLINE_SLOT
+static inline DEFINE_get_detail_op(arm, ARM, ARM);
+#else
 DECL_get_detail_op(arm, ARM);
+#endif
+#ifdef CAPSTONE_PPC_INLINE_SLOT
+static inline DEFINE_get_detail_op(ppc, PPC, PPC);
+#else
 DECL_get_detail_op(ppc, PPC);
+#endif
 DECL_get_detail_op(tricore, TriCore);
 #ifdef CAPSTONE_AARCH64_INLINE_SLOT
 static inline DEFINE_get_detail_op(aarch64, AArch64, AARCH64);
@@ -370,8 +378,9 @@ static inline cs_detail *get_detail(const MCInst *MI)
 			return; \
 	} while (0)
 
-#ifdef CAPSTONE_ARM_INLINE_ALIAS_DETAILS
-/* The dedicated printer uses both decisions while selecting alias operands. */
+#if defined(CAPSTONE_ARM_INLINE_ALIAS_DETAILS) || \
+	defined(CAPSTONE_PPC_INLINE_ALIAS_DETAILS)
+/* Use the same decisions in both printers and operand mappers. */
 #define CS_ALIAS_DETAIL_LINKAGE static inline
 #include "MappingAliasDetails.inc"
 #undef CS_ALIAS_DETAIL_LINKAGE
