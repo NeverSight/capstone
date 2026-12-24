@@ -105,6 +105,7 @@ struct Handle {
 		insn = cs_malloc(handle);
 		if (!insn || (output == 2 && !insn->detail))
 			exit(2);
+		memset(insn->bytes, 0xa5, sizeof(insn->bytes));
 		if (insn->detail)
 			memset(insn->detail, 0xa5, sizeof(cs_detail));
 	}
@@ -136,7 +137,8 @@ const char *difference(const cs_insn *a, const cs_insn *b, int output)
 		return "id";
 	if (a->address != b->address)
 		return "address";
-	if (a->size != b->size || memcmp(a->bytes, b->bytes, a->size))
+	if (a->size != b->size ||
+	    memcmp(a->bytes, b->bytes, sizeof(a->bytes)))
 		return "bytes";
 	if (strcmp(a->mnemonic, b->mnemonic))
 		return "mnemonic";
