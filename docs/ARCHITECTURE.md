@@ -1193,6 +1193,14 @@ bytes. VEX plans distinguish memory from register forms and reject
 non-reserved vvvv values when required. Missing entries, short windows
 and unsupported prefixes still use the full readers.
 
+In the eight-backend build with both options, a bare AMD64 EVEX scan
+miss can reuse the existing public EVEX ID and length reader. The reader
+first excludes source-owned opcodes using the mapping layer's feature
+bitset. It only runs with a full input window, text and detail disabled.
+A rejected record, short buffer, or leading legacy prefix still follows
+ordinary dispatch. The 64-bit verifier also checks EVEX register, memory,
+mask and truncation cases against the ordinary iterator.
+
 Generate tables from a **separate ordinary build**. The generator queries
 that build for operand images and text fragments, and shares the runtime
 field extraction. This is a sampled derivation, not a proof of coverage.

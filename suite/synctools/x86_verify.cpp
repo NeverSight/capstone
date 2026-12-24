@@ -283,6 +283,31 @@ struct Worker {
 					check(code, n, UINT64_MAX - n);
 			}
 	}
+	/// Exercise bare EVEX scan admission and rejection against ordinary
+	/// decoding. Include memory, register, masked and truncated inputs.
+	void evex(unsigned map, unsigned opcode, Random &random)
+	{
+		uint8_t code[32] = { 0x62 };
+		code[4] = uint8_t(opcode);
+		for (unsigned flags = 0; flags < 256; ++flags) {
+			code[1] = uint8_t((random.next() & 0xf0) | map);
+			code[2] = uint8_t((flags & 0x83) | 4 |
+					  (flags & 4 ? 0x78 : random.next() & 0x78));
+			code[3] = uint8_t(((flags & 0x18) << 2) |
+					  (flags & 4 ? 8 : random.next() & 8));
+			for (unsigned i = 6; i < sizeof(code); ++i)
+				code[i] = uint8_t(random.next());
+			code[5] = uint8_t(0xc0 | (flags >> 5 & 3) << 3 |
+					  (random.next() & 0x27));
+			check(code, sizeof(code), address(random));
+			code[5] = uint8_t(random.below(0xc0));
+			check(code, sizeof(code), address(random));
+			code[3] |= uint8_t(random.next() & 0x97);
+			code[5] = uint8_t(random.next());
+			check(code, sizeof(code), address(random));
+			check(code, random.below(25), address(random));
+		}
+	}
 	/// Every ModRM byte behind one opcode and one REX or VEX prefix.
 	void opcode(unsigned map, unsigned opcode, unsigned prefix,
 		    Random &random)
@@ -408,6 +433,8 @@ int main(int argc, char **argv)
 					worker.opcode(map, opcode,
 						      map >= 4 ? p << 5 : p,
 						      random);
+				if (mode == CS_MODE_64 && map >= 4)
+					worker.evex(map - 3, opcode, random);
 			}
 			for (uint64_t job; !codes.empty();) {
 				job = next.fetch_add(1);

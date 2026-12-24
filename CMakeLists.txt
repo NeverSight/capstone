@@ -757,6 +757,11 @@ if(CAPSTONE_X86_SUPPORT)
        AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         set(capstone_link_word_readers ON)
         add_compile_definitions(CS_X86_WORD_TEMPLATES)
+        if(capstone_mixed_native)
+            list(APPEND SOURCES_X86 arch/X86/X86PublicScan.c)
+            set_property(SOURCE arch/X86/X86WordDecoder.c arch/X86/X86PublicScan.c
+                arch/X86/X86Mapping.c APPEND PROPERTY COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
+        endif()
         if(capstone_mixed_native AND NOT CAPSTONE_X86_ATT_DISABLE AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
             set_property(SOURCE arch/X86/X86WordDecoder.c APPEND PROPERTY
                 COMPILE_DEFINITIONS CS_X86_WORD_LEGACY16)

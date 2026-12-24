@@ -560,8 +560,22 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 		memcpy(padded, code, size);
 		code = padded;
 	}
-	if (X86_WIDE && code[0] == 0x62)
+	if (X86_WIDE && code[0] == 0x62) {
+#ifdef CS_X86_WORD_EVEX
+		/* Only a full input window can take the bare scan shortcut.
+		 * A padded tail must not turn a truncated prefix into a hit. */
+		if (output == X86_ID && size >= X86_READ_AHEAD) {
+			const uint32_t record = X86_readWordEvexScan(code, size);
+			if (!(record >> 8))
+				return false;
+			x86_put_header(insn, record >> 8, address,
+				       (uint8_t)record, code);
+			insn->mnemonic[0] = insn->op_str[0] = 0;
+			return true;
+		}
+#endif
 		return false;
+	}
 	if (code[0] == 0xc4 || code[0] == 0xc5) {
 		if (!X86_FUNCTION(parse_vex)(tables, code, &parts, &encoding))
 			return false;

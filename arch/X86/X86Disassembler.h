@@ -81,6 +81,11 @@ bool X86_getInstructionScanResult(csh handle, const uint8_t *code,
 				  size_t code_len, cs_insn *insn,
 				  X86ScanResult *result);
 
+#ifdef CS_X86_WORD_EVEX
+/* A bare 64-bit EVEX scan with at least six bytes. Zero means decline. */
+CAPSTONE_INTERNAL uint32_t X86_readWordEvexScan(const uint8_t *code, size_t size);
+#endif
+
 #ifdef X86_AMD64_EARLY_BARE_SCAN
 /* Real records have a length of at least six and a nonzero ID. */
 enum { X86_EARLY_EVEX_CANONICAL = 1 };
