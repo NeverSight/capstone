@@ -1478,7 +1478,9 @@ detail option and the alias operand selection before writing. Reuse the
 checked operand pointer only until its operand count changes.
 
 AArch64 initializes the nonzero operand defaults after the full detail clear;
-it need not clear each operand again. Its short register names retain the
+it need not clear each operand again. Its mixed operand mapper inlines the
+same checked slot accessor as the out-of-line definition, preserving the
+null and signed index checks. Its short register names retain the
 formatter and markup guards. In the mixed reader both ARM and AArch64 test
 the live alias detail selection inline. The operand mapper can use the
 declared access directly when the tied-operand index is empty. A nonempty

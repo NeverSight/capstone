@@ -176,13 +176,31 @@ void map_cs_id(MCInst *MI, const insn_map *imap, unsigned int imap_size);
 
 const void *map_get_suppl_info(MCInst *MI, const insn_map *imap);
 
+/// Returns the operand at detail->arch.operands[op_count + offset]
+/// Or NULL if detail is not set or the offset would be out of bounds.
+#define DEFINE_get_detail_op(arch, ARCH, ARCH_UPPER) \
+	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset) \
+	{ \
+		if (!MI->flat_insn->detail) \
+			return NULL; \
+		int OpIdx = MI->flat_insn->detail->arch.op_count + offset; \
+		if (OpIdx < 0 || OpIdx >= NUM_##ARCH_UPPER##_OPS) { \
+			return NULL; \
+		} \
+		return &MI->flat_insn->detail->arch.operands[OpIdx]; \
+	}
+
 #define DECL_get_detail_op(arch, ARCH) \
 	cs_##arch##_op *ARCH##_get_detail_op(MCInst *MI, int offset);
 
 DECL_get_detail_op(arm, ARM);
 DECL_get_detail_op(ppc, PPC);
 DECL_get_detail_op(tricore, TriCore);
+#ifdef CAPSTONE_AARCH64_INLINE_SLOT
+static inline DEFINE_get_detail_op(aarch64, AArch64, AARCH64);
+#else
 DECL_get_detail_op(aarch64, AArch64);
+#endif
 DECL_get_detail_op(alpha, Alpha);
 DECL_get_detail_op(hppa, HPPA);
 DECL_get_detail_op(loongarch, LoongArch);
