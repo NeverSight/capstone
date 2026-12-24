@@ -1166,8 +1166,12 @@ The optional `CAPSTONE_X86_WORD_TEMPLATES` reader serves `cs_disasm_iter`
 and the private static text iterator. It does not change bulk disassembly,
 the batch scanner, or the semantics of `CS_OPT_TEXT`: turning text off does
 not request decoded operands. A handle reselects its reader after option
-changes. Non-Intel syntax, 16-bit mode, unsupported detail options and ABI
-layouts use the ordinary decoder. The reader also checks live callbacks and
+changes. The 32/64-bit tables require Intel syntax and the default ABI and
+detail options. In the eight-backend static build with both options, Clang
+15+ and AT&T enabled, exact 16-bit mode reuses the existing packed reader
+for Intel and AT&T. Check it with `x86_verify 16 --seed=12719`. Its misses
+must call the ordinary iterator, not the word selector. Other configurations
+keep their ordinary 16-bit dispatch. The reader also checks live callbacks and
 mnemonic overrides before entering a template. The scanner is instantiated
 once for ordinary x86 handles and template misses. Other architectures
 enter the shared iterator with scanning disabled, without allocating the

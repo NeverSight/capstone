@@ -118,15 +118,16 @@ typedef struct insn_map {
 enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
 #endif
 
-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+#if defined(X86_MIXED_PUBLIC_ITER_ROUTE) || defined(CS_X86_WORD_TEMPLATES)
 typedef bool (*cs_public_iter_reader)(csh, const uint8_t **, size_t *,
 				     uint64_t *, cs_insn *);
+#endif
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
 CAPSTONE_INTERNAL void cs_select_public_iter(cs_struct *handle);
 #endif
 
 #ifdef CS_X86_WORD_TEMPLATES
-typedef bool (*x86_word_iter)(csh, const uint8_t **, size_t *, uint64_t *,
-			      cs_insn *);
+typedef cs_public_iter_reader x86_word_iter;
 CAPSTONE_INTERNAL x86_word_iter X86_wordIterator(const cs_struct *handle);
 CAPSTONE_INTERNAL bool
 X86_disasmIterTextOrdinary(csh handle, const uint8_t **code, size_t *size,

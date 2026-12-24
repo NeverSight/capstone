@@ -366,6 +366,7 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
         COMPILE_DEFINITIONS CAPSTONE_RISCV_REUSE_OPERAND_ROW CAPSTONE_RISCV_SHORT_IMPLICIT_LISTS)
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c arch/RISCV/RISCVMapping.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_RISCV_INLINE_OPERAND_DETAILS)
+    set(capstone_mixed_native ON)
     set(capstone_storage_source MCInstStorage.c)
 endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
@@ -756,6 +757,10 @@ if(CAPSTONE_X86_SUPPORT)
        AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         set(capstone_link_word_readers ON)
         add_compile_definitions(CS_X86_WORD_TEMPLATES)
+        if(capstone_mixed_native AND NOT CAPSTONE_X86_ATT_DISABLE AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+            set_property(SOURCE arch/X86/X86WordDecoder.c APPEND PROPERTY
+                COMPILE_DEFINITIONS CS_X86_WORD_LEGACY16)
+        endif()
         list(APPEND SOURCES_X86 arch/X86/X86WordDecoder.c)
         list(APPEND HEADERS_X86 WordTemplate.h WordTemplateOutput.h
             arch/X86/X86WordDecode.h arch/X86/X86WordFields.h arch/X86/X86WordTemplate.h

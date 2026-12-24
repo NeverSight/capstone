@@ -3,7 +3,7 @@
 ///
 /// Compare the compiled x86 decoder with the ordinary decoder.
 ///
-///   x86_verify 64|32 [--threads=N] [--seed=N] [--rounds=N] [FILE...]
+///   x86_verify 64|32|16 [--threads=N] [--seed=N] [--rounds=N] [FILE...]
 ///
 /// See docs/ARCHITECTURE.md for the build commands. Compare the public
 /// iterator with text off, with text, and with text and detail. Without
@@ -357,14 +357,16 @@ int main(int argc, char **argv)
 		else if (arg.compare(0, 9, "--rounds=") == 0)
 			rounds = unsigned(std::max(1, atoi(argv[i] + 9)));
 		else if (!mode) {
-			if (arg != "64" && arg != "32")
+			if (arg != "64" && arg != "32" && arg != "16")
 				return 2;
-			mode = arg == "64" ? CS_MODE_64 : CS_MODE_32;
+			mode = arg == "64" ? CS_MODE_64 :
+			       arg == "32" ? CS_MODE_32 :
+					     CS_MODE_16;
 		} else
 			files.push_back(arg);
 	}
 	if (!mode) {
-		fprintf(stderr, "usage: x86_verify 64|32 [--threads=N] "
+		fprintf(stderr, "usage: x86_verify 64|32|16 [--threads=N] "
 				"[--seed=N] [--rounds=N] [FILE...]\n");
 		return 2;
 	}
@@ -434,7 +436,9 @@ int main(int argc, char **argv)
 		thread.join();
 	printf("x86-%s: %" PRIu64 " places, %" PRIu64 " instructions, %" PRIu64
 	       " differences\n",
-	       mode == CS_MODE_64 ? "64" : "32", uint64_t(count),
-	       uint64_t(valid), uint64_t(Worker::errors));
+	       mode == CS_MODE_64 ? "64" :
+	       mode == CS_MODE_32 ? "32" :
+				    "16",
+	       uint64_t(count), uint64_t(valid), uint64_t(Worker::errors));
 	return Worker::errors ? 1 : 0;
 }

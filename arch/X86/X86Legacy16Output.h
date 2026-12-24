@@ -3,8 +3,13 @@
 
 /* Exact CS_MODE_16 on the mixed static public iterator. Keep this reader
  * and its plans outside the PE32/AMD64 instruction and data sections. */
+#ifdef CS_X86_WORD_LEGACY16
+#define X86_LEGACY16_FALLBACK X86_disasmIterOrdinary
+#else
+#define X86_LEGACY16_FALLBACK cs_disasm_iter_default
 #pragma clang section text = ".cs_x86_legacy16_text" rodata = \
 	".cs_x86_legacy16_rodata"
+#endif
 #include "X86OutputOptions.h"
 #define X86_VEX_HEX_BYTE_PAIRS
 #include "X86SimpleOutput.h"
@@ -863,8 +868,8 @@ static bool X86_disasmIterIntel16(csh ud, const uint8_t **code, size_t *size,
 {
 	if (legacy16Iter(ud, code, size, address, insn, false, true))
 		return true;
-	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
-								address, insn);
+	__attribute__((musttail)) return X86_LEGACY16_FALLBACK(ud, code, size,
+							       address, insn);
 }
 
 /* The selector is refreshed on CS_OPT_DETAIL changes. A cache retained
@@ -874,7 +879,7 @@ static bool X86_disasmIterText16(csh ud, const uint8_t **code, size_t *size,
 {
 	if (legacy16Iter(ud, code, size, address, insn, false, false))
 		return true;
-	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
+	__attribute__((musttail)) return X86_LEGACY16_FALLBACK(ud, code, size,
 								address, insn);
 }
 
@@ -883,11 +888,13 @@ static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
 {
 	if (legacy16Iter(ud, code, size, address, insn, true, true))
 		return true;
-	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
+	__attribute__((musttail)) return X86_LEGACY16_FALLBACK(ud, code, size,
 								address, insn);
 }
 
+#ifndef CS_X86_WORD_LEGACY16
 #pragma clang section text = ".cs_x86_legacy16_scan_text"
+#endif
 static inline __attribute__((always_inline)) bool
 legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
 		    uint64_t *address, cs_insn *insn, uint32_t word)
@@ -913,7 +920,7 @@ X86_disasmIterExtended16(csh ud, const uint8_t **code, size_t *size,
 {
 	const uint32_t word = legacy16ExtendedScan(*code, *size);
 	if (!word) {
-		__attribute__((musttail)) return cs_disasm_iter_default(
+		__attribute__((musttail)) return X86_LEGACY16_FALLBACK(
 			ud, code, size, address, insn);
 	}
 	return legacy16PublishScan(ud, code, size, address, insn, word);
@@ -932,18 +939,20 @@ static bool X86_disasmIterPacked16(csh ud, const uint8_t **code, size_t *size,
 
 /* Start from the ordinary iterator. Never project a scan with live detail,
  * even if a cache allocated before the option change has no detail slot. */
-CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle)
+static cs_public_iter_reader legacy16Reader(const cs_struct *handle)
 {
 	if (handle->mode != CS_MODE_16 || handle->skipdata)
-		return;
+		return NULL;
 	if (handle->no_text) {
 		if (!handle->detail_opt && handle->insn_id == X86_get_insn_id &&
 		    handle->disasm == X86_getInstruction)
-			handle->public_iter = X86_disasmIterPacked16;
+			return X86_disasmIterPacked16;
 	} else if (handle->syntax == CS_OPT_SYNTAX_INTEL)
-		handle->public_iter = handle->detail_opt ?
-					      X86_disasmIterIntel16 :
-					      X86_disasmIterText16;
+		return handle->detail_opt ? X86_disasmIterIntel16 :
+					    X86_disasmIterText16;
 	else if (handle->syntax == CS_OPT_SYNTAX_ATT)
-		handle->public_iter = X86_disasmIterATT16;
+		return X86_disasmIterATT16;
+	return NULL;
 }
+
+#undef X86_LEGACY16_FALLBACK

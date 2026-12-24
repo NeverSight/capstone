@@ -177,6 +177,14 @@ WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
 #define X86_WIDE 0
 #include "X86WordDecode.h"
 
+#ifdef CS_X86_WORD_LEGACY16
+#include "X86AddressBytes.h"
+#define X86_LEGACY16_SCAN
+#include "X86GenBatchPrimary.inc"
+#undef X86_LEGACY16_SCAN
+#include "X86Legacy16Output.h"
+#endif
+
 x86_word_iter X86_wordIterator(const cs_struct *handle)
 {
 	/* The images and patch offsets were generated on a little-endian
@@ -191,6 +199,11 @@ x86_word_iter X86_wordIterator(const cs_struct *handle)
 	    offsetof(cs_x86_op, mem.disp) != 24 ||
 	    offsetof(cs_x86_op, access) != 36)
 		return NULL;
+#ifdef CS_X86_WORD_LEGACY16
+	if (handle->mode == CS_MODE_16 &&
+	    (handle->detail_opt == CS_OPT_OFF || handle->detail_opt == CS_OPT_ON))
+		return legacy16Reader(handle);
+#endif
 	if (handle->syntax != CS_OPT_SYNTAX_INTEL ||
 	    (handle->detail_opt != CS_OPT_OFF &&
 	     (handle->no_text || handle->detail_opt != CS_OPT_ON)))

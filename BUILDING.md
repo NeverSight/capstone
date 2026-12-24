@@ -95,7 +95,9 @@ Capstone allows some more customization via the following options:
 - `CAPSTONE_X86_WORD_TEMPLATES`: experimental Intel-syntax iterator for
   x86-32 and x86-64. Off by default. Requires a 64-bit little-endian
   Clang/GCC host, static-only build, default allocator and full x86 without
-  the scan adapter. Unsupported configurations keep the ordinary reader.
+  the scan adapter. With the mixed option below, Clang 15+ and AT&T
+  enabled, the 16-bit iterator also reuses the packed Intel/AT&T reader.
+  Unsupported configurations keep the ordinary reader.
   See [generation and verification](docs/ARCHITECTURE.md#x86-iterator-templates).
 - `CAPSTONE_MIXED_NATIVE_OPERANDS`: independently enable the
   [mixed operand initializer](docs/ARCHITECTURE.md#mixed-operand-storage)
