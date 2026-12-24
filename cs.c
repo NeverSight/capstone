@@ -1023,7 +1023,9 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 			     PostPrinter_t postprinter, const uint8_t *code,
 			     bool stream_length_valid)
 {
-#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || \
+	defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 	const char *text = OS->buffer;
 #define CS_SPLIT_TEXT text
 	/* Alias writers begin their mnemonic with a tab. When splitting a
@@ -1250,7 +1252,12 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 			    insn->address, handle->getinsn_info))
 		return false;
 	insn->size = *insn_size;
-	map_insn_id(handle, insn, mci.Opcode);
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* The checked ARM, AArch64 and PowerPC decoders already set the ID.
+	 * RISC-V still uses its mapper, as do all replacement callbacks. */
+	if (!constructed || handle->arch == CS_ARCH_RISCV)
+#endif
+		map_insn_id(handle, insn, mci.Opcode);
 	if (handle->no_text) {
 		fill_insn_without_text(insn, MCInst_getOpcodePub(&mci), code,
 				       false);
@@ -1313,9 +1320,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 				ss.is_closed = false;
 				ss.markup_stream = false;
 				ss.prefixed_by_markup = false;
-			} else
+				ss.unsigned_num = handle->imm_unsigned;
+			} else {
 				SStream_Init(&ss);
-			SStream_opt_unum(&ss, handle->imm_unsigned);
+				SStream_opt_unum(&ss, handle->imm_unsigned);
+			}
 			handle->printer(&mci, &ss, handle->printer_info);
 			fill_insn(handle, insn, &ss, &mci, handle->post_printer,
 				  code, known_length);

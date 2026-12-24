@@ -1433,11 +1433,16 @@ decoder, ID mapper, printer and absence of a post-printer for ARM, AArch64,
 PowerPC and RISC-V. These decoders initialize each active operand. Initialize
 the first operand and all metadata as usual; keep the full clear for
 substituted callbacks, SPARC and Xtensa. MIPS and x86 keep their own rules.
+The same check identifies three decoders that already install the public
+ID: ARM, AArch64 and PowerPC. Skip their empty ID callbacks, not the
+RISC-V mapper or a replacement mapper. The printer can still set an alias ID.
 
 Only these built-in printers with the standard formatter and allocators may
 start with an empty private stream instead of a cleared tail. Keep using the
 visible string after alias rewrites. Do not infer its length from the stream
-index or change the initialization of public records.
+index or change the initialization of public records. When neither a
+post-printer nor a cursor-based copy needs the trimmed stream, split
+directly at the first nonblank byte instead of moving the buffer.
 
 For Thumb, the fixed-width generator finds the largest five-bit prefix
 that can reach a decode attempt in any 16-bit table. Above that range
