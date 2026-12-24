@@ -1479,7 +1479,13 @@ checked operand pointer only until its operand count changes.
 
 AArch64 initializes the nonzero operand defaults after the full detail clear;
 it need not clear each operand again. Its short register names retain the
-formatter and markup guards. RISC-V reuses the indexed operand mapping for
+formatter and markup guards. In the mixed reader both ARM and AArch64 test
+the live alias detail selection inline. The operand mapper can use the
+declared access directly when the tied-operand index is empty. A nonempty
+index is only an upper bound: keep both tie checks, even for an operand
+above that bound, since it can be the target of a lower-numbered slot.
+
+RISC-V reuses the indexed operand mapping for
 type and access unless the operand is tied. The mixed Release RISC-V
 printer also uses checked inline copies for local compressed expansions.
 As in the dedicated printer, a two-character GPR name goes through the

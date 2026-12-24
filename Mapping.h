@@ -108,6 +108,12 @@ mapping_get_op_type_diet(MCInst *MI, unsigned OpNum,
 static inline cs_ac_type
 mapping_operand_access(const MCInst *MI, unsigned OpNum, cs_ac_type access)
 {
+#ifdef CAPSTONE_SKIP_EMPTY_TIES
+	/* Both ends of a tie are recorded through MCInst_recordTiedOperand.
+	 * The upper bound is zero only when no source slot is populated. */
+	if (!MI->tied_op_idx_size)
+		return access;
+#endif
 	if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {
 		const cs_ac_type other = access == CS_AC_READ ? CS_AC_WRITE :
 								CS_AC_READ;

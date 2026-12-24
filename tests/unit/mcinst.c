@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+// Exercise the mixed ARM and AArch64 mapping shortcut in every build.
+#define CAPSTONE_SKIP_EMPTY_TIES 1
 #include "../../MCInst.h"
 #include "../../MCInstPrinter.h"
+#include "../../Mapping.h"
 #include "../../cs_priv.h"
 #include <limits.h>
 #include <stdio.h>
@@ -10,6 +13,14 @@
 static bool check_ties(const MCInst *MI, uint64_t tied, uint64_t tying)
 {
 	for (unsigned i = 0; i < MAX_MC_OPS; ++i) {
+		const bool adjusted = ((tied | tying) >> i) & 1;
+		if (mapping_operand_access(MI, i, CS_AC_READ) !=
+			    (adjusted ? CS_AC_READ_WRITE : CS_AC_READ) ||
+		    mapping_operand_access(MI, i, CS_AC_WRITE) !=
+			    (adjusted ? CS_AC_READ_WRITE : CS_AC_WRITE)) {
+			fprintf(stderr, "Unexpected access at operand %u\n", i);
+			return false;
+		}
 		if (MCInst_opIsTied(MI, i) != !!(tied & (UINT64_C(1) << i)) ||
 		    MCInst_opIsTying(MI, i) != !!(tying & (UINT64_C(1) << i))) {
 			fprintf(stderr,
