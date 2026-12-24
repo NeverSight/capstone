@@ -187,16 +187,33 @@ WORD_INLINE void word_copy(char *to, const char *from, size_t size)
 WORD_INLINE void word_put_common(cs_detail *detail,
 				 const cs_word_detail *record)
 {
-	/* Do not copy patch offsets into the unused register slots. */
-	memset(detail, 0, offsetof(cs_detail, x86));
-	memcpy(detail->regs_read, record->regs_read, sizeof(record->regs_read));
-	detail->regs_read_count = record->regs_read_count;
-	memcpy(detail->regs_write, record->regs_write,
-	       sizeof(record->regs_write));
-	detail->regs_write_count = record->regs_write_count;
-	memcpy(detail->groups, record->groups, sizeof(record->groups));
-	detail->groups_count = record->groups_count;
-	detail->writeback = record->writeback;
+	/* Copy contiguous runs of the template, not a cleared header followed
+	 * by seven overlapping stores. The generated zero gap after the read
+	 * count also covers cs_detail's alignment byte. */
+	char *const out = (char *)detail;
+	const char *const in = (const char *)record;
+	enum {
+		read_end = sizeof(record->regs_read),
+		writes = offsetof(cs_detail, regs_read_count),
+		write_end = offsetof(cs_detail, regs_write) +
+			    sizeof(record->regs_write),
+		groups = offsetof(cs_detail, regs_write_count),
+		group_end =
+			offsetof(cs_detail, groups) + sizeof(record->groups),
+		count = offsetof(cs_detail, groups_count),
+		end = offsetof(cs_detail, writeback) + sizeof(detail->writeback)
+	};
+	memcpy(out, record->regs_read, read_end);
+	memset(out + read_end, 0, writes - read_end);
+	memcpy(out + writes, in + offsetof(cs_word_detail, regs_read_count),
+	       write_end - writes);
+	memset(out + write_end, 0, groups - write_end);
+	memcpy(out + groups, in + offsetof(cs_word_detail, regs_write_count),
+	       group_end - groups);
+	memset(out + group_end, 0, count - group_end);
+	memcpy(out + count, in + offsetof(cs_word_detail, groups_count),
+	       end - count);
+	memset(out + end, 0, offsetof(cs_detail, x86) - end);
 }
 
 #endif

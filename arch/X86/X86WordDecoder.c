@@ -55,15 +55,25 @@ WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
 	insn->id = id;
 	insn->address = address;
 	insn->size = (uint16_t)size;
-#ifdef WORD_NEON
 	/* The fast reader and the padded tail both provide X86_READ_AHEAD
 	 * readable bytes. Merge just the decoded instruction; a reused
 	 * record must retain every byte beyond its current length. */
-	const uint8x16_t positions = { 0, 1, 2, 3, 4, 5, 6, 7,
-					8, 9, 10, 11, 12, 13, 14, 15 };
+#if defined(WORD_NEON)
+	const uint8x16_t positions = { 0, 1, 2,	 3,  4,	 5,  6,	 7,
+				       8, 9, 10, 11, 12, 13, 14, 15 };
 	const uint8x16_t mask = vcltq_u8(positions, vdupq_n_u8((uint8_t)size));
-	vst1q_u8(insn->bytes, vbslq_u8(mask, vld1q_u8(code),
-					vld1q_u8(insn->bytes)));
+	vst1q_u8(insn->bytes,
+		 vbslq_u8(mask, vld1q_u8(code), vld1q_u8(insn->bytes)));
+#elif defined(WORD_SSE2)
+	const __m128i positions = _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+						10, 11, 12, 13, 14, 15);
+	const __m128i mask =
+		_mm_cmpgt_epi8(_mm_set1_epi8((char)size), positions);
+	const __m128i bytes = _mm_loadu_si128((const __m128i *)code);
+	const __m128i old = _mm_loadu_si128((const __m128i *)insn->bytes);
+	_mm_storeu_si128((__m128i *)insn->bytes,
+			 _mm_or_si128(_mm_and_si128(mask, bytes),
+				      _mm_andnot_si128(mask, old)));
 #else
 	copy_insn_bytes(insn, code, true);
 #endif
@@ -95,6 +105,10 @@ WORD_INLINE char *x86_put_number(char *to, uint64_t value, uint32_t style)
 {
 	const struct x86_number_texts *texts =
 		(const struct x86_number_texts *)word_opaque(&x86_number_texts);
+	/* An omitted zero displacement has neither prefix nor digits.
+	 * Both callers clear the unwritten suffix after the last fragment. */
+	if (!(value | (style & X86_STYLE_ZERO)))
+		return to;
 	/* The style has the sign in its highest bit, like the value. */
 	const bool negative = (int64_t)(value & (uint64_t)style << 56) < 0;
 	const uint64_t magnitude = WORD_CHOICE(negative) ? 0 - value : value;
@@ -105,9 +119,7 @@ WORD_INLINE char *x86_put_number(char *to, uint64_t value, uint32_t style)
 	char *const digits = to + (prefix >> 56);
 	memcpy(to, &prefix, 8);
 	word_put_digits(digits, magnitude << zeros, texts->digits);
-	return WORD_CHOICE(value | (style & X86_STYLE_ZERO)) ?
-		       digits + 16 - zeros / 4 :
-		       to;
+	return digits + 16 - zeros / 4;
 }
 
 /* What a slot's field holds, and the entry of its table. */
