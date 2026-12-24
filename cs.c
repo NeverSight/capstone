@@ -1392,6 +1392,9 @@ static uint8_t skipdata_size(cs_struct *handle)
 		// SystemZ instruction's length can be 2, 4 or 6 bytes,
 		// so we just skip 2 bytes
 		return 2;
+	case CS_ARCH_XTENSA:
+		// Both 16- and 24-bit instructions can follow a data byte.
+		return 1;
 	case CS_ARCH_X86:
 		// X86 has no restriction on instruction alignment
 		return 1;

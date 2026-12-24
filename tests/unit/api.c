@@ -120,6 +120,12 @@ static bool test_iterator_results(void)
 		  4,
 		  3,
 		  0 },
+		{ CS_ARCH_XTENSA,
+		  CS_MODE_XTENSA_ESP32,
+		  { 0xf0, 0x20, 0, 0xff },
+		  3,
+		  1,
+		  1 },
 	};
 	/* Vary the low byte: a saved RAX must never replace the boolean result. */
 	static const uint64_t addresses[] = { 0x1000, 0x1001, 0x10fa,

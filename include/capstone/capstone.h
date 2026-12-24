@@ -506,6 +506,7 @@ typedef struct cs_opt_skipdata {
 	/// SystemZ:   2 bytes.
 	/// X86:       1 bytes.
 	/// XCore:     2 bytes.
+	/// Xtensa:    1 byte.
 	/// EVM:       1 bytes.
 	/// RISCV:     4 bytes.
 	/// WASM:      1 bytes.
