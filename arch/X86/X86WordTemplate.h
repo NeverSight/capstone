@@ -32,6 +32,10 @@ static inline uint8_t x86_row_key(uint8_t modrm)
 	return (uint8_t)(modrm >> 3 | modrm << 5);
 }
 
+/* NO_SLOTS is meaningful on short rows only. On a non-short VEX
+ * choice that combination denotes two registers followed by memory. */
+#define X86_VEX_MEMORY_PAIR X86_ROW_NO_SLOTS
+
 /* A projected VEX row with this bit requires an encoded vvvv of 1111. */
 #define X86_VEX_ZERO_SECOND 0x8000u
 

@@ -519,6 +519,24 @@ static bool check_vex_indexed(csh handles[2])
 						return false;
 			}
 
+	/* The projection requires a full lookahead window. Compare the
+	 * direct writer, its short-window fallback and an invalid map.
+	 * Exercise absent base/index, extended index and negative disp32. */
+	for (unsigned rxb = 0; rxb < 8; ++rxb)
+		for (unsigned sib = 0; sib < 256; ++sib) {
+			uint8_t input[24] = { 0xc4, (uint8_t)((rxb << 5) | 2),
+					      0x65, 0xa8,
+					      0x14, (uint8_t)sib,
+					      0,    0,
+					      0,    0x80 };
+			for (size_t n = 23; n <= sizeof(input); ++n)
+				if (!compare(handles, input, n, sib ^ rxb))
+					return false;
+			input[1] &= 0xe0;
+			if (!compare(handles, input, sizeof(input), sib))
+				return false;
+		}
+
 	const uint8_t base_shapes[][9] = {
 		{ 0xc5, 0xdd, 0xfe, 0x22 },
 		{ 0xc4, 0x42, 0xed, 0xa8, 0x45, 0xf6 },

@@ -365,6 +365,50 @@ uint64_t vectorWord(uint32_t op, unsigned selector)
 		       << X86_WORD_MEMORY;
 }
 
+/// A register pair followed by a memory operand takes an extra text
+/// fragment and two more patches. Project only this exact sequence.
+/// The displacement and the bracket are not additional register slots.
+template <class Tables>
+bool memoryPair(const Tables &t, const x86_word_row &r, uint64_t word)
+{
+	if (!(word & (1u << X86_WORD_MEMORY)) ||
+	    r.control != (X86_CONTROL_SPECIAL | X86_CONTROL_SPECIAL_DETAIL))
+		return false;
+	const auto &d = t.word_details[r.detail];
+	if (d.op_count != 3 || d.more_count != 2 || d.number != spare ||
+	    d.value[3].offset != spare ||
+	    r.more + 6u >= std::size(t.word_pieces) ||
+	    d.more + 1u >= std::size(t.word_more_patches))
+		return false;
+
+	const auto *m = t.word_more_patches + d.more;
+	constexpr size_t mem = offsetof(cs_detail, x86) +
+			       offsetof(cs_x86, operands) +
+			       2 * sizeof(cs_x86_op) + offsetof(cs_x86_op, mem);
+	if (m[0].kind != X86_PATCH_PAIR ||
+	    m[0].offset != mem + offsetof(x86_op_mem, index) ||
+	    m[0].value.shift != X86_WORD_SCALE || m[0].value.mask != 255 ||
+	    m[1].kind != X86_PATCH_NUMBER ||
+	    m[1].offset != mem + offsetof(x86_op_mem, disp) ||
+	    t.word_controls[m[1].value.base] != X86_CONTROL_DISP)
+		return false;
+
+	const auto *p = t.word_pieces + r.more;
+	constexpr unsigned kinds[] = { X86_PIECE_TEXT, X86_PIECE_TEXT,
+				       X86_PIECE_WIDE, X86_PIECE_TEXT,
+				       X86_PIECE_DISP, X86_PIECE_TEXT,
+				       X86_PIECE_END };
+	for (size_t i = 0; i < std::size(kinds); ++i)
+		if (p[i].kind != kinds[i])
+			return false;
+	for (unsigned i = 0; i < 3; ++i)
+		if (p[i].value.shift != r.slot[i].shift ||
+		    p[i].value.mask != r.slot[i].mask)
+			return false;
+	return p[3].value.shift == X86_WORD_SCALE && p[3].value.mask == 255 &&
+	       !p[5].value.mask;
+}
+
 /// VEX output and scan can have different trees and different misses.
 /// Project only leaves whose guards and indices depend on the selector
 /// and vvvv alone. The actual address and registers still feed the writer.
@@ -384,10 +428,14 @@ template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
 					word | uint64_t(v) << X86_WORD_SECOND;
 				const uint16_t index = lookup<true>(t, root, w);
 				const auto &r = t.word_rows[index];
-				if ((w & r.check_mask) != r.check_value ||
-				    (r.control & (X86_CONTROL_SPECIAL |
-						  X86_CONTROL_SPECIAL_DETAIL)))
+				if (!index ||
+				    (w & r.check_mask) != r.check_value)
 					return 0;
+				if (r.control & (X86_CONTROL_SPECIAL |
+						 X86_CONTROL_SPECIAL_DETAIL))
+					return memoryPair(t, r, w) ?
+						       index | X86_VEX_MEMORY_PAIR :
+						       0;
 				return index;
 			};
 			const uint16_t first = choice(0);
@@ -399,12 +447,15 @@ template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
 				same &= entry == first;
 				reserved &= entry == 0;
 			}
-			if (same || reserved)
-				rows[i * 32 + selector] =
-					first |
-					writerFlags(t, t.word_rows[first],
-						    word) |
-					(reserved ? X86_VEX_ZERO_SECOND : 0);
+			if (same || reserved) {
+				uint16_t choice = first;
+				if (!(first & X86_VEX_MEMORY_PAIR))
+					choice |= writerFlags(
+						t, t.word_rows[first], word);
+				if (reserved)
+					choice |= X86_VEX_ZERO_SECOND;
+				rows[i * 32 + selector] = choice;
+			}
 		}
 	}
 	out.integers("uint16_t", "vex_rows", rows);

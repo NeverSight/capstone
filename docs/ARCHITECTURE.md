@@ -1199,8 +1199,11 @@ In 64-bit mode a separate VEX **output** projection covers map, opcode,
 W, L, pp and memory/register form. Only choices that select the same
 checked, fixed-size row for every vvvv, or that accept only encoded
 vvvv=1111 for direct output, may bypass the tree. Dynamic register and
-immediate guards, extra detail patches and special text still take the
-full reader. The extension bits come from the REX table without its two
+immediate guards still take the full reader. For two registers followed
+by memory, the generator can prove a fixed six-piece text sequence, three
+ordinary value slots and an index/scale plus displacement patch. Only
+a non-short VEX choice uses the no-slots bit for this shape. All other
+extra detail patches and special text take the full reader. The extension bits come from the REX table without its two
 presence bits. Never treat a VEX prefix as an actual REX prefix.
 The writer uses the actual SIB and immediate to fill output fields.
 Without a SIB, clear the whole SIB record including padding.
@@ -1213,7 +1216,11 @@ the spare operand, that both text tables start with an empty entry and
 that register forms have no address fields to emit. No slots does not
 mean no operands: copy the operand image, write the number and format it
 as usual. Clear the spare and all unused operands after patching.
-Special rows, including additional operands, still use the full writer.
+Rows requiring additional operands still use the full writer.
+
+On little-endian AArch64 with NEON and the standard detail layout, pack
+the common register and group fields and their surrounding clear bytes
+into ten complete vectors. Other layouts retain the portable stores.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
 same detail reader compiled for AVX2 and BMI2 only when both are

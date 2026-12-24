@@ -484,11 +484,20 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	}
 	if (!compact) {
 		X86_PATCH(2, x86_put_pair);
-		X86_PATCH(3, x86_put_signed);
+		if (writer == X86_MEMORY_PAIR) {
+			const cs_word_more_patch *m =
+				tables->word_more_patches + record->more;
+			const uint32_t index = word >> X86_WORD_SCALE & 255;
+			x86_op_mem *mem = &detail->x86.operands[2].mem;
+			x86_put_pair((char *)&mem->index,
+				     values + m->value.base + index);
+			mem->disp = disp;
+		} else
+			X86_PATCH(3, x86_put_signed);
 	}
 #undef X86_PATCH
 #undef X86_LANE
-	if (writer != X86_PLAIN)
+	if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)
 		memcpy(start + record->number, &number, 8);
 	/* Unused patches target the first spare operand. Clear it and all
 	 * remaining lanes just as the ordinary decoder does. */
@@ -558,7 +567,7 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 	 * Text-only plans can select additional rows, so keep the full
 	 * number computation for them and for the general reader. */
 	uint64_t number;
-	if (writer == X86_PLAIN) {
+	if (writer == X86_PLAIN || writer == X86_MEMORY_PAIR) {
 		number = 0;
 	} else if (writer == X86_DIRECT && output == X86_DETAIL) {
 		const uint64_t byte = parts->word >> X86_WORD_IMMEDIATE & 255;
@@ -591,7 +600,32 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
 	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-	if (writer == X86_GENERAL && control & X86_CONTROL_SPECIAL) {
+	if (writer == X86_MEMORY_PAIR) {
+		/* memoryPair proves the piece kinds and index fields. Even
+		 * 15+15+31+15+22+15 bytes leave room for a wide clear. */
+		enum { fragment = sizeof(x86_word_wide) };
+		const x86_word_piece *p = tables->word_pieces + row->more;
+		const cs_word_text *texts = tables->word_texts;
+		char *to = insn->op_str;
+		const uint64_t word = parts->word;
+		memset(to + fragment, 0, sizeof(insn->op_str) - fragment);
+		uint32_t slots[3];
+		memcpy(slots, row->slot, sizeof(slots));
+		to = word_put_text(to, texts,
+				   p[0].value.base + x86_index(slots[0], word));
+		to = word_put_text(to, texts,
+				   p[1].value.base + x86_index(slots[1], word));
+		to = x86_put_wide(to, tables->word_wides + p[2].value.base +
+					      x86_index(slots[2], word));
+		to = word_put_text(to, texts,
+				   p[3].value.base +
+					   (word >> X86_WORD_SCALE & 255));
+		to = X86_FUNCTION(put_number)(to, (uint64_t)disp,
+					      X86_STYLE_SUM | X86_STYLE_SIGNED,
+					      X86_FUNCTION(is_absolute)(parts));
+		to = word_put_text(to, texts, p[5].value.base);
+		memset(to, 0, fragment);
+	} else if (writer == X86_GENERAL && control & X86_CONTROL_SPECIAL) {
 		X86_FUNCTION(put_pieces)
 		(insn->op_str, tables, row, code, parts, disp, next);
 	} else
@@ -885,9 +919,25 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 			const x86_word_row *row = X86_FUNCTION( \
 				parse)(tables, at, &parts, &encoding, output, \
 				       &choice); \
-			if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4) \
+			if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4) { \
 				X86_FUNCTION(parse_vex) \
-			(tables, at, &parts, &encoding, &row, &choice); \
+				(tables, at, &parts, &encoding, &row, \
+				 &choice); \
+				if ((choice & \
+				     (X86_ROW_NO_SLOTS | X86_ROW_SHORT)) == \
+				    X86_VEX_MEMORY_PAIR) { \
+					x86_put_header(insn, row->id, where, \
+						       parts.length, at); \
+					handle->errnum = CS_ERR_OK; \
+					cs_disasm_iter_advance(code, size, \
+							       address, \
+							       parts.length); \
+					X86_FUNCTION(emit) \
+					(insn, tables, at, &parts, &encoding, \
+					 where, row, output, X86_MEMORY_PAIR); \
+					return true; \
+				} \
+			} \
 			if (WORD_LIKELY(row)) { \
 				x86_put_header(insn, row->id, where, \
 					       parts.length, at); \
