@@ -55,7 +55,18 @@ WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
 	insn->id = id;
 	insn->address = address;
 	insn->size = (uint16_t)size;
+#ifdef WORD_NEON
+	/* The fast reader and the padded tail both provide X86_READ_AHEAD
+	 * readable bytes. Merge just the decoded instruction; a reused
+	 * record must retain every byte beyond its current length. */
+	const uint8x16_t positions = { 0, 1, 2, 3, 4, 5, 6, 7,
+					8, 9, 10, 11, 12, 13, 14, 15 };
+	const uint8x16_t mask = vcltq_u8(positions, vdupq_n_u8((uint8_t)size));
+	vst1q_u8(insn->bytes, vbslq_u8(mask, vld1q_u8(code),
+					vld1q_u8(insn->bytes)));
+#else
 	copy_insn_bytes(insn, code, true);
+#endif
 }
 
 #ifndef CAPSTONE_DIET
