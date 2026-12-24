@@ -1206,9 +1206,13 @@ The writer uses the actual SIB and immediate to fill output fields.
 Without a SIB, clear the whole SIB record including padding.
 A direct non-memory detail row whose final two slots are empty needs
 only its first two fragments, their patches and the optional number.
-The generator checks that both omitted patches target the spare operand,
-that text entry zero is empty and that register forms have no address
-fields to emit. Clear the spare and all unused operands after patching.
+Both the primary and VEX projections encode this property and the
+all-four-slots-empty case in the selected 16-bit entry. The low 13 bits
+are the row index. The generator checks that every omitted patch targets
+the spare operand, that both text tables start with an empty entry and
+that register forms have no address fields to emit. No slots does not
+mean no operands: copy the operand image, write the number and format it
+as usual. Clear the spare and all unused operands after patching.
 Special rows, including additional operands, still use the full writer.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the

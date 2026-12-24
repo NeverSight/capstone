@@ -146,6 +146,20 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 	out.integers("uint16_t", "ids", ids);
 }
 
+bool emptyHead(const x86_word_row &r)
+{
+	uint64_t first;
+	memcpy(&first, r.slot, sizeof(first));
+	return !first;
+}
+
+uint16_t writerFlags(const x86_word_row &r, uint64_t word)
+{
+	if (!x86_short_row(&r, word))
+		return 0;
+	return X86_ROW_SHORT | (emptyHead(r) ? X86_ROW_NO_SLOTS : 0);
+}
+
 /// An empty text field can still carry a detail patch. The short writer
 /// only skips stores into the first spare operand, never live fields.
 template <class Tables> void checkShortRows(const Tables &t)
@@ -153,7 +167,9 @@ template <class Tables> void checkShortRows(const Tables &t)
 	constexpr size_t spare = offsetof(cs_detail, x86) +
 				 offsetof(cs_x86, operands) +
 				 CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
-	if (t.word_texts[0].length)
+	if (std::size(t.word_rows) > X86_ROW_INDEX + 1)
+		die("too many output rows");
+	if (t.word_texts[0].length || t.word_wides[0].length)
 		die("nonempty zero text");
 	for (size_t i = 1; i < std::size(t.word_rows); ++i) {
 		const auto &r = t.word_rows[i];
@@ -162,7 +178,9 @@ template <class Tables> void checkShortRows(const Tables &t)
 		    !x86_short_row(&r, 0))
 			continue;
 		const auto &record = t.word_details[r.detail];
-		if (record.value[2].offset != spare ||
+		if ((emptyHead(r) && (record.value[0].offset != spare ||
+				      record.value[1].offset != spare)) ||
+		    record.value[2].offset != spare ||
 		    record.value[3].offset != spare ||
 		    record.op_count > CS_WORD_COPIED_OPERANDS ||
 		    record.more_count)
@@ -178,11 +196,9 @@ void outputs(Writer &out, const Tables &t, bool wide, uint64_t sibBits)
 {
 	std::vector<uint32_t> plans;
 	const size_t count = sizeof(t.word_rows) / sizeof(t.word_rows[0]);
-	if (count > X86_ROW_TEXT_ONLY)
-		die("too many primary output rows");
+	if (sibBits & (UINT64_C(1) << X86_WORD_MEMORY))
+		die("SIB changes memory form");
 	std::vector<uint16_t> choices(count);
-	for (size_t i = 0; i < count; ++i)
-		choices[i] = uint16_t(i);
 	std::map<std::vector<uint16_t>, size_t> known;
 	for (unsigned prefix = 0; prefix <= (wide ? 16 : 0); ++prefix) {
 		const unsigned rex = prefix ? 15 + prefix : 0;
@@ -217,7 +233,8 @@ void outputs(Writer &out, const Tables &t, bool wide, uint64_t sibBits)
 					r.control & X86_CONTROL_SPECIAL_DETAIL;
 				row[x86_row_key(uint8_t(i))] =
 					index |
-					(textOnly ? X86_ROW_TEXT_ONLY : 0);
+					(textOnly ? X86_ROW_TEXT_ONLY :
+						    writerFlags(r, word));
 			}
 			// Retain a bit iff changing that bit can change the choice.
 			unsigned mask = 0;
@@ -227,8 +244,12 @@ void outputs(Writer &out, const Tables &t, bool wide, uint64_t sibBits)
 						mask |= bit;
 						break;
 					}
-			size_t base = row.front();
-			if (mask || base >= count) {
+			// Store a constant choice at its row index. If a different
+			// form needs different flags, use the ordinary pool.
+			size_t base = row.front() & X86_ROW_INDEX;
+			if (!mask && !choices[base])
+				choices[base] = row.front();
+			if (mask || choices[base] != row.front()) {
 				auto item = known.emplace(row, choices.size());
 				if (item.second)
 					choices.insert(choices.end(),
@@ -359,6 +380,7 @@ template <class Tables> void vectorOutputs(Writer &out, const Tables &t)
 			if (same || reserved)
 				rows[i * 32 + selector] =
 					first |
+					writerFlags(t.word_rows[first], word) |
 					(reserved ? X86_VEX_ZERO_SECOND : 0);
 		}
 	}

@@ -17,6 +17,12 @@
 #include "../../WordTemplate.h"
 #include "X86WordFields.h"
 
+/* Both projections carry the writer shape in the row choice. A row
+ * without slots is also short; its number may still be live. */
+#define X86_ROW_INDEX 0x1fffu
+#define X86_ROW_NO_SLOTS 0x2000u
+#define X86_ROW_SHORT 0x4000u
+
 /* Projected primary rows use the high bit for records which can write
  * text directly but need the full reader for detail. Put Mod and Reg in
  * the low five bits: most choices ignore R/M and need at most 32 slots. */

@@ -35,7 +35,7 @@ WORD_INLINE void X86_FUNCTION(split)(const struct X86_TABLES *tables,
 WORD_INLINE const x86_word_row *
 X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
 		    x86_word_parts *parts, x86_word_encoding *encoding,
-		    enum x86_output output)
+		    enum x86_output output, uint16_t *choice_out)
 {
 	const uint32_t *plans = X86_WIDE ? x86_scan64.output_plans :
 					   x86_scan32.output_plans;
@@ -59,7 +59,7 @@ X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
 		return NULL;
 	const uint32_t fields = (uint32_t)(bytes >> (escaped ? 16 : 8));
 	const uint8_t key = x86_row_key((uint8_t)fields);
-	const uint32_t choice = rows[(entry >> 16) + (key & (entry >> 8))];
+	const uint16_t choice = rows[(entry >> 16) + (key & (entry >> 8))];
 	if (WORD_UNLIKELY(!choice || (output == X86_DETAIL &&
 				      (choice & X86_ROW_TEXT_ONLY))))
 		return NULL;
@@ -87,7 +87,8 @@ X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
 	encoding->opcode = escaped ? ((uint32_t)bytes << 8 & 0xff00) | 0x0f :
 				     (uint32_t)bytes & 0xff;
 	encoding->rex = extended ? first & 0xff : 0;
-	return tables->word_rows + (choice & ~X86_ROW_TEXT_ONLY);
+	*choice_out = choice;
+	return tables->word_rows + (choice & X86_ROW_INDEX);
 }
 
 /* Split an instruction with any prefixes the tables have rows for. */
@@ -188,11 +189,10 @@ opcode:
 
 /* Split a bare VEX prefix. With a direct output request, publish a row
  * only for choices which can use the ordinary fixed-size writer. */
-WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
-					 const uint8_t *code,
-					 x86_word_parts *parts,
-					 x86_word_encoding *encoding,
-					 const x86_word_row **direct)
+WORD_INLINE bool
+X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables, const uint8_t *code,
+			x86_word_parts *parts, x86_word_encoding *encoding,
+			const x86_word_row **direct, uint16_t *choice_out)
 {
 	const uint32_t three = code[0] == 0xc4, at = 2 + three;
 	/* Those of C4, which has them complemented. */
@@ -218,7 +218,8 @@ WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
 		if (!choice ||
 		    ((choice & X86_VEX_ZERO_SECOND) && (third & 0x78) != 0x78))
 			return false;
-		*direct = tables->word_rows + (choice & ~X86_VEX_ZERO_SECOND);
+		*choice_out = choice;
+		*direct = tables->word_rows + (choice & X86_ROW_INDEX);
 	} else if (tables->opcodes[root] & X86_OPCODE_OTHER)
 		return false;
 	/* VEX uses the extension bits of REX, not its presence bits. */
@@ -327,12 +328,14 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 					   const struct X86_TABLES *tables,
 					   const x86_word_row *row,
 					   uint64_t word, uint64_t number,
-					   uint32_t absolute, bool compact)
+					   uint32_t absolute,
+					   enum x86_writer writer)
 {
 	const cs_word_text *texts =
 		(const cs_word_text *)word_table(tables->word_texts);
 	const x86_word_wide *wides =
 		(const x86_word_wide *)word_table(tables->word_wides);
+	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
 	char *to = insn->op_str;
 	uint64_t slots[2];
 	memcpy(slots, row->slot, 16);
@@ -343,9 +346,13 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 	 * tail on the last digit or call memset on every instruction. */
 	enum { fragment = sizeof(x86_word_wide) };
 	memset(to + fragment, 0, sizeof(insn->op_str) - fragment);
-	to = word_put_text(to, texts, x86_entry((uint32_t)slots[0], word));
-	to = x86_put_wide(to,
-			  wides + x86_entry((uint32_t)(slots[0] >> 32), word));
+	if (writer != X86_NO_SLOTS) {
+		to = word_put_text(to, texts,
+				   x86_entry((uint32_t)slots[0], word));
+		to = x86_put_wide(to,
+				  wides + x86_entry((uint32_t)(slots[0] >> 32),
+						    word));
+	}
 	if (!compact)
 		to = word_put_text(to, texts,
 				   x86_entry((uint32_t)slots[1], word));
@@ -366,7 +373,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 			 uint64_t number, uint64_t next, enum x86_writer writer)
 {
 	const bool special = writer == X86_GENERAL;
-	const bool compact = writer == X86_SHORT;
+	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
 	const cs_word_detail *record =
 		(const cs_word_detail *)word_table(tables->word_details) +
 		row->detail;
@@ -465,8 +472,10 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 		put(start + (patch >> 16), \
 		    values + (patch & 0xffff) + x86_index(slot, word)); \
 	} while (0)
-	X86_PATCH(0, x86_put_pair);
-	X86_PATCH(1, x86_put_pair);
+	if (writer != X86_NO_SLOTS) {
+		X86_PATCH(0, x86_put_pair);
+		X86_PATCH(1, x86_put_pair);
+	}
 	if (!compact) {
 		X86_PATCH(2, x86_put_pair);
 		X86_PATCH(3, x86_put_signed);
@@ -534,7 +543,7 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 		   const x86_word_row *row, enum x86_output output,
 		   enum x86_writer writer)
 {
-	const bool compact = writer == X86_SHORT;
+	const bool compact = writer == X86_SHORT || writer == X86_NO_SLOTS;
 	const uint64_t control = row->control;
 	const int64_t disp = compact ? 0 : x86_displacement(code, parts);
 	const uint64_t next = address + parts->length;
@@ -554,7 +563,7 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 	} else
 		X86_FUNCTION(put_strings)
 	(insn, tables, row, parts->word, number,
-	 !compact && X86_FUNCTION(is_absolute)(parts), compact);
+	 !compact && X86_FUNCTION(is_absolute)(parts), writer);
 }
 
 /* Everything the common path leaves to it. */
@@ -591,7 +600,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (code[0] == 0xc4 || code[0] == 0xc5) {
 		if (!X86_FUNCTION(parse_vex)(tables, code, &parts, &encoding,
-					      NULL))
+					     NULL, NULL))
 			return false;
 	} else if (!X86_FUNCTION(parse_prefixed)(tables, code, &parts,
 						 &encoding))
@@ -824,11 +833,13 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 		} \
 		const uint64_t where = *address; \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD)) { \
+			uint16_t choice = 0; \
 			const x86_word_row *row = X86_FUNCTION( \
-				parse)(tables, at, &parts, &encoding, output); \
+				parse)(tables, at, &parts, &encoding, output, \
+				       &choice); \
 			if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4) \
 				X86_FUNCTION(parse_vex) \
-				(tables, at, &parts, &encoding, &row); \
+			(tables, at, &parts, &encoding, &row, &choice); \
 			if (WORD_LIKELY(row)) { \
 				x86_put_header(insn, row->id, where, \
 					       parts.length, at); \
@@ -841,7 +852,14 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				parts.word |= (uint64_t)at[parts.immediate_at] \
 					      << X86_WORD_IMMEDIATE; \
 				if (output == X86_DETAIL && \
-				    x86_short_row(row, parts.word)) { \
+				    (choice & X86_ROW_SHORT)) { \
+					if (choice & X86_ROW_NO_SLOTS) { \
+						X86_FUNCTION(emit) \
+						(insn, tables, at, &parts, \
+						 &encoding, where, row, \
+						 output, X86_NO_SLOTS); \
+						return true; \
+					} \
 					X86_FUNCTION(emit) \
 					(insn, tables, at, &parts, &encoding, \
 					 where, row, output, X86_SHORT); \

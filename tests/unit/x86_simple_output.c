@@ -2085,6 +2085,45 @@ static bool check_group1_memory_immediates(csh handles[2])
 	return true;
 }
 
+/* Compare the public projected writer with the ordinary reader. Empty
+ * fragments can still have an immediate or a wrapped branch target. Use
+ * a full lookahead as well as the short and truncated inputs. */
+static bool check_no_slots(cs_mode mode)
+{
+	csh handles[2] = { 0 };
+	bool ok = false;
+	static const uint8_t code[][32] = { { 0xc3 },
+					    { 0xc2, 0xff, 0x80 },
+					    { 0x6a, 0 },
+					    { 0x68, 0, 0, 0, 0x80 },
+					    { 0x75, 0xfe },
+					    { 0xe8, 0x40, 0, 0, 0 },
+					    { 0x0f, 0x84, 0, 0, 0, 0x80 },
+					    { 0xc5, 0xf8, 0x77 },
+					    { 0xc5, 0xf0, 0x77 },
+					    { 0xc5, 0xf8, 0x58, 0xc1 },
+					    { 0xc5, 0xf8, 0x58, 0x04, 0x24 } };
+	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+	for (unsigned side = 0; side < 2; ++side)
+		if (cs_open(CS_ARCH_X86, mode, &handles[side]) != CS_ERR_OK ||
+		    cs_option(handles[side], CS_OPT_DETAIL, CS_OPT_ON))
+			goto done;
+	if (cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
+		goto done;
+	for (unsigned i = 0; i < sizeof(code) / sizeof(code[0]); ++i)
+		for (size_t length = 1; length <= sizeof(code[i]); ++length)
+			if (!compare_at(handles, code[i], length, 0xa5,
+					UINT64_MAX - 3) ||
+			    !compare_at(handles, code[i], length, 0x5a, 0x1000))
+				goto done;
+	ok = true;
+done:
+	for (unsigned side = 0; side < 2; ++side)
+		if (handles[side])
+			cs_close(&handles[side]);
+	return ok;
+}
+
 static bool check_mode(cs_mode mode)
 {
 	csh handles[2] = { 0 };
@@ -2551,7 +2590,8 @@ int main(void)
 		return 1;
 	}
 	private_iter = cs_disasm_iter;
-	if (!check_legacy16())
+	if (!check_no_slots(CS_MODE_32) || !check_no_slots(CS_MODE_64) ||
+	    !check_legacy16())
 		return 1;
 	private_iter = X86_disasmIter32;
 	if (!check_mode(CS_MODE_32))
