@@ -602,7 +602,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 /* Primary plans combine opcode length and ID selection. Neither position
  * of the address has to wait for the opcode map or a SIB decision. */
 WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
-					uint64_t where)
+					uint64_t where, bool masked)
 {
 	const uint8_t *lengths = x86_scan32.address_length;
 	uint64_t bytes;
@@ -699,7 +699,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 	}
 	if (WORD_UNLIKELY(!id))
 		return 0;
-	x86_put_header(insn, id, where, length, code);
+	x86_write_header(insn, id, where, length, code, masked);
 	insn->mnemonic[0] = insn->op_str[0] = 0;
 	return length;
 }
@@ -724,6 +724,9 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		cs_disasm_iter_advance(code, size, address, insn->size); \
 		return true; \
 	} \
+	X86_DEFINE_NEXT(name, output, name, false)
+
+#define X86_DEFINE_NEXT(name, output, fallback, masked) \
 	WORD_INLINE bool X86_FUNCTION( \
 		next##name)(csh ud, const uint8_t **code, size_t *size, \
 			    uint64_t *address, cs_insn *insn) \
@@ -746,10 +749,11 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		if (output == X86_ID) { \
 			const uint32_t length = \
 				left >= X86_READ_AHEAD ? \
-					X86_FUNCTION(scan)(insn, at, where) : \
+					X86_FUNCTION(scan)(insn, at, where, \
+							   masked) : \
 					0; \
 			if (WORD_UNLIKELY(!length)) \
-				return X86_FUNCTION(rare##name)( \
+				return X86_FUNCTION(rare##fallback)( \
 					ud, code, size, address, insn); \
 			handle->errnum = CS_ERR_OK; \
 			*code = at + length; \
@@ -779,8 +783,8 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 				return true; \
 			} \
 		} \
-		return X86_FUNCTION(rare##name)(ud, code, size, address, \
-						insn); \
+		return X86_FUNCTION(rare##fallback)(ud, code, size, address, \
+						    insn); \
 	}
 
 X86_DEFINE_DECODERS(ID, X86_ID)
@@ -793,12 +797,23 @@ X86_DEFINE_DECODERS(Detail, X86_DETAIL)
 X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 #pragma clang attribute pop
 #endif
+#if X86_WIDE && defined(X86_MASKED)
+X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true)
+#endif
+#undef X86_DEFINE_NEXT
 #undef X86_DEFINE_DECODERS
 
-static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
+	static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 {
-	if (handle->no_text)
+	if (handle->no_text) {
+#if X86_WIDE && defined(X86_MASKED)
+		if (__builtin_cpu_supports("avx512bw") &&
+		    __builtin_cpu_supports("avx512vl") &&
+		    __builtin_cpu_supports("bmi2"))
+			return X86_FUNCTION(nextMasked);
+#endif
 		return X86_FUNCTION(nextID);
+	}
 #ifdef X86_WORD_WIDE_DETAIL
 	if (handle->detail_opt && __builtin_cpu_supports("avx2") &&
 	    __builtin_cpu_supports("bmi2"))

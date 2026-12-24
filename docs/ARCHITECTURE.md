@@ -1199,7 +1199,10 @@ same detail reader compiled for AVX2 and BMI2 only when both are
 available on the host. This includes the outlined reader for legacy and
 VEX prefixes. The selection runs on handle configuration, not
 for each instruction. It does not depend on the ISA of the input or
-change the scan and text readers.
+change the text reader. Independently, on the same platform with AVX-512BW,
+AVX-512VL and BMI2, a 64-bit input scan can store just the decoded bytes
+with a 128-bit masked store. A reused instruction keeps its previous bytes
+past the new length. Short inputs and misses use the existing reader.
 
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M

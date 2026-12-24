@@ -47,9 +47,27 @@ WORD_INLINE size_t x86_find(const cs_word_node *root, const cs_word_node *nodes,
 	}
 }
 
+#if defined(WORD_SSE2) && defined(__linux__) && defined(__x86_64__) && \
+	defined(__clang__) && __clang_major__ >= 15
+#define X86_WORD_WIDE_DETAIL
+#include <immintrin.h>
+#define X86_MASKED __attribute__((target("avx512bw,avx512vl,bmi2")))
+#endif
+
+#ifdef X86_MASKED
+/* Write exactly the decoded bytes without reading the previous record. */
+X86_MASKED static inline void
+x86_masked_bytes(uint8_t *out, const uint8_t *code, uint32_t size)
+{
+	_mm_mask_storeu_epi8(out, (__mmask16)((1u << size) - 1),
+			     _mm_loadu_si128((const __m128i *)code));
+}
+#endif
+
 /* Write the members of an instruction other than its text. */
-WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
-				uint32_t size, const uint8_t *code)
+WORD_INLINE void x86_write_header(cs_insn *insn, uint32_t id, uint64_t address,
+				  uint32_t size, const uint8_t *code,
+				  bool masked)
 {
 	/* x86 does not supply alias metadata, even when detail is on. */
 	insn->id = id;
@@ -58,6 +76,14 @@ WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
 	/* The fast reader and the padded tail both provide X86_READ_AHEAD
 	 * readable bytes. Merge just the decoded instruction; a reused
 	 * record must retain every byte beyond its current length. */
+#ifdef X86_MASKED
+	if (masked) {
+		x86_masked_bytes(insn->bytes, code, size);
+		return;
+	}
+#else
+	(void)masked;
+#endif
 #if defined(WORD_NEON)
 	const uint8x16_t positions = { 0, 1, 2,	 3,  4,	 5,  6,	 7,
 				       8, 9, 10, 11, 12, 13, 14, 15 };
@@ -77,6 +103,12 @@ WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
 #else
 	copy_insn_bytes(insn, code, true);
 #endif
+}
+
+WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
+				uint32_t size, const uint8_t *code)
+{
+	x86_write_header(insn, id, address, size, code, false);
 }
 
 static const struct x86_number_texts {
@@ -160,11 +192,6 @@ WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
 	const int64_t wide = (int32_t)*value;
 	memcpy(to, &wide, 8);
 }
-
-#if defined(WORD_SSE2) && defined(__linux__) && defined(__x86_64__) && \
-	defined(__clang__) && __clang_major__ >= 15
-#define X86_WORD_WIDE_DETAIL
-#endif
 
 #include "X86GenWordScan.inc"
 #include "X86GenWordTemplates64.inc"
