@@ -20,6 +20,7 @@
 #define X86_READ_AHEAD 24
 
 enum x86_output { X86_ID, X86_TEXT, X86_DETAIL };
+enum x86_writer { X86_GENERAL, X86_DIRECT, X86_SHORT };
 
 /* The first members of cs_x86. */
 typedef struct x86_word_encoding {

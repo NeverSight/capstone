@@ -13,6 +13,7 @@
 #ifndef CS_X86_WORD_TEMPLATE_H
 #define CS_X86_WORD_TEMPLATE_H
 
+#include <stdbool.h>
 #include "../../WordTemplate.h"
 #include "X86WordFields.h"
 
@@ -73,6 +74,15 @@ typedef struct x86_word_row {
 	uint16_t image; /* first 8-byte unit of the operand image */
 	uint16_t more; /* the pieces of a special row's text */
 } x86_word_row;
+
+/* A direct non-memory row can end after the second fragment and its
+ * optional number. The scan generator verifies the corresponding patches. */
+static inline bool x86_short_row(const x86_word_row *row, uint64_t word)
+{
+	uint64_t last;
+	memcpy(&last, row->slot + 2, sizeof(last));
+	return !(word & (1u << X86_WORD_MEMORY)) && !last;
+}
 
 /* A piece of a special row. The first three select an entry of a table. */
 enum {

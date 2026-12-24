@@ -327,7 +327,7 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 					   const struct X86_TABLES *tables,
 					   const x86_word_row *row,
 					   uint64_t word, uint64_t number,
-					   uint32_t absolute)
+					   uint32_t absolute, bool compact)
 {
 	const cs_word_text *texts =
 		(const cs_word_text *)word_table(tables->word_texts);
@@ -346,12 +346,15 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 	to = word_put_text(to, texts, x86_entry((uint32_t)slots[0], word));
 	to = x86_put_wide(to,
 			  wides + x86_entry((uint32_t)(slots[0] >> 32), word));
-	to = word_put_text(to, texts, x86_entry((uint32_t)slots[1], word));
+	if (!compact)
+		to = word_put_text(to, texts,
+				   x86_entry((uint32_t)slots[1], word));
 	to = X86_FUNCTION(put_number)(
 		to, number, (uint32_t)(row->control >> X86_CONTROL_STYLE),
 		absolute);
-	to = word_put_text(to, texts,
-			   x86_entry((uint32_t)(slots[1] >> 32), word));
+	if (!compact)
+		to = word_put_text(to, texts,
+				   x86_entry((uint32_t)(slots[1] >> 32), word));
 	memset(to, 0, fragment);
 }
 
@@ -360,8 +363,10 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 			 const x86_word_row *row, const uint8_t *code,
 			 const x86_word_parts *parts,
 			 const x86_word_encoding *encoding, int64_t disp,
-			 uint64_t number, uint64_t next, bool special)
+			 uint64_t number, uint64_t next, enum x86_writer writer)
 {
+	const bool special = writer == X86_GENERAL;
+	const bool compact = writer == X86_SHORT;
 	const cs_word_detail *record =
 		(const cs_word_detail *)word_table(tables->word_details) +
 		row->detail;
@@ -376,16 +381,11 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	char *const start = (char *)detail;
 	char *const x86 = start + offsetof(cs_detail, x86);
 	uint32_t immediate_size = parts->immediate_size,
-		 disp_size = X86_ADDRESS_DISP(parts->address);
+		 disp_size = compact ? 0 : X86_ADDRESS_DISP(parts->address);
 	word_put_common(detail, record);
 	word_copy(x86 + X86_IMAGE_START, image,
 		  offsetof(cs_x86, operands) - X86_IMAGE_START +
 			  CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
-	/* Clear the fixed tail before copying any extra operands. Only the
-	 * first eight bytes of the spare operand can receive discard stores. */
-	memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
-	       sizeof(detail->x86.operands) -
-		       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
 	if (special) {
 		const size_t copied =
 			CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
@@ -423,7 +423,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 					    parts->sib << 24 };
 	memcpy(x86, first, sizeof(first));
 	memcpy(x86 + offsetof(cs_x86, disp), &disp, sizeof(disp));
-	if (parts->has_sib) {
+	if (!compact && parts->has_sib) {
 		const uint32_t index = (uint32_t)(word >> X86_WORD_INDEX) & 15;
 		const uint32_t index_name =
 			index == 4 ? 0 : names[32 * wide + index];
@@ -461,14 +461,22 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 	} while (0)
 	X86_PATCH(0, x86_put_pair);
 	X86_PATCH(1, x86_put_pair);
-	X86_PATCH(2, x86_put_pair);
-	X86_PATCH(3, x86_put_signed);
+	if (!compact) {
+		X86_PATCH(2, x86_put_pair);
+		X86_PATCH(3, x86_put_signed);
+	}
 #undef X86_PATCH
 	memcpy(start + record->number, &number, 8);
-	const unsigned spare =
-		special && record->op_count > CS_WORD_COPIED_OPERANDS ?
-			record->op_count : CS_WORD_COPIED_OPERANDS;
-	memset(detail->x86.operands + spare, 0, sizeof(uint64_t));
+	/* Unused patches target the first spare operand. Clear it and all
+	 * remaining lanes just as the ordinary decoder does. */
+	if (special && record->op_count > CS_WORD_COPIED_OPERANDS)
+		memset(detail->x86.operands + record->op_count, 0,
+		       sizeof(detail->x86.operands) -
+			       record->op_count * sizeof(cs_x86_op));
+	else
+		memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
+		       sizeof(detail->x86.operands) -
+			       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
 	if (!special)
 		return;
 	const cs_word_more_patch *more =
@@ -512,34 +520,34 @@ X86_FUNCTION(checked_row)(const struct X86_TABLES *tables,
 	return row;
 }
 
-WORD_INLINE void X86_FUNCTION(emit)(cs_insn *insn,
-				    const struct X86_TABLES *tables,
-				    const uint8_t *code,
-				    const x86_word_parts *parts,
-				    const x86_word_encoding *encoding,
-				    uint64_t address, const x86_word_row *row,
-				    enum x86_output output, bool special)
+WORD_INLINE void
+X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
+		   const uint8_t *code, const x86_word_parts *parts,
+		   const x86_word_encoding *encoding, uint64_t address,
+		   const x86_word_row *row, enum x86_output output,
+		   enum x86_writer writer)
 {
+	const bool compact = writer == X86_SHORT;
 	const uint64_t control = row->control;
-	const int64_t disp = x86_displacement(code, parts);
+	const int64_t disp = compact ? 0 : x86_displacement(code, parts);
 	const uint64_t next = address + parts->length;
 	const uint64_t number =
 		X86_FUNCTION(number)(control, code, parts, disp, next);
 
 	if (output == X86_DETAIL && WORD_LIKELY(insn->detail != NULL))
 		X86_FUNCTION(put_detail)
-		(insn->detail, tables, row, code, parts, encoding, disp, number,
-		 next, special);
+	(insn->detail, tables, row, code, parts, encoding, disp, number, next,
+	 writer);
 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
 	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
 	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-	if (special && control & X86_CONTROL_SPECIAL) {
+	if (writer == X86_GENERAL && control & X86_CONTROL_SPECIAL) {
 		X86_FUNCTION(put_pieces)
 		(insn->op_str, tables, row, code, parts, disp, next);
 	} else
 		X86_FUNCTION(put_strings)
-		(insn, tables, row, parts->word, number,
-		 X86_FUNCTION(is_absolute)(parts));
+	(insn, tables, row, parts->word, number,
+	 !compact && X86_FUNCTION(is_absolute)(parts), compact);
 }
 
 /* Everything the common path leaves to it. */
@@ -599,7 +607,8 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 		return false;
 	x86_put_header(insn, row->id, address, parts.length, code);
 	X86_FUNCTION(emit)
-	(insn, tables, code, &parts, &encoding, address, row, output, true);
+	(insn, tables, code, &parts, &encoding, address, row, output,
+	 X86_GENERAL);
 	return true;
 }
 
@@ -803,9 +812,16 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 				*address = where + parts.length; \
 				parts.word |= (uint64_t)at[parts.immediate_at] \
 					      << X86_WORD_IMMEDIATE; \
-				X86_FUNCTION(emit) \
-				(insn, tables, at, &parts, &encoding, where, \
-				 row, output, false); \
+				if (output == X86_DETAIL && \
+				    x86_short_row(row, parts.word)) { \
+					X86_FUNCTION(emit) \
+					(insn, tables, at, &parts, &encoding, \
+					 where, row, output, X86_SHORT); \
+				} else { \
+					X86_FUNCTION(emit) \
+					(insn, tables, at, &parts, &encoding, \
+					 where, row, output, X86_DIRECT); \
+				} \
 				return true; \
 			} \
 		} \

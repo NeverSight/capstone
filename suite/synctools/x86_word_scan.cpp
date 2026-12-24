@@ -5,6 +5,9 @@
 /// This tool only consumes the existing trees; it never samples instructions.
 
 #include "../../arch/X86/X86WordTemplate.h"
+#include "../../include/capstone/capstone.h"
+#include <cstddef>
+#include <iterator>
 #include "template_tables.h"
 #include "../../arch/X86/X86GenWordTemplates32.inc"
 #include "../../arch/X86/X86GenWordTemplates64.inc"
@@ -73,6 +76,10 @@ template <class Tables> uint64_t addresses(Writer &out, const Tables &t)
 		const unsigned length = X86_ADDRESS_LENGTH(addr);
 		if (i < bytes.size())
 			bytes[i] = length;
+		if (!(addr >> X86_WORD_MEMORY & 1) &&
+		    (X86_ADDRESS_DISP(addr) ||
+		     addr & (X86_ADDRESS_HAS_SIB | X86_ADDRESS_ABSOLUTE)))
+			die("address fields on register form: %#x", i);
 		if (!length || bytes[i & 2047] != length ||
 		    ((addr ^ t.modrm[i & 255]) & (0xffff | X86_ADDRESS_NONE)))
 			die("unprojectable ModR/M and SIB: %#x", i);
@@ -137,6 +144,30 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 	}
 	out.integers("uint32_t", "primary", plans);
 	out.integers("uint16_t", "ids", ids);
+}
+
+/// An empty text field can still carry a detail patch. The short writer
+/// only skips stores into the first spare operand, never live fields.
+template <class Tables> void checkShortRows(const Tables &t)
+{
+	constexpr size_t spare = offsetof(cs_detail, x86) +
+				 offsetof(cs_x86, operands) +
+				 CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
+	if (t.word_texts[0].length)
+		die("nonempty zero text");
+	for (size_t i = 1; i < std::size(t.word_rows); ++i) {
+		const auto &r = t.word_rows[i];
+		if ((r.control &
+		     (X86_CONTROL_SPECIAL | X86_CONTROL_SPECIAL_DETAIL)) ||
+		    !x86_short_row(&r, 0))
+			continue;
+		const auto &record = t.word_details[r.detail];
+		if (record.value[2].offset != spare ||
+		    record.value[3].offset != spare ||
+		    record.op_count > CS_WORD_COPIED_OPERANDS ||
+		    record.more_count)
+			die("live patch on short output row: %s", r.mnemonic);
+	}
 }
 
 /// Combine the opcode, the row tree and its guard for each primary-map
@@ -395,6 +426,8 @@ int main(int argc, char **argv)
 	if (a.text != b.text)
 		die("address lengths differ between 32- and 64-bit modes");
 	b = Writer();
+	checkShortRows(X86_32_word_tables);
+	checkShortRows(X86_64_word_tables);
 	primary(a, X86_32_word_tables, false);
 	primary(b, X86_64_word_tables, true);
 	secondary(a, X86_32_word_tables, false);

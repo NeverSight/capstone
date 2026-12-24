@@ -1204,6 +1204,12 @@ full reader. The extension bits come from the REX table without its two
 presence bits. Never treat a VEX prefix as an actual REX prefix.
 The writer uses the actual SIB and immediate to fill output fields.
 Without a SIB, clear the whole SIB record including padding.
+A direct non-memory detail row whose final two slots are empty needs
+only its first two fragments, their patches and the optional number.
+The generator checks that both omitted patches target the spare operand,
+that text entry zero is empty and that register forms have no address
+fields to emit. Clear the spare and all unused operands after patching.
+Special rows, including additional operands, still use the full writer.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
 same detail reader compiled for AVX2 and BMI2 only when both are
