@@ -35,6 +35,15 @@
 CAPSTONE_INTERNAL void MCInst_InitConstructedOperands(MCInst *inst, cs_arch arch);
 #endif
 #ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+/* Zero is a miss: ignore the length and use the ordinary decoder. */
+CAPSTONE_INTERNAL unsigned ARM_scanID(const cs_struct *handle,
+				      const uint8_t *code, size_t size,
+				      uint16_t *length);
+CAPSTONE_INTERNAL unsigned AArch64_scanID(const uint8_t *code);
+CAPSTONE_INTERNAL unsigned PPC_scanID(const uint8_t *code);
+CAPSTONE_INTERNAL unsigned RISCV_scanID(const cs_struct *handle,
+					const uint8_t *code, size_t size,
+					uint16_t *length);
 CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands(const cs_struct *handle);
 #endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER

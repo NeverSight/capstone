@@ -319,7 +319,7 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
 #endif
 }
 
-#ifdef CAPSTONE_PPC_SCAN_OPCODES
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
 /* These primary opcodes reach unconditional DecoderTable32 leaves.
  * Their register and immediate fields cannot reject a word. Branches
  * select the leaf by AA/LK; no prefix or extension table applies. */
@@ -339,26 +339,20 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)
 		return branch[major == 18][bytes[0] & 3];
 	return primary[major];
 }
+
+unsigned PPC_scanID(const uint8_t *bytes)
+{
+	const unsigned opcode = ppcScanOpcode(bytes);
+	return opcode && ppc_insns[opcode].id == opcode ?
+		       ppc_insns[opcode].mapid :
+		       0;
+}
 #endif
 
 bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
 			MCInst *instr, uint16_t *size, uint64_t address,
 			void *info)
 {
-#ifdef CAPSTONE_PPC_SCAN_OPCODES
-	const cs_struct *h = instr->csh;
-	if (h->no_text && !h->detail_opt && !instr->flat_insn->detail &&
-	    h->mode == CS_MODE_64 && h->disasm == PPC_getInstruction &&
-	    bytes_len >= 4) {
-		const unsigned opcode = ppcScanOpcode(bytes);
-		if (opcode) {
-			MCInst_setOpcode(instr, opcode);
-			*size = 4;
-			PPC_set_instr_map_data(instr, bytes, bytes_len);
-			return true;
-		}
-	}
-#endif
 	PPC_init_cs_detail(instr);
 	DecodeStatus result = PPC_LLVM_getInstruction(
 		handle, bytes, bytes_len, instr, size, address, info);

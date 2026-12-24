@@ -17240,7 +17240,7 @@ Decode:
 	return decodeToMCInst_2(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
 }
 
-#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES)
+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_UNCONDITIONAL_OPCODES) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 #ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
 __attribute__((section(".cs_riscv_mixed_scan_rodata")))
 #endif

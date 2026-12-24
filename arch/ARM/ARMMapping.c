@@ -854,7 +854,7 @@ void ARM_set_instr_map_data(MCInst *MI)
 }
 
 #if defined(ARM_GNU_MIXED_SCAN) || defined(ARM_MIXED_A32_SCAN) || \
-	defined(CAPSTONE_ARM_SCAN_OPCODES)
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 #ifdef ARM_MIXED_A32_SCAN
 __attribute__((always_inline)) inline
 #endif
@@ -895,7 +895,7 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 }
 #endif
 
-#if defined(ARM_MIXED_A32_SCAN) || defined(CAPSTONE_ARM_SCAN_OPCODES)
+#if defined(ARM_MIXED_A32_SCAN) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 static inline unsigned thumbScanOpcode(const uint8_t *code)
 {
 	static const uint16_t opcodes[32]
@@ -916,31 +916,28 @@ static inline unsigned thumbScanOpcode(const uint8_t *code)
 }
 #endif
 
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+unsigned ARM_scanID(const cs_struct *h, const uint8_t *code, size_t size,
+		    uint16_t *length)
+{
+	const cs_mode mode = h->mode & ~CS_MODE_V8;
+	unsigned opcode = 0;
+	if (mode == CS_MODE_ARM && size >= 4)
+		opcode = armScanImmediateOpcode(code);
+	else if (mode == CS_MODE_THUMB && size >= 2 && !h->ITBlock.size &&
+		 !h->VPTBlock.size) {
+		opcode = thumbScanOpcode(code);
+		*length = 2;
+	}
+	return opcode ? arm_insns[opcode].mapid : 0;
+}
+#endif
+
 bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 			MCInst *instr, uint16_t *size, uint64_t address,
 			void *info)
 {
-#ifdef CAPSTONE_ARM_SCAN_OPCODES
-	/* Stateless scans need only the generated ID. Predicate state,
-	 * soft failures and all other modes stay with the full decoder. */
-	const cs_struct *h = instr->csh;
-	if (h->no_text && !h->detail_opt && !instr->flat_insn->detail &&
-	    h->disasm == ARM_getInstruction) {
-		const cs_mode mode = h->mode & ~CS_MODE_V8;
-		unsigned opcode = 0;
-		if (mode == CS_MODE_ARM && code_len >= 4)
-			opcode = armScanImmediateOpcode(code);
-		else if (mode == CS_MODE_THUMB && code_len >= 2 &&
-			 !h->ITBlock.size && !h->VPTBlock.size)
-			opcode = thumbScanOpcode(code);
-		if (opcode) {
-			MCInst_setOpcode(instr, opcode);
-			ARM_set_instr_map_data(instr);
-			*size = mode == CS_MODE_ARM ? 4 : 2;
-			return true;
-		}
-	}
-#elif defined(ARM_GNU_MIXED_SCAN)
+#ifdef ARM_GNU_MIXED_SCAN
 	if (instr->csh->no_text && !instr->flat_insn->detail &&
 	    (instr->csh->mode & ~CS_MODE_V8) == CS_MODE_ARM &&
 	    instr->csh->disasm == ARM_getInstruction && code_len >= 4) {

@@ -62,7 +62,22 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 	}
 	bool valid = true;
 	uint32_t sample;
-	if (arch == CS_ARCH_PPC) {
+	if (arch == CS_ARCH_AARCH64) {
+		sample = 0x910003fd;
+		for (unsigned top = 0; top < 256 && valid; ++top)
+			for (unsigned n = 0; n < 256 && valid; ++n) {
+				const uint32_t word =
+					top << 24 |
+					((n * UINT32_C(0x9e3779b9)) & 0xffffff);
+				valid = compare(h, word, 4);
+			}
+	} else if (arch == CS_ARCH_RISCV) {
+		sample = 0x00108093;
+		for (unsigned n = 0; n < 65536 && valid; ++n)
+			valid = compare(h, n, 2);
+		for (unsigned n = 0; n < 65536 && valid; ++n)
+			valid = compare(h, n * UINT32_C(0x9e3779b9) | 3, 4);
+	} else if (arch == CS_ARCH_PPC) {
 		sample = 0x3860ffff;
 		for (unsigned major = 0; major < 64 && valid; ++major)
 			for (unsigned low = 0; low < 4 && valid; ++low) {
@@ -110,6 +125,13 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 int main(void)
 {
 	const bool ok =
+#ifdef CAPSTONE_HAS_AARCH64
+		check_mode(CS_ARCH_AARCH64, CS_MODE_ARM) &&
+#endif
+#ifdef CAPSTONE_HAS_RISCV
+		check_mode(CS_ARCH_RISCV, CS_MODE_RISCV32 | CS_MODE_RISCV_C) &&
+		check_mode(CS_ARCH_RISCV, CS_MODE_RISCV64 | CS_MODE_RISCV_C) &&
+#endif
 		check_mode(CS_ARCH_ARM, CS_MODE_ARM) &&
 		check_mode(CS_ARCH_ARM, CS_MODE_V8) &&
 		check_mode(CS_ARCH_ARM, CS_MODE_THUMB) &&

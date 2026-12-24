@@ -1515,13 +1515,15 @@ Both printers test the detail
 view before entering the operand mapper. These optimizations do not remove
 any public operand slots or change their initialization.
 
-With text and detail disabled, the eight-backend reader can also use
-the existing little-endian A32 branch and immediate rules and the Thumb
-halfword rules outside IT/VPT blocks. The PowerPC 64-bit little-endian
-scan accepts unconditional primary leaves for ADDI/ADDIS, non-update
-integer D-form loads/stores and branches selected by AA/LK. Each hit
-sets the internal opcode and calls the usual ID mapper. Other forms,
-short buffers and substituted decoder callbacks take the full path.
+With text and detail disabled and the built-in callbacks in place, the
+eight-backend reader resolves unconditional scan leaves before initializing
+an MCInst. The same opcode-indexed maps supply the public IDs. This covers
+little-endian A64 immediates, A32 branches and immediates, and Thumb halfwords
+outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
+non-update integer D-form loads/stores and branches selected by AA/LK.
+Base RV32 and RV64 use generated unconditional rows and, with C enabled,
+the compressed scan rules. Other modes, uncertain encodings and short
+buffers still take the full path.
 The mixed_scan test compares the public iterator with a forwarding
 callback that requires the ordinary operand decoder.
 

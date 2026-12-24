@@ -6,7 +6,8 @@
 #include "RISCVModule.h"
 
 #if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
-	defined(RISCV_MIXED_UNCONDITIONAL_OPCODES))
+				defined(RISCV_MIXED_UNCONDITIONAL_OPCODES) || \
+				defined(CAPSTONE_MIXED_NATIVE_OPERANDS))
 #ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
 /* The high half of each row is a nonzero-field test. Setting a field mask
  * for every row avoids a separate branch for the unconditional forms. */
@@ -124,6 +125,32 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 
 #endif
 
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+/* Only the base modes may use this projection. Leave vendor extensions,
+ * the embedded register file and long or truncated encodings to LLVM. */
+unsigned RISCV_scanID(const cs_struct *handle, const uint8_t *code, size_t size,
+		      uint16_t *length)
+{
+	const cs_mode mode = handle->mode;
+	if (size < 2 || ((mode & ~CS_MODE_RISCV_C) != CS_MODE_RISCV32 &&
+			 (mode & ~CS_MODE_RISCV_C) != CS_MODE_RISCV64))
+		return 0;
+	unsigned opcode;
+	if ((code[0] & 3) != 3) {
+		if (!(mode & CS_MODE_RISCV_C))
+			return 0;
+		opcode = scanCompressedOpcode(code[0] | (uint16_t)code[1] << 8,
+					      mode);
+		*length = 2;
+	} else {
+		if (size < 4)
+			return 0;
+		opcode = RISCVScanOpcodes[(code[0] & 0x7f) >> 2]
+					 [(code[1] >> 4) & 7];
+	}
+	return opcode ? RISCV_insns[opcode].mapid : 0;
+}
+#else
 /* The scanner is selected for little-endian, non-E modes without output.
  * Its generated rows contain only instructions unaffected by the unread bits. */
 #ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
@@ -198,5 +225,6 @@ __asm__(".pushsection .cs_riscv_mixed_scan_text,\"ax\",@progbits\n"
 #endif
 
 #undef RISCV_SCAN_TEXT
+#endif
 
 #endif

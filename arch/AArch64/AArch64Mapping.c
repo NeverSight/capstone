@@ -937,8 +937,8 @@ void AArch64_set_instr_map_data(MCInst *MI)
 #endif
 }
 
-
-#ifdef CAPSTONE_AARCH64_SCAN_IMMEDIATES
+#if defined(CAPSTONE_AARCH64_SCAN_IMMEDIATES) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 /* These A64 classes have no reserved operand encodings. For a text-free
  * scan, the table's internal opcode suffices for the normal public mapper. */
 static unsigned scanImmediateOpcode(uint32_t word)
@@ -971,6 +971,18 @@ static unsigned scanImmediateOpcode(uint32_t word)
 	if (top == 0x54)
 		return (word & 0x10) ? 0 : AArch64_Bcc;
 	return 0;
+}
+#endif
+
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+unsigned AArch64_scanID(const uint8_t *code)
+{
+	const uint32_t word = (uint32_t)code[0] | (uint32_t)code[1] << 8 |
+			      (uint32_t)code[2] << 16 | (uint32_t)code[3] << 24;
+	const unsigned opcode = scanImmediateOpcode(word);
+	if (!opcode)
+		return 0;
+	return aarch64_insns[opcode].mapid;
 }
 #endif
 
