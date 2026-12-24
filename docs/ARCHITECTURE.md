@@ -1411,3 +1411,8 @@ formatter and markup guards. RISC-V reuses the indexed operand mapping for
 type and access unless the operand is tied. Both printers test the detail
 view before entering the operand mapper. These optimizations do not remove
 any public operand slots or change their initialization.
+
+PowerPC uses the dedicated decoder's primary dispatch. Read the first
+word once in target byte order. Only major opcodes admitted by the
+generated prefix or extension tables need the corresponding feature and
+decode checks. The extension order and ordinary decoder stay unchanged.
