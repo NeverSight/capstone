@@ -345,7 +345,7 @@ WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
 	 * Unlike a variable-length clear this does not serialize the entire
 	 * tail on the last digit or call memset on every instruction. */
 	enum { fragment = sizeof(x86_word_wide) };
-	memset(to + fragment, 0, sizeof(insn->op_str) - fragment);
+	x86_clear_text_tail(insn);
 	if (writer != X86_NO_SLOTS) {
 		to = word_put_text(to, texts,
 				   x86_entry((uint32_t)slots[0], word));
@@ -478,6 +478,19 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 		put(start + (patch >> 16), \
 		    values + (patch & 0xffff) + x86_index(slot, word)); \
 	} while (0)
+#ifdef WORD_NEON
+	/* In a projected row an absent patch can only touch the first
+	 * eight bytes of the spare. Clear the rest while patch values load. */
+	enum { spare_head = sizeof(uint64_t) };
+	if (!special)
+		memset((char *)(detail->x86.operands +
+				CS_WORD_COPIED_OPERANDS) +
+			       spare_head,
+		       0,
+		       sizeof(detail->x86.operands) -
+			       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -
+			       spare_head);
+#endif
 	if (writer != X86_NO_SLOTS) {
 		X86_PATCH(0, x86_put_pair);
 		X86_PATCH(1, x86_put_pair);
@@ -499,6 +512,13 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 #undef X86_LANE
 	if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)
 		memcpy(start + record->number, &number, 8);
+#ifdef WORD_NEON
+	if (!special) {
+		memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
+		       spare_head);
+		return;
+	}
+#endif
 	/* Unused patches target the first spare operand. Clear it and all
 	 * remaining lanes just as the ordinary decoder does. */
 	if (special && record->op_count > CS_WORD_COPIED_OPERANDS)
@@ -608,7 +628,7 @@ X86_FUNCTION(emit)(cs_insn *insn, const struct X86_TABLES *tables,
 		const cs_word_text *texts = tables->word_texts;
 		char *to = insn->op_str;
 		const uint64_t word = parts->word;
-		memset(to + fragment, 0, sizeof(insn->op_str) - fragment);
+		x86_clear_text_tail(insn);
 		uint32_t slots[3];
 		memcpy(slots, row->slot, sizeof(slots));
 		to = word_put_text(to, texts,

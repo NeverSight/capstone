@@ -1218,12 +1218,16 @@ these short rows never index a slot with the low immediate byte. They
 read any number from the original input without first adding that byte
 to the word used for register selection. No slots does not
 mean no operands: copy the operand image, write the number and format it
-as usual. Clear the spare and all unused operands after patching.
+as usual. No patch may leave a nonzero spare operand.
 Rows requiring additional operands still use the full writer.
 
 On little-endian AArch64 with NEON and the standard detail layout, pack
 the common register and group fields and their surrounding clear bytes
 into ten complete vectors. Other layouts retain the portable stores.
+Only the low two halfwords of a pair are widened into the output.
+For projected detail rows, clear the unused lanes early except for the
+first eight bytes of the spare. Clear those after the last patch.
+The text tail clear uses the start of the tail as its store base.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
 same detail reader compiled for AVX2 and BMI2 only when both are

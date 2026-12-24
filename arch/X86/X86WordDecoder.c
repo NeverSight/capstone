@@ -181,6 +181,17 @@ WORD_INLINE uint32_t x86_entry(uint32_t slot, uint64_t word)
 	return (slot & 0xffff) + x86_index(slot, word);
 }
 
+/* Use the start of the unused tail as the base of paired stores. */
+WORD_INLINE void x86_clear_text_tail(cs_insn *insn)
+{
+	enum { fragment = sizeof(x86_word_wide) };
+	char *tail = insn->op_str + fragment;
+#ifdef WORD_NEON
+	tail = (char *)word_opaque(tail);
+#endif
+	memset(tail, 0, sizeof(insn->op_str) - fragment);
+}
+
 WORD_INLINE char *x86_put_wide(char *to, const x86_word_wide *text)
 {
 	word_copy(to, (const char *)text, sizeof(*text));
@@ -191,7 +202,7 @@ WORD_INLINE char *x86_put_wide(char *to, const x86_word_wide *text)
 WORD_INLINE void x86_put_pair(char *to, const uint32_t *value)
 {
 #if defined(WORD_NEON)
-	const uint16x4_t halves = vreinterpret_u16_u32(vld1_dup_u32(value));
+	const uint16x4_t halves = vreinterpret_u16_u32(vcreate_u32(*value));
 	vst1_u32((uint32_t *)to, vget_low_u32(vmovl_u16(halves)));
 #elif defined(WORD_SSE2)
 	const __m128i pair = _mm_cvtsi32_si128((int)*value);
