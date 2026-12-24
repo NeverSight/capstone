@@ -10,8 +10,9 @@
  *
  * An instruction's length is all that the next one has to wait for, so it
  * comes first, and like the rest of the common path it has no branch that
- * depends on the instruction. Instructions with a legacy prefix or a VEX prefix
- * take an outlined copy, and so do rows with more than the four strings. */
+ * depends on the instruction. The text and detail readers send legacy and
+ * VEX prefixes to an outlined copy. The ID reader has separate length/ID
+ * plans, falling back to the original trees when no plan applies. */
 
 WORD_INLINE const struct X86_TABLES *X86_FUNCTION(tables)(void)
 {
@@ -572,6 +573,82 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 				   address, output, true) == WORD_DONE;
 }
 
+/* Primary plans combine opcode length and ID selection. Neither position
+ * of the address has to wait for the opcode map or a SIB decision. */
+WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
+					uint64_t where)
+{
+	const uint8_t *lengths = x86_scan32.address_length;
+	uint64_t bytes;
+	memcpy(&bytes, code, sizeof(bytes));
+	const uint32_t first = (uint32_t)bytes;
+	uint32_t id, length;
+	if (X86_WIDE && (first & 0xfe) == 0xc4) {
+		/* Two-byte VEX implies map 1 and W=0. The payload,
+		 * opcode and ModR/M are adjacent in either encoding. */
+		const bool three = (first & 1) == 0;
+		const uint32_t map = WORD_CHOICE(three) ? (first >> 8 & 31) : 1;
+		if (WORD_UNLIKELY(map - 1 > 2))
+			return 0;
+		const uint32_t fields =
+			(uint32_t)(bytes >> (WORD_CHOICE(three) ? 16 : 8));
+		const uint32_t selector =
+			(fields & 7) |
+			(WORD_CHOICE(three) ? (fields >> 4 & 8) : 0);
+		const uint32_t opcode = (map - 1) * 256 + (fields >> 8 & 255);
+		const uint32_t plan =
+			x86_scan64.vex[opcode * 32 + selector +
+				       (((fields >> 16 & 255) < 0xc0) << 4)];
+		const uint32_t tail = lengths[fields >> 16 & 2047];
+		const uint32_t invalid = (plan & 16) && (fields & 0x78) != 0x78;
+		id = WORD_CHOICE(invalid) ? 0 : plan >> 5;
+		length = 3 + three + (plan & 1) + ((plan >> 1) & tail);
+	} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {
+		const uint8_t lead = (uint8_t)first;
+		const uint32_t group = lead == 0x66 ? 0 : 0xf4 - lead;
+		const bool rex = X86_WIDE && (first & 0xf000) == 0x4000;
+		const unsigned wide = rex && (first & 0x800);
+		const uint64_t fields = bytes >> (rex ? 16 : 8);
+		if ((fields & 255) != 0x0f)
+			return 0;
+		const uint16_t *plans = X86_WIDE ? x86_scan64.secondary :
+						   x86_scan32.secondary;
+		const uint32_t plan =
+			plans[group * 512 + wide * 256 + (fields >> 8 & 255)];
+		id = plan >> 5;
+		length = 3 + rex + (plan & 1) +
+			 ((plan >> 1) & lengths[fields >> 16 & 2047]);
+	} else {
+		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
+		const unsigned base =
+			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
+		const uint32_t *plans =
+			(X86_WIDE ? x86_scan64.primary : x86_scan32.primary) +
+			base;
+		const uint16_t *ids = X86_WIDE ? x86_scan64.ids :
+						 x86_scan32.ids;
+		bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
+		const bool escaped = (bytes & 255) == 0x0f;
+		const uint32_t a = plans[bytes & 255];
+		const uint32_t b = plans[256 + (bytes >> 8 & 255)];
+		const uint32_t plan = WORD_CHOICE(escaped) ? b : a;
+		const uint32_t short_addr = lengths[bytes >> 8 & 2047];
+		const uint32_t long_addr = lengths[bytes >> 16 & 2047];
+		const uint32_t tail = WORD_CHOICE(escaped) ? long_addr :
+							     short_addr;
+		const uint32_t modrm = (uint32_t)(WORD_CHOICE(escaped) ?
+							  bytes >> 16 :
+							  bytes >> 8);
+		length = rex + (plan & 15) + ((plan >> 4) & tail);
+		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
+	}
+	if (WORD_UNLIKELY(!id))
+		return 0;
+	x86_put_header(insn, id, where, length, code);
+	insn->mnemonic[0] = insn->op_str[0] = 0;
+	return length;
+}
+
 /* Select the output once per handle. A miss must keep the existing scan
  * and vector writers, not force the full MCInst/printer path. */
 #define X86_DEFINE_DECODERS(name, output) \
@@ -611,6 +688,20 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 				    X86_OUTPUT_UNSUPPORTED(handle, false))) \
 			return X86_disasmIterOrdinary(ud, code, size, address, \
 						      insn); \
+		if (output == X86_ID) { \
+			const uint32_t length = \
+				left >= X86_READ_AHEAD ? \
+					X86_FUNCTION(scan)(insn, at, where) : \
+					0; \
+			if (WORD_UNLIKELY(!length)) \
+				return X86_FUNCTION(rare##name)( \
+					ud, code, size, address, insn); \
+			handle->errnum = CS_ERR_OK; \
+			*code = at + length; \
+			*size = left - length; \
+			*address = where + length; \
+			return true; \
+		} \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
 		    WORD_LIKELY(X86_FUNCTION(parse)(tables, at, &parts, \
 						    &encoding, output)) && \

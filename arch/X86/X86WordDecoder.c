@@ -149,6 +149,7 @@ WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
 
 #endif
 
+#include "X86GenWordScan.inc"
 #include "X86GenWordTemplates64.inc"
 #define X86_TABLES X86_64_word_tables
 #define X86_FUNCTION(name) x64_##name

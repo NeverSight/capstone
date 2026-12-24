@@ -123,7 +123,7 @@ void reduce(Cube &cube)
 	cube.values.shrink_to_fit();
 }
 
-Word deposit(uint32_t index, const std::vector<uint8_t> &bits)
+inline Word deposit(uint32_t index, const std::vector<uint8_t> &bits)
 {
 	Word word = 0;
 	for (size_t i = 0; i < bits.size(); ++i)
@@ -139,7 +139,7 @@ uint32_t extract(Word word, const std::vector<uint8_t> &bits)
 	return index;
 }
 
-std::vector<uint8_t> bitsOf(Word mask)
+inline std::vector<uint8_t> bitsOf(Word mask)
 {
 	std::vector<uint8_t> bits;
 	for (unsigned i = 0; i < 64; ++i)
@@ -223,7 +223,7 @@ uint16_t share16(std::map<std::string, uint32_t> &known, std::vector<T> &all,
 	return uint16_t(at);
 }
 
-cs_word_field fieldOf(uint16_t base, unsigned low, unsigned length)
+inline cs_word_field fieldOf(uint16_t base, unsigned low, unsigned length)
 {
 	cs_word_field f;
 	f.base = base;
@@ -566,7 +566,7 @@ struct Tree {
 // Output
 //===----------------------------------------------------------------------===//
 
-std::string quote(const std::string &s)
+inline std::string quote(const std::string &s)
 {
 	std::string out = "\"";
 	for (char c : s) {
@@ -662,7 +662,7 @@ std::string fieldText(const cs_word_field &f)
 	return braces(f.base, f.shift, f.mask);
 }
 
-void writeTree(Writer &out, const Tree &tree)
+inline void writeTree(Writer &out, const Tree &tree)
 {
 	const std::string name = tree.name;
 	out.integers("cs_word_node", name + "_root", tree.root);
@@ -671,7 +671,7 @@ void writeTree(Writer &out, const Tree &tree)
 }
 
 /// The records of cs_detail, and the patches some of them add.
-void writeDetails(Writer &out, const std::vector<cs_word_detail> &details,
+inline void writeDetails(Writer &out, const std::vector<cs_word_detail> &details,
 		  const std::vector<cs_word_more_patch> &morePatches)
 {
 	out.open("cs_word_detail", "word_details", details.size());

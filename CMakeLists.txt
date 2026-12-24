@@ -750,7 +750,8 @@ if(CAPSTONE_X86_SUPPORT)
         list(APPEND SOURCES_X86 arch/X86/X86WordDecoder.c)
         list(APPEND HEADERS_X86 WordTemplate.h WordTemplateOutput.h
             arch/X86/X86WordDecode.h arch/X86/X86WordFields.h arch/X86/X86WordTemplate.h
-            arch/X86/X86GenWordTemplates32.inc arch/X86/X86GenWordTemplates64.inc)
+            arch/X86/X86GenWordTemplates32.inc arch/X86/X86GenWordTemplates64.inc
+            arch/X86/X86GenWordScan.inc)
     endif()
     if(NOT CAPSTONE_BUILD_DIET)
         set(SOURCES_X86 ${SOURCES_X86} arch/X86/X86ATTInstPrinter.c)
@@ -1623,6 +1624,11 @@ if(CAPSTONE_X86_SUPPORT AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_DI
    AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     if(capstone_link_word_readers)
         set(capstone_word_tool x86_verify)
+        add_executable(x86_word_scan EXCLUDE_FROM_ALL suite/synctools/x86_word_scan.cpp)
+        target_compile_features(x86_word_scan PRIVATE cxx_std_17)
+        if(UNIX)
+            target_link_libraries(x86_word_scan PRIVATE pthread)
+        endif()
     else()
         set(capstone_word_tool x86_templates)
     endif()

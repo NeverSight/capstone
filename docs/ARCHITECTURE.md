@@ -1181,6 +1181,14 @@ reported length still has to fit the original input. A missing row or a
 failed guard leaves the cursor and record untouched for the original reader.
 The fallback must not reenter the template dispatcher.
 
+For text-free scans with a full read window, `x86_word_scan` projects
+the existing ID trees into length and ID tables. It checks the ModR/M
+and SIB combinations before reducing the length index to eleven bits.
+A prefixed 0F entry must agree across all register extensions and ModR/M
+bytes. VEX plans distinguish memory from register forms and reject
+non-reserved vvvv values when required. Missing entries, short windows
+and unsupported prefixes still use the full readers.
+
 Generate tables from a **separate ordinary build**. The generator queries
 that build for operand images and text fragments, and shares the runtime
 field extraction. This is a sampled derivation, not a proof of coverage.
@@ -1201,6 +1209,8 @@ cmake --build build-ref --target x86_templates
 for bits in 32 64; do
     build-ref/x86_templates "$bits" "arch/X86/X86GenWordTemplates$bits.inc" --check
 done
+cmake --build build-word --target x86_word_scan
+build-word/x86_word_scan arch/X86/X86GenWordScan.inc --check
 cmake --build build-word --target x86_verify
 for bits in 32 64; do
     build-word/x86_verify "$bits" --seed=12719
