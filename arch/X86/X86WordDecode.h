@@ -602,9 +602,9 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 }
 
 /* Primary plans combine opcode length and ID selection. Neither position
- * of the address has to wait for the opcode map or a SIB decision. */
-WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
-					uint64_t where)
+ * of the address has to wait for the opcode map or a SIB decision. The
+ * caller initializes the output ID to zero and accepts only nonzero IDs. */
+WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result)
 {
 	const uint8_t *lengths = x86_scan32.address_length;
 	uint64_t bytes;
@@ -612,23 +612,26 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 	const uint32_t first = (uint32_t)bytes;
 	uint32_t id, length;
 	if (X86_WIDE && (first & 0xfe) == 0xc4) {
-		/* Two-byte VEX implies map 1 and W=0. The payload,
-		 * opcode and ModR/M are adjacent in either encoding. */
+		/* Derive the two possible headers before aligning the fields.
+		 * C5 implies map 1 and W=0. C4 supplies W and the map. */
 		const bool three = (first & 1) == 0;
-		const uint32_t map = WORD_CHOICE(three) ? (first >> 8 & 31) : 1;
-		if (WORD_UNLIKELY(map - 1 > 2))
+		const uint32_t map = (first >> 8) & 31;
+		if (WORD_UNLIKELY(three && map - 1 > 2))
 			return 0;
-		const uint32_t fields =
-			(uint32_t)(bytes >> (WORD_CHOICE(three) ? 16 : 8));
-		const uint32_t selector =
-			(fields & 7) |
-			(WORD_CHOICE(three) ? (fields >> 4 & 8) : 0);
-		const uint32_t opcode = (map - 1) * 256 + (fields >> 8 & 255);
+		const uint32_t fields = WORD_CHOICE(three) ?
+						(uint32_t)(bytes >> 16) :
+						(uint32_t)(bytes >> 8);
+		const uint32_t c5 = (first >> 8) & 7;
+		const uint32_t c4 = ((map - 1) << 13) | (first >> 20 & 8) |
+				    (first >> 16 & 7);
+		const uint32_t header = WORD_CHOICE(three) ? c4 : c5;
+		const uint32_t opcode = fields >> 8 & 255;
+		const uint32_t memory = (fields >> 16 & 255) < 0xc0;
 		const uint32_t plan =
-			x86_scan64.vex[opcode * 32 + selector +
-				       (((fields >> 16 & 255) < 0xc0) << 4)];
+			x86_scan64.vex[header | opcode << 5 | memory << 4];
 		const uint32_t tail = lengths[fields >> 16 & 2047];
-		const uint32_t invalid = (plan & 16) && (fields & 0x78) != 0x78;
+		const uint32_t invalid = (plan >> 4) &
+					 ((fields & 0x78) != 0x78);
 		id = WORD_CHOICE(invalid) ? 0 : plan >> 5;
 		length = 3 + three + (plan & 1) + ((plan >> 1) & tail);
 	} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {
@@ -637,15 +640,41 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		const bool rex = X86_WIDE && (first & 0xf000) == 0x4000;
 		const unsigned wide = rex && (first & 0x800);
 		const uint64_t fields = bytes >> (rex ? 16 : 8);
-		if ((fields & 255) != 0x0f)
-			return 0;
-		const uint16_t *plans = X86_WIDE ? x86_scan64.secondary :
-						   x86_scan32.secondary;
-		const uint32_t plan =
-			plans[group * 512 + wide * 256 + (fields >> 8 & 255)];
-		id = plan >> 5;
-		length = 3 + rex + (plan & 1) +
-			 ((plan >> 1) & lengths[fields >> 16 & 2047]);
+		if (WORD_LIKELY((fields & 255) == 0x0f)) {
+			const uint16_t *plans = X86_WIDE ?
+							x86_scan64.secondary :
+							x86_scan32.secondary;
+			const uint32_t plan = plans[group * 512 + wide * 256 +
+						    (fields >> 8 & 255)];
+			id = plan >> 5;
+			length = 3 + rex + (plan & 1) +
+				 ((plan >> 1) & lengths[fields >> 16 & 2047]);
+		} else {
+			if (!X86_WIDE || lead != 0x66 || rex)
+				return 0;
+			/* The generated secondary IDs do not depend on segment
+			 * bits. Accept one override on memory forms only. Limit
+			 * prefixes to fit 0F, opcode, six address bytes and imm8
+			 * in the architectural 15-byte instruction limit. */
+			unsigned at = 1;
+			while (at < 5 && code[at] == 0x66)
+				++at;
+			const uint32_t byte = code[at];
+			const bool segment = (byte & 0xe7) == 0x26 ||
+					     (byte & 0xfe) == 0x64;
+			at += segment;
+			if (code[at] != 0x0f)
+				return 0;
+			const uint32_t plan =
+				x86_scan64.secondary[code[at + 1]];
+			uint16_t addr;
+			memcpy(&addr, code + at + 2, sizeof(addr));
+			if (segment && (!(plan & 14) || (addr & 255) >= 0xc0))
+				return 0;
+			id = plan >> 5;
+			length = 2 + at + (plan & 1) +
+				 ((plan >> 1) & lengths[addr & 2047]);
+		}
 	} else {
 		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
 		const unsigned base =
@@ -670,10 +699,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		length = rex + (plan & 15) + ((plan >> 4) & tail);
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
-	if (WORD_UNLIKELY(!id))
-		return 0;
-	x86_put_header(insn, id, where, length, code);
-	insn->mnemonic[0] = insn->op_str[0] = 0;
+	*result = id;
 	return length;
 }
 
@@ -717,17 +743,20 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 			return X86_disasmIterOrdinary(ud, code, size, address, \
 						      insn); \
 		if (output == X86_ID) { \
+			uint32_t id = 0; \
 			const uint32_t length = \
 				left >= X86_READ_AHEAD ? \
-					X86_FUNCTION(scan)(insn, at, where) : \
+					X86_FUNCTION(scan)(at, &id) : \
 					0; \
-			if (WORD_UNLIKELY(!length)) \
+			if (WORD_UNLIKELY(!id)) \
 				return X86_FUNCTION(rare##name)( \
 					ud, code, size, address, insn); \
 			handle->errnum = CS_ERR_OK; \
 			*code = at + length; \
 			*size = left - length; \
 			*address = where + length; \
+			x86_put_header(insn, id, where, length, at); \
+			insn->mnemonic[0] = insn->op_str[0] = 0; \
 			return true; \
 		} \
 		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \

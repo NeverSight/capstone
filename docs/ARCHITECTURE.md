@@ -1199,7 +1199,12 @@ For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
 and SIB combinations before reducing the length index to eleven bits.
 A prefixed 0F entry must agree across all register extensions and ModR/M
-bytes. VEX plans distinguish memory from register forms and reject
+bytes. In 64-bit mode, the same 66 0F projection can handle repeated
+operand-size prefixes and a single segment override on memory forms.
+The tree must be independent of the segment, and the longest address
+and immediate must still fit in 15 bytes. A scan hit advances the cursor
+before copying the exact instruction bytes. A miss writes nothing.
+VEX plans distinguish memory from register forms and reject
 non-reserved vvvv values when required. Missing entries, short windows
 and unsupported prefixes still use the full readers.
 
