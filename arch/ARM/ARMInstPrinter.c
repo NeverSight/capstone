@@ -106,9 +106,10 @@ static inline void printConditionCode(SStream *O, ARMCC_CondCodes cc)
 
 static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
 {
-	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_PredicateOperand, OpNum);
 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
 		MCInst_getOperand(MI, (OpNum)));
+	if (map_fill_detail_ops(MI) && detail_is_set(MI))
+		ARM_set_predicate_detail(MI, ARM_OP_GROUP_PredicateOperand, CC);
 	// Handle the undefined 15 CC value here for printing so we don't abort().
 	if ((unsigned)CC == 15)
 		SStream_concat0(O, "<und>");
@@ -126,7 +127,12 @@ static void printRegName(SStream *OS, unsigned RegNo)
 	 * generic formatter still owns custom callbacks and full streams. */
 	if (cs_vsnprintf == cs_default_vsnprintf && !getUseMarkup() &&
 	    OS->index < SSTREAM_BUF_LEN - 1 && name && name[0]) {
-		SStream_concat0(OS, name);
+		if (name[1] && !name[2])
+			SStream_concat0_small(OS, name, 2);
+		else if (name[1] && name[2] && !name[3])
+			SStream_concat0_small(OS, name, 3);
+		else
+			SStream_concat0(OS, name);
 		return;
 	}
 	SStream_concat2(OS, markup("<reg:"), name);
@@ -139,12 +145,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
 
 static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
 {
-#ifdef CAPSTONE_ARM_ONLY
-	const bool add_detail = detail_is_set(MI);
-#else
-	const bool add_detail = true;
-#endif
-	if (add_detail)
+	if (map_fill_detail_ops(MI))
 		ARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);
 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
 	if (MCOperand_isReg(Op)) {

@@ -1454,6 +1454,10 @@ including invalid lanes, rather than clearing and initializing the same
 storage twice. Empty markup, punctuation and positive imm12 suffixes can
 avoid formatted appends only under the existing per-write checks. Custom
 formatters must still observe the original format strings and arguments.
+For ordinary predicates, pass the condition already read by the printer to
+the same detail writer as the mandatory forms. Check both the current
+detail option and the alias operand selection before writing. Reuse the
+checked operand pointer only until its operand count changes.
 
 AArch64 initializes the nonzero operand defaults after the full detail clear;
 it need not clear each operand again. Its short register names retain the

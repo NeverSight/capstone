@@ -165,6 +165,23 @@ void ARM_init_mri(MCRegisterInfo *MRI);
 
 // cs_detail related functions
 void ARM_init_cs_detail(MCInst *MI);
+/* Ordinary predicates already have their condition in the printer. The
+ * mandatory variants use the same rules with different special cases. */
+static inline void ARM_set_predicate_detail(MCInst *MI, arm_op_group group,
+					    ARMCC_CondCodes cc)
+{
+	if (cc == ARMCC_UNDEF && group == ARM_OP_GROUP_PredicateOperand) {
+		ARM_get_detail(MI)->cc = ARMCC_UNDEF;
+		return;
+	}
+	ARM_get_detail(MI)->cc = cc;
+	if (cc == ARMCC_HS &&
+	    group == ARM_OP_GROUP_MandatoryRestrictedPredicateOperand)
+		return;
+	if (cc != ARMCC_AL)
+		map_add_implicit_read(MI, ARM_REG_CPSR);
+}
+
 void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,
 			 size_t op_num);
 void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,
