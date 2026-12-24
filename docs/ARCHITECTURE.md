@@ -1388,3 +1388,10 @@ including invalid lanes, rather than clearing and initializing the same
 storage twice. Empty markup, punctuation and positive imm12 suffixes can
 avoid formatted appends only under the existing per-write checks. Custom
 formatters must still observe the original format strings and arguments.
+
+AArch64 initializes the nonzero operand defaults after the full detail clear;
+it need not clear each operand again. Its short register names retain the
+formatter and markup guards. RISC-V reuses the indexed operand mapping for
+type and access unless the operand is tied. Both printers test the detail
+view before entering the operand mapper. These optimizations do not remove
+any public operand slots or change their initialization.
