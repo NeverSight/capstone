@@ -3978,25 +3978,46 @@ void cs_select_public_iter(cs_struct *handle)
 }
 
 
-CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
-bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
-				 uint64_t *address, cs_insn *insn)
+#endif
+
+#ifdef CS_X86_WORD_TEMPLATES
+bool X86_disasmIterOrdinary(csh ud, const uint8_t **code, size_t *size,
+			     uint64_t *address, cs_insn *insn)
 {
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-	if (!handle || !*size)
-		return false;
-	__attribute__((musttail)) return handle->public_iter(ud, code, size,
-							   address, insn);
+	return handle->public_iter(ud, code, size, address, insn);
+#else
+	return cs_disasm_iter_core(ud, code, size, address, insn);
+#endif
 }
+#endif
+
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
 #else
 CAPSTONE_EXPORT
 X86_DECODE_ALIGN
+#endif
 bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 				 uint64_t *address, cs_insn *insn)
 {
-	return cs_disasm_iter_core(ud, code, size, address, insn);
-}
+#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) || defined(CS_X86_WORD_TEMPLATES)
+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+	if (!handle || !*size)
+		return false;
 #endif
+#ifdef CS_X86_WORD_TEMPLATES
+	if (handle->word_iter)
+		return handle->word_iter(ud, code, size, address, insn);
+#endif
+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+	__attribute__((musttail)) return handle->public_iter(ud, code, size,
+							   address, insn);
+#else
+	return cs_disasm_iter_core(ud, code, size, address, insn);
+#endif
+}
 
 X86_DECODE_ALIGN
 CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,

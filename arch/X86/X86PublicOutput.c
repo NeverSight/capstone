@@ -36,7 +36,11 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
 	if (!batch && !handle->skipdata && !handle->no_text &&
 	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
 		uint64_t address = insn->address;
+#ifdef CS_X86_WORD_TEMPLATES
+		bool ok = X86_disasmIterTextOrdinary((csh)(uintptr_t)handle, &code,
+#else
 		bool ok = X86_disasmIterText((csh)(uintptr_t)handle, &code,
+#endif
 					     &size, &address, insn);
 		if (ok)
 			*length = insn->size;

@@ -1,0 +1,636 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+/* Decode the default output of x86 instructions from the tables in
+ * X86WordTemplate.h. X86WordDecoder.c includes this file for each mode with
+ *
+ *   X86_TABLES         name of the generated tables and of their type
+ *   X86_FUNCTION(name) name of a function defined here
+ *   X86_WIDE           whether it is 64-bit mode
+ *
+ * An instruction's length is all that the next one has to wait for, so it
+ * comes first, and like the rest of the common path it has no branch that
+ * depends on the instruction. Instructions with a legacy prefix or a VEX prefix
+ * take an outlined copy, and so do rows with more than the four strings. */
+
+WORD_INLINE const struct X86_TABLES *X86_FUNCTION(tables)(void)
+{
+	return (const struct X86_TABLES *)word_opaque(&X86_TABLES);
+}
+
+WORD_INLINE void X86_FUNCTION(split)(const struct X86_TABLES *tables,
+				     const uint8_t *code, uint64_t bytes,
+				     uint32_t opcode_at, uint32_t root,
+				     uint64_t prefixes, x86_word_parts *parts)
+{
+	x86_split((const uint32_t *)word_table(tables->opcodes),
+		  (const uint64_t *)word_table(tables->modrm),
+		  (const uint64_t *)word_table(tables->sib), code, bytes,
+		  opcode_at, root, prefixes, parts);
+}
+
+/* Split an instruction without legacy prefixes. False if it has one, or an
+ * opcode of another map. This looks up what each place of the opcode would mean
+ * and chooses then, because everything waits for the length. */
+WORD_INLINE bool X86_FUNCTION(parse)(const struct X86_TABLES *tables,
+				     const uint8_t *code, x86_word_parts *parts,
+				     x86_word_encoding *encoding)
+{
+	const uint32_t *opcodes = (const uint32_t *)word_table(tables->opcodes);
+	const uint64_t *modrms = (const uint64_t *)word_table(tables->modrm),
+		       *sibs = (const uint64_t *)word_table(tables->sib);
+	uint64_t bytes;
+	memcpy(&bytes, code, 8);
+	const uint32_t first = (uint32_t)bytes;
+	const bool extended = X86_WIDE && (first & 0xf0) == 0x40;
+	const uint64_t behind = bytes >> 8;
+	bytes = WORD_CHOICE(extended) ? behind : bytes;
+	const bool escaped = (bytes & 0xff) == 0x0f;
+	const uint32_t short_entry = opcodes[bytes & 0xff],
+		       long_entry = opcodes[256 + (bytes >> 8 & 0xff)];
+	const uint32_t entry = WORD_CHOICE(escaped) ? long_entry : short_entry;
+	/* F6 and F7 are rare enough for the outlined code. */
+	if (WORD_UNLIKELY(entry & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)))
+		return false;
+	const uint64_t short_address = x86_address(modrms, sibs, bytes >> 8),
+		       long_address = x86_address(modrms, sibs, bytes >> 16);
+	uint64_t address = WORD_CHOICE(escaped) ? long_address : short_address;
+	address = WORD_CHOICE(entry & X86_OPCODE_MODRM) ? address :
+							  X86_ADDRESS_NONE;
+	const uint32_t at =
+		1 + extended + escaped + X86_ADDRESS_LENGTH(address);
+	const uint32_t rex = WORD_CHOICE(extended) ? (first & 15) + 16 : 0;
+	const uint32_t size = entry >> (4 + (rex >> 1 & 4)) & 15;
+	bytes >>= 8 * escaped;
+	parts->root = (uint32_t)escaped << 8 | ((uint32_t)bytes & 0xff);
+	parts->address = address;
+	parts->opcode_at = extended + escaped;
+	parts->has_sib = (uint32_t)(address >> 63);
+	parts->modrm = (uint32_t)(bytes >> 8) & 0xff &
+		       (0 - (entry & X86_OPCODE_MODRM));
+	parts->sib = (uint32_t)(bytes >> 16) & 0xff & (0 - parts->has_sib);
+	parts->immediate_at = at;
+	parts->immediate_size = size;
+	parts->length = at + size;
+	parts->word = (uint32_t)address |
+		      (X86_WIDE ? tables->rex[rex] & address >> 32 : 0) |
+		      (uint64_t)code[at] << X86_WORD_IMMEDIATE;
+	encoding->prefix = 0;
+	encoding->opcode = escaped ? ((uint32_t)bytes << 8 & 0xff00) | 0x0f :
+				     (uint32_t)bytes & 0xff;
+	encoding->rex = extended ? first & 0xff : 0;
+	return true;
+}
+
+/* Split an instruction with any prefixes the tables have rows for. */
+WORD_INLINE bool X86_FUNCTION(parse_prefixed)(const struct X86_TABLES *tables,
+					      const uint8_t *code,
+					      x86_word_parts *parts,
+					      x86_word_encoding *encoding)
+{
+	uint32_t at = 0, segment = 0, repeat = 0, opsize = 0, adsize = 0;
+	uint32_t prefix = 0, rex = 0, padded = 0;
+	/* Two prefixes of a kind are for the ordinary decoder, except for the
+	 * operand size, which pads instructions. */
+	for (;; ++at) {
+		/* There must be room for the opcode within the 15-byte limit. */
+		if (at == 15)
+			return false;
+		const uint8_t byte = code[at];
+		uint32_t *kind, value, shift;
+		switch (byte) {
+		case 0xf3:
+		case 0xf2:
+		case 0xf0:
+			kind = &repeat;
+			value = byte == 0xf0 ? 3 : 0xf4 - byte;
+			shift = 0;
+			break;
+		case 0x2e:
+		case 0x36:
+		case 0x3e:
+		case 0x26:
+			kind = &segment;
+			value = byte == 0x26 ? 4 : (byte - 0x26u) >> 3;
+			shift = 8;
+			break;
+		case 0x64:
+		case 0x65:
+			kind = &segment;
+			value = byte - 0x64u + 5;
+			shift = 8;
+			break;
+		case 0x66:
+			kind = &opsize;
+			value = 1;
+			shift = 16;
+			break;
+		case 0x67:
+			if (!X86_WIDE)
+				return false;
+			kind = &adsize;
+			value = 1;
+			shift = 24;
+			break;
+		default:
+			goto opcode;
+		}
+		if (*kind && byte != 0x66)
+			return false;
+		padded |= *kind;
+		*kind = value;
+		prefix |= (uint32_t)byte << shift;
+	}
+opcode:
+	if (X86_WIDE && (code[at] & 0xf0) == 0x40)
+		rex = code[at++];
+	if (at == 15)
+		return false;
+	uint32_t map = X86_MAP_ONE_BYTE, opcode = code[at];
+	if (opcode == 0x0f) {
+		map = X86_MAP_0F;
+		opcode |= (uint32_t)code[++at] << 8;
+		if (code[at] == 0x38 || code[at] == 0x3a) {
+			map = code[at] == 0x38 ? X86_MAP_0F38 : X86_MAP_0F3A;
+			opcode |= (uint32_t)code[++at] << 16;
+		}
+	}
+	if (at >= 15)
+		return false;
+	const uint32_t root = map << 8 | code[at];
+	if (tables->opcodes[root] & X86_OPCODE_OTHER ||
+	    (padded && map > X86_MAP_0F))
+		return false;
+	uint64_t bytes;
+	memcpy(&bytes, code + at, 8);
+	X86_FUNCTION(split)(tables, code, bytes, at, root,
+			    tables->rex[rex ? (rex & 15) + 16 : 0] |
+				    segment << X86_WORD_SEGMENT |
+				    opsize << X86_WORD_OPSIZE |
+				    repeat << X86_WORD_REPEAT |
+				    adsize << X86_WORD_ADSIZE,
+			    parts);
+	encoding->prefix = prefix;
+	encoding->opcode = opcode;
+	encoding->rex = rex;
+	/* A segment without an address can be a branch hint. */
+	return parts->length <= 15 &&
+	       (!segment || (parts->word >> X86_WORD_MEMORY & 1));
+}
+
+/* Split an instruction with a VEX prefix and nothing in front of it. */
+WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
+					 const uint8_t *code,
+					 x86_word_parts *parts,
+					 x86_word_encoding *encoding)
+{
+	const uint32_t three = code[0] == 0xc4, at = 2 + three;
+	/* Those of C4, which has them complemented. */
+	const uint32_t second = three ? code[1] : (code[1] & 0x80) | 0x61,
+		       third = three ? code[2] : code[1] & 0x7f,
+		       map = second & 31, flags = ~second;
+	/* In 32-bit mode these bytes begin another instruction unless the
+	 * second one looks like a register, and the fields have fewer bits. */
+	if (!X86_WIDE &&
+	    ((second & 0xe0) != 0xe0 || !(third & 0x40) || code[1] < 0xc0))
+		return false;
+	if (map - 1 > 2)
+		return false;
+	const uint32_t root = (X86_MAP_VEX_0F + map - 1) << 8 | code[at];
+	if (tables->opcodes[root] & X86_OPCODE_OTHER)
+		return false;
+	const uint32_t b = flags >> 5 & 1, x = flags >> 6 & 1,
+		       r = flags >> 7 & 1, w = third >> 7;
+	const uint64_t prefixes = (uint64_t)b << (X86_WORD_RM + 3) |
+				  (uint64_t)b << (X86_WORD_BASE + 3) |
+				  (uint64_t)x << (X86_WORD_INDEX + 3) |
+				  (uint64_t)r << (X86_WORD_REG + 3) |
+				  (uint64_t)w << X86_WORD_WIDE |
+				  (uint64_t)(third & 3) << X86_WORD_REPEAT |
+				  (uint64_t)(~third >> 3 & 15)
+					  << X86_WORD_SECOND |
+				  (uint64_t)(third >> 2 & 1) << X86_WORD_LENGTH;
+	uint64_t bytes;
+	memcpy(&bytes, code + at, 8);
+	X86_FUNCTION(split)(tables, code, bytes, at, root, prefixes, parts);
+	encoding->prefix = 0;
+	encoding->opcode = code[0] | (uint32_t)code[1] << 8 |
+			   (three ? (uint32_t)code[2] << 16 : 0);
+	encoding->rex = X86_WIDE ? 0x40 | w << 3 | r << 2 | x << 1 | b : 0;
+	return true;
+}
+
+#ifndef CAPSTONE_DIET
+
+/* The number of a control word. */
+WORD_INLINE uint64_t X86_FUNCTION(number)(uint64_t control, const uint8_t *code,
+					  const x86_word_parts *parts,
+					  int64_t disp, uint64_t next)
+{
+	const uint32_t left = X86_CONTROL_LEFT(control),
+		       narrow = X86_CONTROL_NARROW(control);
+	uint64_t raw;
+	memcpy(&raw, code + parts->immediate_at, 8);
+	uint64_t number = (uint64_t)((int64_t)(raw << left) >> left);
+	number = WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? number : 0;
+	number = WORD_CHOICE(control & X86_CONTROL_DISP) ? (uint64_t)disp :
+							   number;
+	next = WORD_CHOICE(control & X86_CONTROL_TARGET) ? next : 0;
+	return (number + next) << narrow >> narrow;
+}
+
+/* True if neither a base nor an index is in front of the displacement. */
+WORD_INLINE uint32_t X86_FUNCTION(is_absolute)(const x86_word_parts *parts)
+{
+	return (uint32_t)((parts->address & X86_ADDRESS_ABSOLUTE) != 0) &
+	       (uint32_t)~(parts->word >> (X86_WORD_INDEX + 3)) & 1;
+}
+
+/* Write the displacement of an address or another number. */
+WORD_INLINE char *X86_FUNCTION(put_number)(char *to, uint64_t number,
+					   uint32_t style, uint32_t absolute)
+{
+	/* An address alone has no sign. */
+	style = WORD_CHOICE(absolute) ? X86_STYLE_ZERO : style;
+	if (!X86_WIDE)
+		number = WORD_CHOICE(absolute) ? (uint32_t)number : number;
+	return x86_put_number(to, number, style);
+}
+
+/* Write the text of a special row piece by piece. */
+WORD_INLINE void X86_FUNCTION(put_pieces)(char *to,
+					  const struct X86_TABLES *tables,
+					  const x86_word_row *row,
+					  const uint8_t *code,
+					  const x86_word_parts *parts,
+					  int64_t disp, uint64_t next)
+{
+	char *const end = to + sizeof(((cs_insn *)0)->op_str);
+	const x86_word_piece *piece = &tables->word_pieces[row->more];
+	for (; piece->kind != X86_PIECE_END; ++piece) {
+		const cs_word_field field = piece->value;
+		const uint32_t entry =
+			field.base +
+			((uint32_t)(parts->word >> (field.shift & 63)) &
+			 field.mask);
+		uint64_t control;
+		switch (piece->kind) {
+		case X86_PIECE_TEXT:
+			to = word_put_text(to, tables->word_texts, entry);
+			break;
+		case X86_PIECE_WIDE:
+			to = x86_put_wide(to, &tables->word_wides[entry]);
+			break;
+		case X86_PIECE_DISP:
+			/* An address of 32 bits never shows riz. */
+			to = X86_FUNCTION(put_number)(
+				to, (uint64_t)disp,
+				X86_STYLE_SUM | X86_STYLE_SIGNED,
+				(parts->word >> X86_WORD_NO_BASE &
+				 1) && (!(parts->word >> X86_WORD_SIB & 1) ||
+					((parts->word >> X86_WORD_INDEX & 15) ==
+						 4 &&
+					 (!X86_WIDE ||
+					  !(parts->word >> X86_WORD_SCALE & 3) ||
+					  parts->word >> X86_WORD_ADSIZE & 1))));
+			break;
+		default: /* X86_PIECE_NUMBER */
+			control = tables->word_controls[field.base];
+			to = x86_put_number(
+				to,
+				X86_FUNCTION(number)(control, code, parts, disp,
+						     next),
+				(uint32_t)(control >> X86_CONTROL_STYLE));
+			break;
+		}
+	}
+	memset(to, 0, end - to);
+}
+
+WORD_INLINE void X86_FUNCTION(put_strings)(cs_insn *insn,
+					   const struct X86_TABLES *tables,
+					   const x86_word_row *row,
+					   uint64_t word, uint64_t number,
+					   uint32_t absolute)
+{
+	const cs_word_text *texts =
+		(const cs_word_text *)word_table(tables->word_texts);
+	const x86_word_wide *wides =
+		(const x86_word_wide *)word_table(tables->word_wides);
+	char *to = insn->op_str;
+	uint64_t slots[2];
+	memcpy(slots, row->slot, 16);
+	/* Each fragment writes at most 32 bytes, including speculative
+	 * digits. Clear the far tail before writing and the final fragment's
+	 * excess afterwards. The longest direct row is 15+31+15+22+15 bytes.
+	 * Unlike a variable-length clear this does not serialize the entire
+	 * tail on the last digit or call memset on every instruction. */
+	enum { fragment = sizeof(x86_word_wide) };
+	memset(to + fragment, 0, sizeof(insn->op_str) - fragment);
+	to = word_put_text(to, texts, x86_entry((uint32_t)slots[0], word));
+	to = x86_put_wide(to,
+			  wides + x86_entry((uint32_t)(slots[0] >> 32), word));
+	to = word_put_text(to, texts, x86_entry((uint32_t)slots[1], word));
+	to = X86_FUNCTION(put_number)(
+		to, number, (uint32_t)(row->control >> X86_CONTROL_STYLE),
+		absolute);
+	to = word_put_text(to, texts,
+			   x86_entry((uint32_t)(slots[1] >> 32), word));
+	memset(to, 0, fragment);
+}
+
+WORD_INLINE void
+X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
+			 const x86_word_row *row, const uint8_t *code,
+			 const x86_word_parts *parts,
+			 const x86_word_encoding *encoding, int64_t disp,
+			 uint64_t number, uint64_t next, bool special)
+{
+	const cs_word_detail *record =
+		(const cs_word_detail *)word_table(tables->word_details) +
+		row->detail;
+	const uint32_t *values =
+		(const uint32_t *)word_table(tables->word_values);
+	const char *image = (const char *)((const uint64_t *)word_table(
+						   tables->word_images) +
+					   row->image);
+	const uint16_t *names =
+		(const uint16_t *)word_table(tables->address_names);
+	const uint64_t word = parts->word;
+	char *const start = (char *)detail;
+	char *const x86 = start + offsetof(cs_detail, x86);
+	uint32_t immediate_size = parts->immediate_size,
+		 disp_size = X86_ADDRESS_DISP(parts->address);
+	word_put_common(detail, record);
+	word_copy(x86 + X86_IMAGE_START, image,
+		  offsetof(cs_x86, operands) - X86_IMAGE_START +
+			  CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
+	if (special) {
+		const size_t copied =
+			CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op);
+		const size_t from = offsetof(cs_x86, operands) + copied;
+		if (record->op_count > CS_WORD_COPIED_OPERANDS)
+			memcpy(x86 + from, image + from - X86_IMAGE_START,
+			       (record->op_count - CS_WORD_COPIED_OPERANDS) *
+				       sizeof(cs_x86_op));
+	}
+
+	/* The parts of the encoding. Outside a memory operand these fields of
+	 * the word are zero. */
+	uint32_t modrm_at = parts->opcode_at + 1,
+		 disp_at = parts->immediate_at - disp_size,
+		 immediate_at = parts->immediate_at;
+	modrm_at = tables->opcodes[parts->root] & X86_OPCODE_MODRM ? modrm_at :
+								     0;
+	if (special && row->control & X86_CONTROL_OFFSET) {
+		disp_size = immediate_size;
+		disp_at = immediate_at;
+		immediate_size = 0;
+		disp = (int64_t)number;
+	}
+	disp = disp_size ? disp : 0;
+	disp_at = disp_size ? disp_at : 0;
+	immediate_at = immediate_size ? immediate_at : 0;
+	const uint32_t wide = X86_WIDE && !(word >> X86_WORD_ADSIZE & 1) ? 1 :
+									   0;
+	const uint32_t has_sib = 0 - parts->has_sib;
+	const uint32_t index = (uint32_t)(word >> X86_WORD_INDEX) & 15;
+	const uint32_t index_name =
+		(index == 4 ? 0u : names[32 * wide + index]) & has_sib;
+	const uint32_t base_name =
+		names[32 * wide + ((uint32_t)(word >> X86_WORD_BASE) & 31)] &
+		has_sib;
+	const uint32_t scale = (1u << (word >> X86_WORD_SCALE & 3)) & has_sib;
+	const uint32_t prefix = (encoding->prefix & 0xffffff00u) |
+				(row->control & X86_CONTROL_REPEAT ?
+					 encoding->prefix & 0xff :
+					 0);
+	const uint64_t first[2] = { prefix | (uint64_t)encoding->opcode << 32,
+				    encoding->rex | (4u + 4 * wide) << 8 |
+					    parts->modrm << 16 |
+					    parts->sib << 24 };
+	const uint64_t second[2] = { (uint64_t)disp,
+				     index_name | (uint64_t)scale << 32 };
+	memcpy(x86, first, 16);
+	memcpy(x86 + 16, second, 16);
+	memcpy(x86 + offsetof(cs_x86, sib_base), &base_name, 4);
+	const uint64_t offsets = modrm_at | disp_at << 8 | disp_size << 16 |
+				 immediate_at << 24 |
+				 (uint64_t)immediate_size << 32;
+	memcpy(x86 + offsetof(cs_x86, encoding), &offsets, 8);
+
+	uint64_t patches[2], slots[2];
+	memcpy(patches, record->value, 16);
+	memcpy(slots, row->slot, 16);
+#define X86_PATCH(i, put) \
+	do { \
+		const uint32_t patch = \
+			(uint32_t)(patches[i / 2] >> 32 * (i % 2)); \
+		const uint32_t slot = \
+			(uint32_t)(slots[i / 2] >> 32 * (i % 2)); \
+		put(start + (patch >> 16), \
+		    values + (patch & 0xffff) + x86_index(slot, word)); \
+	} while (0)
+	X86_PATCH(0, x86_put_pair);
+	X86_PATCH(1, x86_put_pair);
+	X86_PATCH(2, x86_put_pair);
+	X86_PATCH(3, x86_put_signed);
+#undef X86_PATCH
+	memcpy(start + record->number, &number, 8);
+	/* Unused patches target the first spare operand. Clear it and all
+	 * remaining lanes just as the ordinary decoder does. */
+	if (special && record->op_count > CS_WORD_COPIED_OPERANDS)
+		memset(detail->x86.operands + record->op_count, 0,
+		       sizeof(detail->x86.operands) -
+			       record->op_count * sizeof(cs_x86_op));
+	else
+		memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
+		       sizeof(detail->x86.operands) -
+			       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op));
+	if (!special)
+		return;
+	const cs_word_more_patch *more =
+		&tables->word_more_patches[record->more];
+	for (unsigned i = 0; i < record->more_count; ++i, ++more) {
+		const cs_word_field field = more->value;
+		const uint32_t entry =
+			field.base +
+			((uint32_t)(word >> (field.shift & 63)) & field.mask);
+		if (more->kind == X86_PATCH_REGISTERS)
+			for (unsigned k = 0; k < field.mask; ++k) {
+				const uint16_t id =
+					(uint16_t)tables
+						->word_values[field.base + k];
+				memcpy(start + more->offset + 2 * k, &id, 2);
+			}
+		else if (more->kind == X86_PATCH_PAIR)
+			x86_put_pair(start + more->offset, values + entry);
+		else if (more->kind == X86_PATCH_SIGNED)
+			x86_put_signed(start + more->offset, values + entry);
+		else {
+			const uint64_t value = X86_FUNCTION(
+				number)(tables->word_controls[field.base], code,
+					parts, disp, next);
+			memcpy(start + more->offset, &value, 8);
+		}
+	}
+}
+
+#endif
+
+/* Write an instruction that was split. Without the argument special this
+ * leaves special rows alone. */
+WORD_INLINE enum word_result
+X86_FUNCTION(write)(cs_insn *insn, const struct X86_TABLES *tables,
+		    const uint8_t *code, const x86_word_parts *parts,
+		    const x86_word_encoding *encoding, uint64_t address,
+		    enum x86_output output, bool special)
+{
+	if (output == X86_ID) {
+		const uint32_t id = (uint32_t)x86_find(
+			tables->scan_root, tables->scan_nodes,
+			tables->scan_entries, parts->word, parts->root);
+		if (WORD_UNLIKELY(!id))
+			return WORD_ORDINARY;
+		x86_put_header(insn, id, address, parts->length, code);
+		insn->mnemonic[0] = '\0';
+		insn->op_str[0] = '\0';
+		return WORD_DONE;
+	}
+#ifndef CAPSTONE_DIET
+	const x86_word_row *row =
+		(const x86_word_row *)word_table(tables->word_rows) +
+		x86_find(tables->rows_root, tables->rows_nodes,
+			 tables->rows_entries, parts->word, parts->root);
+	if (WORD_UNLIKELY((parts->word & row->check_mask) != row->check_value))
+		return WORD_ORDINARY;
+	const uint64_t control = row->control;
+	if (!special &&
+	    WORD_UNLIKELY(
+		    control &
+		    (output == X86_DETAIL ?
+			     X86_CONTROL_SPECIAL | X86_CONTROL_SPECIAL_DETAIL :
+			     X86_CONTROL_SPECIAL)))
+		return WORD_SPECIAL;
+	const int64_t disp = x86_displacement(code, parts);
+	const uint64_t next = address + parts->length;
+	const uint64_t number =
+		X86_FUNCTION(number)(control, code, parts, disp, next);
+	x86_put_header(insn, row->id, address, parts->length, code);
+	if (output == X86_DETAIL && WORD_LIKELY(insn->detail != NULL))
+		X86_FUNCTION(put_detail)(insn->detail, tables, row, code, parts,
+					 encoding, disp, number, next, special);
+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
+	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
+	if (special && control & X86_CONTROL_SPECIAL) {
+		X86_FUNCTION(put_pieces)(insn->op_str, tables, row, code, parts,
+					 disp, next);
+	} else
+		X86_FUNCTION(put_strings)(insn, tables, row, parts->word,
+					  number,
+					  X86_FUNCTION(is_absolute)(parts));
+	return WORD_DONE;
+#else
+	(void)encoding;
+	(void)special;
+	return WORD_ORDINARY;
+#endif
+}
+
+/* Everything the common path leaves to it. */
+WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
+				    size_t size, uint64_t address,
+				    enum x86_output output)
+{
+	const struct X86_TABLES *tables = X86_FUNCTION(tables)();
+	uint8_t padded[X86_READ_AHEAD];
+	x86_word_parts parts;
+	x86_word_encoding encoding;
+	if (WORD_UNLIKELY(size < X86_READ_AHEAD)) {
+		if (!size)
+			return false;
+		memset(padded, 0, sizeof(padded));
+		memcpy(padded, code, size);
+		code = padded;
+	}
+	if (X86_WIDE && code[0] == 0x62)
+		return false;
+	if (code[0] == 0xc4 || code[0] == 0xc5) {
+		if (!X86_FUNCTION(parse_vex)(tables, code, &parts, &encoding))
+			return false;
+	} else if (!X86_FUNCTION(parse_prefixed)(tables, code, &parts,
+						 &encoding))
+		return false;
+	return parts.length <= size &&
+	       X86_FUNCTION(write)(insn, tables, code, &parts, &encoding,
+				   address, output, true) == WORD_DONE;
+}
+
+/* Select the output once per handle. A miss must keep the existing scan
+ * and vector writers, not force the full MCInst/printer path. */
+#define X86_DEFINE_DECODERS(name, output) \
+	WORD_OUTLINE bool X86_FUNCTION( \
+		rare##name)(csh ud, const uint8_t **code, size_t *size, \
+			    uint64_t *address, cs_insn *insn) \
+	{ \
+		cs_struct *handle = (cs_struct *)(uintptr_t)ud; \
+		if (!X86_FUNCTION(rare)(insn, *code, *size, *address, \
+					output)) { \
+			if (output != X86_ID) \
+				return X86_disasmIterTextOrdinary( \
+					ud, code, size, address, insn); \
+			return X86_disasmIterOrdinary(ud, code, size, address, \
+						      insn); \
+		} \
+		handle->errnum = CS_ERR_OK; \
+		cs_disasm_iter_advance(code, size, address, insn->size); \
+		return true; \
+	} \
+	static bool X86_FUNCTION(next##name)(csh ud, const uint8_t **code, \
+					     size_t *size, uint64_t *address, \
+					     cs_insn *insn) \
+	{ \
+		const uint8_t *const at = *code; \
+		const size_t left = *size; \
+		const uint64_t where = *address; \
+		const struct X86_TABLES *tables = X86_FUNCTION(tables)(); \
+		cs_struct *handle = (cs_struct *)(uintptr_t)ud; \
+		x86_word_parts parts; \
+		x86_word_encoding encoding; \
+		if (WORD_UNLIKELY( \
+			    output == X86_ID ? \
+				    handle->disasm != X86_getInstruction || \
+					    handle->insn_id != \
+						    X86_get_insn_id : \
+				    X86_OUTPUT_UNSUPPORTED(handle, false))) \
+			return X86_disasmIterOrdinary(ud, code, size, address, \
+						      insn); \
+		if (WORD_LIKELY(left >= X86_READ_AHEAD) && \
+		    WORD_LIKELY(X86_FUNCTION(parse)(tables, at, &parts, \
+						    &encoding)) && \
+		    WORD_LIKELY(X86_FUNCTION(write)(insn, tables, at, &parts, \
+						    &encoding, where, output, \
+						    false) == WORD_DONE)) { \
+			handle->errnum = CS_ERR_OK; \
+			*code = at + parts.length; \
+			*size = left - parts.length; \
+			*address = where + parts.length; \
+			return true; \
+		} \
+		return X86_FUNCTION(rare##name)(ud, code, size, address, \
+						insn); \
+	}
+
+X86_DEFINE_DECODERS(ID, X86_ID)
+X86_DEFINE_DECODERS(Text, X86_TEXT)
+X86_DEFINE_DECODERS(Detail, X86_DETAIL)
+#undef X86_DEFINE_DECODERS
+
+static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
+{
+	if (handle->no_text)
+		return X86_FUNCTION(nextID);
+	return handle->detail_opt ? X86_FUNCTION(nextDetail) :
+				    X86_FUNCTION(nextText);
+}

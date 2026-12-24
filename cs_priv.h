@@ -121,6 +121,18 @@ typedef bool (*cs_public_iter_reader)(csh, const uint8_t **, size_t *,
 CAPSTONE_INTERNAL void cs_select_public_iter(cs_struct *handle);
 #endif
 
+#ifdef CS_X86_WORD_TEMPLATES
+typedef bool (*x86_word_iter)(csh, const uint8_t **, size_t *, uint64_t *,
+			      cs_insn *);
+CAPSTONE_INTERNAL x86_word_iter X86_wordIterator(const cs_struct *handle);
+CAPSTONE_INTERNAL bool
+X86_disasmIterTextOrdinary(csh handle, const uint8_t **code, size_t *size,
+			   uint64_t *address, cs_insn *insn);
+CAPSTONE_INTERNAL bool X86_disasmIterOrdinary(csh handle, const uint8_t **code,
+					      size_t *size, uint64_t *address,
+					      cs_insn *insn);
+#endif
+
 struct cs_struct {
 	cs_arch arch;
 	cs_mode mode;
@@ -168,6 +180,9 @@ struct cs_struct {
 	size_t alias_opcode_count; // cached sorted prefix length
 #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
 	cs_public_iter_reader public_iter;
+#endif
+#ifdef CS_X86_WORD_TEMPLATES
+	x86_word_iter word_iter;
 #endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 	X86ScanAdapter x86_scan_adapter;

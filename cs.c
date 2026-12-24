@@ -856,13 +856,23 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
 	}
 }
 
-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-#define select_iter_record(handle) cs_select_public_iter(handle)
-#elif defined(CS_X86_SHARED_ITERATOR)
-static void select_iter_record(cs_struct *handle);
-#else
-#define select_iter_record(handle) ((void)0)
+#ifdef CS_X86_SHARED_ITERATOR
+static void select_shared_record(cs_struct *handle);
 #endif
+
+static inline void select_iter_record(cs_struct *handle)
+{
+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+	cs_select_public_iter(handle);
+#elif defined(CS_X86_SHARED_ITERATOR)
+	select_shared_record(handle);
+#endif
+#ifdef CS_X86_WORD_TEMPLATES
+	handle->word_iter = handle->arch == CS_ARCH_X86 ?
+				    X86_wordIterator(handle) : NULL;
+#endif
+	(void)handle;
+}
 
 CAPSTONE_EXPORT
 cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
@@ -989,7 +999,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
 #ifdef CS_X86_SHARED_ITERATOR
 /* The public iterator uses the same output route until an option changes.
  * The record reader owns operand checks and the iterator owns cursor updates. */
-static void select_iter_record(cs_struct *handle)
+static void select_shared_record(cs_struct *handle)
 {
 	handle->iter_record = CS_ITER_FULL;
 	if (use_x86_scan(handle)) {
@@ -1616,7 +1626,8 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
 		return CS_ERR_ARCH;
 
 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
+#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE) || \
+	defined(CS_X86_WORD_TEMPLATES)
 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
 		select_iter_record(handle);
 #endif

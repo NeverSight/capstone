@@ -1160,6 +1160,58 @@ a postprinter skips leading spaces and tabs in place and reads through the
 first NUL, since alias rewrites can leave the cursor past the visible text.
 The shared stream API and public output-array clearing are unchanged.
 
+### x86 iterator templates
+
+The optional `CAPSTONE_X86_WORD_TEMPLATES` reader serves `cs_disasm_iter`
+and the private static text iterator. It does not change bulk disassembly,
+the batch scanner, or the semantics of `CS_OPT_TEXT`: turning text off does
+not request decoded operands. A handle reselects its reader after option
+changes. Non-Intel syntax, 16-bit mode, unsupported detail options and ABI
+layouts use the ordinary decoder. The reader also checks live callbacks and
+mnemonic overrides before entering a template.
+
+`X86WordFields.h` separates the length calculation from output selection.
+For the common case the next cursor depends on the opcode, ModR/M and SIB,
+not on the selected output row. VEX and longer prefixes use a separate
+parser. A short buffer is copied into a zero-filled scratch window; the
+reported length still has to fit the original input. A missing row or a
+failed guard leaves the cursor and record untouched for the original reader.
+The fallback must not reenter the template dispatcher.
+
+Generate tables from a **separate ordinary build**. The generator queries
+that build for operand images and text fragments, and shares the runtime
+field extraction. This is a sampled derivation, not a proof of coverage.
+After changes to x86 decoding, mapping, printing or public structures,
+regenerate both modes and check against the ordinary reader. Do not edit
+the generated files by hand.
+
+```sh
+for config in ref word; do
+    opt=OFF
+    if [ "$config" = word ]; then opt=ON; fi
+    cmake -S . -B build-$config -DCMAKE_BUILD_TYPE=Release \
+        -DCAPSTONE_ARCHITECTURE_DEFAULT=OFF -DCAPSTONE_X86_SUPPORT=ON \
+        -DCAPSTONE_BUILD_SHARED_LIBS=OFF -DCAPSTONE_BUILD_STATIC_LIBS=ON \
+        -DCAPSTONE_X86_WORD_TEMPLATES=$opt
+done
+cmake --build build-ref --target x86_templates
+for bits in 32 64; do
+    build-ref/x86_templates "$bits" "arch/X86/X86GenWordTemplates$bits.inc" --check
+done
+cmake --build build-word --target x86_verify
+for bits in 32 64; do
+    build-word/x86_verify "$bits" --seed=12719
+done
+```
+
+Omit `--check` to regenerate before rebuilding the candidate. Pass one or
+more raw text sections after the bit width to verify every byte offset of
+those inputs instead of the opcode sweep. The checker compares successful
+records (including alias metadata, string tails and the complete x86 detail
+region), success/failure, errors and cursor progress for scan, text and
+text plus detail. Run the option-switching and private iterator unit tests
+as well: they exercise input states not covered by a fixed-option handle.
+
 ### Disassembling process
 
 Printers append text through the shared `SStream` helpers. In non-DIET builds with

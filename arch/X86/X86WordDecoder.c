@@ -1,0 +1,181 @@
+/* Capstone Disassembly Engine */
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+/* Decode the default output of x86 instructions from word templates.
+ * suite/synctools/x86_templates.cpp owns the tables. */
+
+#include <stddef.h>
+#include "../../cs_priv.h"
+#include "X86Module.h"
+
+#ifdef CS_X86_WORD_TEMPLATES
+
+#include "../../cs_disasm_internal.h"
+#include "X86OutputOptions.h"
+#include "X86ScanAdapter.h"
+#include "X86WordTemplate.h"
+#include "../../WordTemplateOutput.h"
+
+/* How many bytes from the start of an instruction may be read. */
+#define X86_READ_AHEAD 24
+
+enum x86_output { X86_ID, X86_TEXT, X86_DETAIL };
+
+/* The first members of cs_x86. */
+typedef struct x86_word_encoding {
+	uint32_t prefix, opcode;
+	uint32_t rex;
+} x86_word_encoding;
+
+/* Follow the tree from the first level. */
+WORD_INLINE size_t x86_find(const cs_word_node *root, const cs_word_node *nodes,
+			    const uint16_t *entries, uint64_t word,
+			    uint32_t block)
+{
+	entries = (const uint16_t *)word_table(entries);
+	cs_word_node node = ((const cs_word_node *)word_table(root))[block];
+	for (;;) {
+		const uint32_t field =
+			(uint32_t)(word >> CS_WORD_NODE_SHIFT(node)) &
+			CS_WORD_NODE_MASK(node);
+		/* CS_WORD_NODE is the sign. */
+		const int64_t entry = (int16_t)
+			entries[(size_t)CS_WORD_NODE_BASE(node) + field];
+		if (WORD_LIKELY(entry >= 0))
+			return (size_t)entry;
+		node = nodes[entry & (CS_WORD_NODE - 1)];
+	}
+}
+
+/* Write the members of an instruction other than its text. */
+WORD_INLINE void x86_put_header(cs_insn *insn, uint32_t id, uint64_t address,
+				uint32_t size, const uint8_t *code)
+{
+	/* x86 does not supply alias metadata, even when detail is on. */
+	insn->id = id;
+	insn->address = address;
+	insn->size = (uint16_t)size;
+	copy_insn_bytes(insn, code, true);
+}
+
+#ifndef CAPSTONE_DIET
+
+static const struct x86_number_texts {
+	/* By what goes in front, sign, and base. */
+	uint64_t prefixes[16];
+	uint8_t digits[16];
+} x86_number_texts = { { WORD_PREFIX(0, 0, 0, 0, 0, 0, 0),
+			 WORD_PREFIX(2, ',', ' ', 0, 0, 0, 0),
+			 WORD_PREFIX(3, ' ', '+', ' ', 0, 0, 0), 0,
+			 WORD_PREFIX(1, '-', 0, 0, 0, 0, 0),
+			 WORD_PREFIX(3, ',', ' ', '-', 0, 0, 0),
+			 WORD_PREFIX(3, ' ', '-', ' ', 0, 0, 0), 0,
+			 WORD_PREFIX(2, '0', 'x', 0, 0, 0, 0),
+			 WORD_PREFIX(4, ',', ' ', '0', 'x', 0, 0),
+			 WORD_PREFIX(5, ' ', '+', ' ', '0', 'x', 0), 0,
+			 WORD_PREFIX(3, '-', '0', 'x', 0, 0, 0),
+			 WORD_PREFIX(5, ',', ' ', '-', '0', 'x', 0),
+			 WORD_PREFIX(5, ' ', '-', ' ', '0', 'x', 0), 0 },
+		       WORD_DIGITS };
+
+/* Write a number that is not zero, or that the row wants anyway. Values up to
+ * nine are decimal digits, larger ones have the 0x prefix. */
+WORD_INLINE char *x86_put_number(char *to, uint64_t value, uint32_t style)
+{
+	const struct x86_number_texts *texts =
+		(const struct x86_number_texts *)word_opaque(&x86_number_texts);
+	/* The style has the sign in its highest bit, like the value. */
+	const bool negative = (int64_t)(value & (uint64_t)style << 56) < 0;
+	const uint64_t magnitude = WORD_CHOICE(negative) ? 0 - value : value;
+	const uint64_t prefix =
+		texts->prefixes[(style & 3) | (unsigned)negative << 2 |
+				(unsigned)(magnitude > 9) << 3];
+	const unsigned zeros = word_zeros(magnitude | 1) & ~3u;
+	char *const digits = to + (prefix >> 56);
+	memcpy(to, &prefix, 8);
+	word_put_digits(digits, magnitude << zeros, texts->digits);
+	return WORD_CHOICE(value | (style & X86_STYLE_ZERO)) ?
+		       digits + 16 - zeros / 4 :
+		       to;
+}
+
+/* What a slot's field holds, and the entry of its table. */
+WORD_INLINE uint32_t x86_index(uint32_t slot, uint64_t word)
+{
+	return (uint32_t)(word >> (slot >> 16 & 63)) & slot >> 24;
+}
+
+WORD_INLINE uint32_t x86_entry(uint32_t slot, uint64_t word)
+{
+	return (slot & 0xffff) + x86_index(slot, word);
+}
+
+WORD_INLINE char *x86_put_wide(char *to, const x86_word_wide *text)
+{
+	word_copy(to, (const char *)text, sizeof(*text));
+	return to + text->length;
+}
+
+/* Two halves of a value to two members of 32 bits. */
+WORD_INLINE void x86_put_pair(char *to, const uint32_t *value)
+{
+#if defined(WORD_NEON)
+	const uint16x4_t halves = vreinterpret_u16_u32(vld1_dup_u32(value));
+	vst1_u32((uint32_t *)to, vget_low_u32(vmovl_u16(halves)));
+#else
+	const uint64_t both = *value;
+	const uint64_t wide = (both & 0xffff) | both >> 16 << 32;
+	memcpy(to, &wide, 8);
+#endif
+}
+
+/* A signed value to a member of 64 bits. */
+WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
+{
+	const int64_t wide = (int32_t)*value;
+	memcpy(to, &wide, 8);
+}
+
+#endif
+
+#include "X86GenWordTemplates64.inc"
+#define X86_TABLES X86_64_word_tables
+#define X86_FUNCTION(name) x64_##name
+#define X86_WIDE 1
+#include "X86WordDecode.h"
+#undef X86_TABLES
+#undef X86_FUNCTION
+#undef X86_WIDE
+
+#include "X86GenWordTemplates32.inc"
+#define X86_TABLES X86_32_word_tables
+#define X86_FUNCTION(name) x32_##name
+#define X86_WIDE 0
+#include "X86WordDecode.h"
+
+x86_word_iter X86_wordIterator(const cs_struct *handle)
+{
+	/* The images and patch offsets were generated on a little-endian
+	 * host with the default C ABI. Never reinterpret a different ABI. */
+	if (sizeof(cs_x86) != 464 || sizeof(cs_x86_op) != 48 ||
+	    offsetof(cs_detail, x86) != 160 ||
+	    offsetof(cs_detail, regs_write) != 42 ||
+	    offsetof(cs_x86, sib_base) != 32 ||
+	    offsetof(cs_x86, operands) != 72 ||
+	    offsetof(cs_x86, encoding) != 456 ||
+	    offsetof(cs_x86, rex2) != 461 ||
+	    offsetof(cs_x86_op, mem.disp) != 24 ||
+	    offsetof(cs_x86_op, access) != 36)
+		return NULL;
+	if (handle->syntax != CS_OPT_SYNTAX_INTEL ||
+	    (handle->detail_opt != CS_OPT_OFF &&
+	     (handle->no_text || handle->detail_opt != CS_OPT_ON)))
+		return NULL;
+	if (handle->mode == CS_MODE_64)
+		return x64_select(handle);
+	if (handle->mode == CS_MODE_32)
+		return x32_select(handle);
+	return NULL;
+}
+
+#endif

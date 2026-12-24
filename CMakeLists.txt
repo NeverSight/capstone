@@ -342,6 +342,7 @@ option(CAPSTONE_MIPS_PRECHECK_PRINTED_ALIAS "Check the MIPS printer alias flag b
 option(CAPSTONE_X86_REDUCE "x86 with reduce instruction sets to minimize library" OFF)
 option(CAPSTONE_X86_ATT_DISABLE "Disable x86 AT&T syntax" OFF)
 option(CAPSTONE_X86_NEAR_INDIRECT_OUTPUT "Enable near CALL/JMP output in the static x86-64 iterator" OFF)
+option(CAPSTONE_X86_WORD_TEMPLATES "Use generated Intel iterator records on 64-bit little-endian hosts" OFF)
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
 option(CAPSTONE_OSXKERNEL_SUPPORT "Support to embed Capstone into OS X Kernel extensions" OFF)
 
@@ -723,6 +724,18 @@ if(CAPSTONE_X86_SUPPORT)
         arch/X86/X86InstPrinter.h
         arch/X86/X86Mapping.h
     )
+    if(CAPSTONE_X86_WORD_TEMPLATES AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE
+       AND NOT CAPSTONE_X86_SCAN_ADAPTER AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"
+       AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        set(capstone_link_word_readers ON)
+        add_compile_definitions(CS_X86_WORD_TEMPLATES)
+        list(APPEND SOURCES_X86 arch/X86/X86WordDecoder.c)
+        list(APPEND HEADERS_X86 WordTemplate.h WordTemplateOutput.h
+            arch/X86/X86WordDecode.h arch/X86/X86WordFields.h arch/X86/X86WordTemplate.h
+            arch/X86/X86GenWordTemplates32.inc arch/X86/X86GenWordTemplates64.inc)
+    endif()
     if(NOT CAPSTONE_BUILD_DIET)
         set(SOURCES_X86 ${SOURCES_X86} arch/X86/X86ATTInstPrinter.c)
     endif()
@@ -1353,6 +1366,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
         else()
             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
         endif()
+        set(capstone_link_output_readers ON)
+    endif()
+    # Template misses reuse the existing native Intel reader, also when a
+    # consumer links the object target directly (e.g. fuzz_disasm).
+    if(capstone_link_output_readers OR capstone_link_word_readers)
         set(capstone_x86_objects
             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
             $<TARGET_OBJECTS:capstone_x86_native>)
@@ -1578,6 +1596,25 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
+    endif()
+endif()
+
+# Offline generation and comparison must use the same private handle layout
+# and static link interface as the decoder they exercise. Neither tool ships.
+if(CAPSTONE_X86_SUPPORT AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_DIET
+   AND NOT CAPSTONE_X86_REDUCE AND NOT CAPSTONE_X86_SCAN_ADAPTER
+   AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"
+   AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    if(capstone_link_word_readers)
+        set(capstone_word_tool x86_verify)
+    else()
+        set(capstone_word_tool x86_templates)
+    endif()
+    add_executable(${capstone_word_tool} EXCLUDE_FROM_ALL suite/synctools/${capstone_word_tool}.cpp)
+    target_compile_features(${capstone_word_tool} PRIVATE cxx_std_17)
+    target_link_libraries(${capstone_word_tool} PRIVATE capstone_static capstone_build_settings)
+    if(UNIX)
+        target_link_libraries(${capstone_word_tool} PRIVATE pthread)
     endif()
 endif()
 
