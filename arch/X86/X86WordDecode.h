@@ -57,7 +57,14 @@ X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
 	const uint32_t entry = plans[base + root];
 	if (WORD_UNLIKELY(!entry))
 		return NULL;
+	/* Keep the opcode bytes intact. The same address window used to
+	 * choose the row also supplies both bytes for public detail. */
+#if X86_WIDE && defined(WORD_NEON)
+	const uint32_t fields = WORD_CHOICE(escaped) ? (uint32_t)(bytes >> 16) :
+						       (uint32_t)(bytes >> 8);
+#else
 	const uint32_t fields = (uint32_t)(bytes >> (escaped ? 16 : 8));
+#endif
 	const uint8_t key = x86_row_key((uint8_t)fields);
 	const uint16_t choice = rows[(entry >> 16) + (key & (entry >> 8))];
 	if (WORD_UNLIKELY(!choice || (output == X86_DETAIL &&
@@ -70,22 +77,19 @@ X86_FUNCTION(parse)(const struct X86_TABLES *tables, const uint8_t *code,
 		1 + extended + escaped + X86_ADDRESS_LENGTH(address);
 	const uint32_t rex = WORD_CHOICE(extended) ? (first & 15) + 16 : 0;
 	const uint32_t size = entry >> 4 & 15;
-	bytes >>= 8 * escaped;
 	parts->root = root;
 	parts->address = address;
 	parts->opcode_at = extended + escaped;
 	parts->has_sib = (uint32_t)(address >> 63);
-	parts->modrm = (uint32_t)(bytes >> 8) & 0xff &
-		       (0 - (entry & X86_OPCODE_MODRM));
-	parts->sib = (uint32_t)(bytes >> 16) & 0xff & (0 - parts->has_sib);
+	parts->modrm = fields & 0xff & (0 - (entry & X86_OPCODE_MODRM));
+	parts->sib = (fields >> 8) & 0xff & (0 - parts->has_sib);
 	parts->immediate_at = at;
 	parts->immediate_size = size;
 	parts->length = at + size;
 	parts->word = (uint32_t)address |
 		      (X86_WIDE ? tables->rex[rex] & address >> 32 : 0);
 	encoding->prefix = 0;
-	encoding->opcode = escaped ? ((uint32_t)bytes << 8 & 0xff00) | 0x0f :
-				     (uint32_t)bytes & 0xff;
+	encoding->opcode = (uint32_t)bytes & (escaped ? 0xffffu : 0xffu);
 	encoding->rex = extended ? first & 0xff : 0;
 	*choice_out = choice;
 	return tables->word_rows + (choice & X86_ROW_INDEX);
