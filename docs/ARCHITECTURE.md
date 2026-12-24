@@ -1189,6 +1189,12 @@ step. The iterator can then advance the cursor before writing operands,
 using the saved input start and address for displacements and targets.
 Without a SIB, clear the whole SIB record including padding.
 
+In Linux x86-64 userspace builds with Clang 15+, select a copy of the
+same detail reader compiled for AVX2 and BMI2 only when both are
+available on the host. The selection runs on handle configuration, not
+for each instruction. It does not depend on the ISA of the input or
+change the scan and text readers.
+
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
 and SIB combinations before reducing the length index to eleven bits.

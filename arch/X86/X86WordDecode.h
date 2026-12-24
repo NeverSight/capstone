@@ -9,10 +9,9 @@
  *   X86_WIDE           whether it is 64-bit mode
  *
  * An instruction's length is all that the next one has to wait for, so it
- * comes first, and like the rest of the common path it has no branch that
- * depends on the instruction. The text and detail readers send legacy and
- * VEX prefixes to an outlined copy. The ID reader has separate length/ID
- * plans, falling back to the original trees when no plan applies. */
+ * comes first, before any text or operand stores. The text and detail
+ * readers send legacy and VEX prefixes to an outlined copy. The ID reader
+ * has separate length/ID plans and falls back to the original trees. */
 
 WORD_INLINE const struct X86_TABLES *X86_FUNCTION(tables)(void)
 {
@@ -698,9 +697,9 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 		cs_disasm_iter_advance(code, size, address, insn->size); \
 		return true; \
 	} \
-	static bool X86_FUNCTION(next##name)(csh ud, const uint8_t **code, \
-					     size_t *size, uint64_t *address, \
-					     cs_insn *insn) \
+	WORD_INLINE bool X86_FUNCTION( \
+		next##name)(csh ud, const uint8_t **code, size_t *size, \
+			    uint64_t *address, cs_insn *insn) \
 	{ \
 		const uint8_t *const at = *code; \
 		const size_t left = *size; \
@@ -760,10 +759,26 @@ X86_DEFINE_DECODERS(Text, X86_TEXT)
 X86_DEFINE_DECODERS(Detail, X86_DETAIL)
 #undef X86_DEFINE_DECODERS
 
+#ifdef X86_WORD_WIDE_DETAIL
+/* Inline the same reader with wider record stores and independent shifts.
+ * Only the detail reader pays for the additional copy of the code. */
+__attribute__((target("avx2,bmi2"))) static bool
+X86_FUNCTION(wideDetail)(csh ud, const uint8_t **code, size_t *size,
+			 uint64_t *address, cs_insn *insn)
+{
+	return X86_FUNCTION(nextDetail)(ud, code, size, address, insn);
+}
+#endif
+
 static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 {
 	if (handle->no_text)
 		return X86_FUNCTION(nextID);
+#ifdef X86_WORD_WIDE_DETAIL
+	if (handle->detail_opt && __builtin_cpu_supports("avx2") &&
+	    __builtin_cpu_supports("bmi2"))
+		return X86_FUNCTION(wideDetail);
+#endif
 	return handle->detail_opt ? X86_FUNCTION(nextDetail) :
 				    X86_FUNCTION(nextText);
 }

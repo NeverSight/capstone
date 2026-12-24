@@ -143,6 +143,10 @@ WORD_INLINE void x86_put_pair(char *to, const uint32_t *value)
 #if defined(WORD_NEON)
 	const uint16x4_t halves = vreinterpret_u16_u32(vld1_dup_u32(value));
 	vst1_u32((uint32_t *)to, vget_low_u32(vmovl_u16(halves)));
+#elif defined(WORD_SSE2)
+	const __m128i pair = _mm_cvtsi32_si128((int)*value);
+	_mm_storel_epi64((__m128i *)to,
+			 _mm_unpacklo_epi16(pair, _mm_setzero_si128()));
 #else
 	const uint64_t both = *value;
 	const uint64_t wide = (both & 0xffff) | both >> 16 << 32;
@@ -156,6 +160,11 @@ WORD_INLINE void x86_put_signed(char *to, const uint32_t *value)
 	const int64_t wide = (int32_t)*value;
 	memcpy(to, &wide, 8);
 }
+
+#if defined(WORD_SSE2) && defined(__linux__) && defined(__x86_64__) && \
+	defined(__clang__) && __clang_major__ >= 15
+#define X86_WORD_WIDE_DETAIL
+#endif
 
 #include "X86GenWordScan.inc"
 #include "X86GenWordTemplates64.inc"

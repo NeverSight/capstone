@@ -160,11 +160,14 @@ WORD_INLINE char *word_put_text(char *to, const cs_word_text *texts,
 	return to + texts[entry].length;
 }
 
-/* Copy a constant number of bytes, eight more than asked at most. */
+/* Copy a constant number of bytes (up to eight extra on NEON). */
 WORD_INLINE void word_copy(char *to, const char *from, size_t size)
 {
+#if !defined(WORD_NEON)
+	/* Let the selected reader choose the width of the fixed-size copy. */
+	memcpy(to, from, size);
+#else
 	size_t at = 0;
-#if defined(WORD_NEON)
 	/* Loading a pair before storing it makes it one instruction each. */
 	for (; at + 24 < size; at += 32) {
 		const uint8x16_t low = vld1q_u8((const uint8_t *)from + at),
@@ -173,11 +176,11 @@ WORD_INLINE void word_copy(char *to, const char *from, size_t size)
 		vst1q_u8((uint8_t *)to + at, low);
 		vst1q_u8((uint8_t *)to + at + 16, high);
 	}
-#endif
 	for (; at + 8 < size; at += 16)
 		memcpy(to + at, from + at, 16);
 	if (at < size)
 		memcpy(to + at, from + at, 8);
+#endif
 }
 
 /* Write what comes before the architecture's record in cs_detail. */
