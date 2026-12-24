@@ -378,6 +378,15 @@ static bool check_amd64_scan(void)
 		uint8_t size;
 		unsigned id;
 	} cases[] = {
+		{ { 0x90 }, 1, X86_INS_NOP },
+		{ { 0xb8, 0x0f, 0, 0, 0 }, 5, X86_INS_MOV },
+		{ { 0x47, 0xbf, 1, 2, 3, 4 }, 6, X86_INS_MOV },
+		{ { 0x48, 0xb8, 1, 2, 3, 4, 5, 6, 7, 8 }, 10, X86_INS_MOVABS },
+		{ { 0x4f, 0xbf, 1, 2, 3, 4, 5, 6, 7, 8 }, 10, X86_INS_MOVABS },
+		{ { 0x0f, 0xaf, 0xc1 }, 3, X86_INS_IMUL },
+		{ { 0x4c, 0x0f, 0xaf, 0x84, 0x24, 1, 2, 3, 4 },
+		  9,
+		  X86_INS_IMUL },
 		{ { 0xfe, 0x04, 0x25, 1, 2, 3, 4 }, 7, X86_INS_INC },
 		{ { 0xff, 0x94, 0x25, 1, 2, 3, 4 }, 7, X86_INS_CALL },
 		{ { 0xfe, 0xd0 }, 2, X86_INS_INVALID },
@@ -459,21 +468,34 @@ static bool check_amd64_scan(void)
 	cs_insn *insn = cs_malloc(handle);
 	CHECK(insn);
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-		for (size_t n = 0; n <= cases[i].size; ++n) {
-			const uint8_t *cursor = cases[i].bytes;
-			size_t left = n;
+		/* Also exercise the full read window. A reused record keeps
+		 * its old suffix, even when the next input byte is readable. */
+		uint8_t window[32];
+		memset(window, 0xcc, sizeof(window));
+		memcpy(window, cases[i].bytes, cases[i].size);
+		for (size_t n = 0; n <= cases[i].size + 1u; ++n) {
+			const uint8_t *cursor = window;
+			const size_t available =
+				n > cases[i].size ? sizeof(window) : n;
+			size_t left = available;
+			memset(insn->bytes, 0xa5, sizeof(insn->bytes));
 			const uint64_t start = UINT64_MAX - 3;
 			uint64_t address = start;
-			const bool ok = n == cases[i].size &&
+			const bool ok = available >= cases[i].size &&
 					cases[i].id != X86_INS_INVALID;
 			CHECK(cs_disasm_iter(handle, &cursor, &left, &address,
 					     insn) == ok);
-			const size_t consumed = ok ? n : 0;
-			CHECK(cursor == cases[i].bytes + consumed &&
-			      left == n - consumed && address == start + consumed);
+			const size_t consumed = ok ? cases[i].size : 0;
+			CHECK(cursor == window + consumed &&
+			      left == available - consumed &&
+			      address == start + consumed);
 			if (ok) {
-				CHECK(insn->id == cases[i].id && insn->size == n);
-				CHECK(!memcmp(insn->bytes, cases[i].bytes, n));
+				CHECK(insn->id == cases[i].id &&
+				      insn->size == consumed);
+				CHECK(!memcmp(insn->bytes, window, consumed));
+				for (size_t j = consumed;
+				     j < sizeof(insn->bytes); ++j)
+					CHECK(insn->bytes[j] == 0xa5);
 			}
 		}
 	}
