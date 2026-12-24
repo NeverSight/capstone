@@ -965,8 +965,6 @@ struct Field {
 	}
 };
 
-constexpr Field headField = { X86_WORD_BASE, 8 };
-constexpr Field indexField = { X86_WORD_SCALE, 8 };
 constexpr Field immediateField = { X86_WORD_IMMEDIATE, 8 };
 
 /// The fields a name or a member can follow from, the likely ones first.
@@ -1034,12 +1032,6 @@ struct Program {
 uint64_t seedOf(uint32_t root, Word word, unsigned round)
 {
 	return mix(mix(root, word), round);
-}
-
-/// The first bytes of the immediate as a table entry would see them.
-uint64_t rawOf(unsigned immediate)
-{
-	return immediate;
 }
 
 /// Infer the program of one structure and check it.
