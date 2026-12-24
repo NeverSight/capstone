@@ -1196,7 +1196,8 @@ Without a SIB, clear the whole SIB record including padding.
 
 In Linux x86-64 userspace builds with Clang 15+, select a copy of the
 same detail reader compiled for AVX2 and BMI2 only when both are
-available on the host. The selection runs on handle configuration, not
+available on the host. This includes the outlined reader for legacy and
+VEX prefixes. The selection runs on handle configuration, not
 for each instruction. It does not depend on the ISA of the input or
 change the scan and text readers.
 

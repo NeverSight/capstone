@@ -786,18 +786,14 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(cs_insn *insn, const uint8_t *code,
 X86_DEFINE_DECODERS(ID, X86_ID)
 X86_DEFINE_DECODERS(Text, X86_TEXT)
 X86_DEFINE_DECODERS(Detail, X86_DETAIL)
-#undef X86_DEFINE_DECODERS
 
 #ifdef X86_WORD_WIDE_DETAIL
-/* Inline the same reader with wider record stores and independent shifts.
- * Only the detail reader pays for the additional copy of the code. */
-__attribute__((target("avx2,bmi2"))) static bool
-X86_FUNCTION(wideDetail)(csh ud, const uint8_t **code, size_t *size,
-			 uint64_t *address, cs_insn *insn)
-{
-	return X86_FUNCTION(nextDetail)(ud, code, size, address, insn);
-}
+/* Keep the same target when a prefixed instruction takes the outlined path. */
+#pragma clang attribute push(__attribute__((target("avx2,bmi2"))), apply_to = function)
+X86_DEFINE_DECODERS(Wide, X86_DETAIL)
+#pragma clang attribute pop
 #endif
+#undef X86_DEFINE_DECODERS
 
 static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 {
@@ -806,7 +802,7 @@ static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 #ifdef X86_WORD_WIDE_DETAIL
 	if (handle->detail_opt && __builtin_cpu_supports("avx2") &&
 	    __builtin_cpu_supports("bmi2"))
-		return X86_FUNCTION(wideDetail);
+		return X86_FUNCTION(nextWide);
 #endif
 	return handle->detail_opt ? X86_FUNCTION(nextDetail) :
 				    X86_FUNCTION(nextText);
