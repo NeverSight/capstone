@@ -337,6 +337,16 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)
 	const unsigned major = bytes[3] >> 2;
 	if (major == 16 || major == 18)
 		return branch[major == 18][bytes[0] & 3];
+	/* DecoderTable32: DS-form LD, STD and LWA share decoder 157.
+	 * The two low bits select the instruction, not the displacement.
+	 * Leave updates, STQ and reserved forms to their own decoders. */
+	if (major == 58 || major == 62) {
+		const unsigned xo = bytes[0] & 3;
+		if (!xo)
+			return major == 58 ? PPC_LD : PPC_STD;
+		if (major == 58 && xo == 2)
+			return PPC_LWA;
+	}
 	return primary[major];
 }
 

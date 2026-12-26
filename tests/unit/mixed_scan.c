@@ -86,6 +86,16 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 						major << 26 | 0x03fffffc | low,
 						4);
 			}
+		/* Sweep every register pair and DS selector at both signed
+		 * displacement limits, including update and reserved forms. */
+		for (unsigned major = 58; major <= 62 && valid; major += 4)
+			for (unsigned pair = 0; pair < 1024 && valid; ++pair)
+				for (unsigned xo = 0; xo < 4 && valid; ++xo) {
+					const uint32_t word =
+						major << 26 | pair << 16 | xo;
+					valid = compare(h, word | 0x7ffc, 4) &&
+						compare(h, word | 0x8000, 4);
+				}
 	} else if (mode & CS_MODE_THUMB) {
 		sample = 0x2001;
 		/* Predicate and flag updates must advance together, even on IT. */
