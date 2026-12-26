@@ -14,7 +14,9 @@
 /* Capstone Disassembly Engine */
 /* By Nguyen Anh Quynh <aquynh@gmail.com>, 2013-2019 */
 
+#define CS_DEFINE_REGISTER_CLASSES
 #include "MCRegisterInfo.h"
+#undef CS_DEFINE_REGISTER_CLASSES
 
 /// DiffListIterator - Base iterator class that can traverse the
 /// differentially encoded register and regunit lists in DiffLists.
@@ -127,34 +129,6 @@ unsigned MCRegisterInfo_getSubReg(const MCRegisterInfo *RI, unsigned Reg,
 	}
 
 	return 0;
-}
-
-const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
-						  unsigned i)
-{
-	//assert(i < getNumRegClasses() && "Register Class ID out of range");
-	if (i >= RI->NumClasses)
-		return 0;
-	return &(RI->Classes[i]);
-}
-
-bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg)
-{
-	unsigned InByte = 0;
-	unsigned Byte = 0;
-
-	// Make sure that MCRegisterInfo_getRegClass didn't return 0
-	// (for calls to GETREGCLASS_CONTAIN0)
-	if (!c)
-		return false;
-
-	InByte = Reg % 8;
-	Byte = Reg / 8;
-
-	if (Byte >= c->RegSetSize)
-		return false;
-
-	return (c->RegSet[Byte] & (1 << InByte)) != 0;
 }
 
 unsigned MCRegisterClass_getRegister(const MCRegisterClass *c, unsigned RegNo)

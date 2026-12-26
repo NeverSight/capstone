@@ -8,6 +8,41 @@
 #if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
 				defined(RISCV_MIXED_UNCONDITIONAL_OPCODES) || \
 				defined(CAPSTONE_MIXED_NATIVE_OPERANDS))
+#if defined(CAPSTONE_RISCV_SCAN_COMPRESSED_UPPER) || \
+	defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
+static inline unsigned scanCompressedUpper(uint16_t word, unsigned rd)
+{
+	/* Keep x0 hints and reserved zero immediates in the decoder. */
+	if (!rd || !(word & 0x107c))
+		return 0;
+	return rd == 2 ? RISCV_C_ADDI16SP : RISCV_C_LUI;
+}
+#endif
+
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+/* Only the mixed base-mode scanner reaches these cases. Leave RV32 shift
+ * restrictions and all hints to the canonical decoder. */
+static inline unsigned scanCompressedExtra(uint16_t word, cs_mode mode,
+					    unsigned index, unsigned rd)
+{
+	const bool rv64 = RISCV_getFeatureBits(mode, RISCV_Feature64Bit);
+	if (index == 0x05) {
+		if (!rv64)
+			return RISCV_C_JAL;
+		return rd ? RISCV_C_ADDIW : 0;
+	}
+	if (index == 0x0d)
+		return scanCompressedUpper(word, rd);
+	if ((word & 0xec03) == 0x8801)
+		return RISCV_C_ANDI;
+	if (index == 0x02 && rd && (word & 0x107c) && rv64)
+		return RISCV_C_SLLI;
+	return 0;
+}
+#else
+#define scanCompressedExtra(word, mode, index, rd) 0
+#endif
+
 #ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
 /* The high half of each row is a nonzero-field test. Setting a field mask
  * for every row avoids a separate branch for the unconditional forms. */
@@ -39,8 +74,7 @@ static const uint32_t compressedScanRows[2][32] = {
 _Static_assert(INSTRUCTION_LIST_END <= UINT16_MAX,
 	       "compressed scan opcode fits its row");
 
-/* The shared scan row keeps the canonical decoder's register and immediate
- * restrictions. The two compound layouts inspect their individual fields. */
+/* Compound layouts need individual field checks after the row lookup. */
 static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 {
 	const unsigned index = ((word >> 13) << 2) | (word & 3);
@@ -57,11 +91,10 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 			return (word & 0x1000) ? RISCV_C_JALR : RISCV_C_JR;
 		return (word & 0x1000) ? RISCV_C_ADD : RISCV_C_MV;
 	}
-	return 0;
+	return scanCompressedExtra(word, mode, index, rd);
 }
 #else
-/* The ordinary decoder retains reserved immediates, zero-register hints
- * and encodings whose operation differs between RV32 and RV64. */
+/* The ordinary decoder retains reserved immediates and zero-register hints. */
 static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 {
 	const unsigned encoding = ((word >> 13) << 2) | (word & 3);
@@ -83,11 +116,7 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 		return RISCV_C_SWSP;
 #ifdef CAPSTONE_RISCV_SCAN_COMPRESSED_UPPER
 	case (3 << 2) | 1:
-		/* The six immediate bits must encode a nonzero value in both
-		 * forms. Keep x0 hints and reserved immediates in the decoder. */
-		if (!rd || !(word & 0x107c))
-			return 0;
-		return rd == 2 ? RISCV_C_ADDI16SP : RISCV_C_LUI;
+		return scanCompressedUpper(word, rd);
 #endif
 	case (2 << 2) | 1:
 		return rd ? RISCV_C_LI : 0;
@@ -118,7 +147,7 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
 			       RISCV_C_SDSP :
 			       0;
 	default:
-		return 0;
+		return scanCompressedExtra(word, mode, encoding, rd);
 	}
 }
 #endif

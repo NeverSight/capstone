@@ -152,6 +152,7 @@ typedef enum cs_mode {
 	// X86
 	/// x86 Intel specific quirks:
 	/// - Ignore 66-prefix near Jcc in 64-bit mode.
+	/// - Decode UD0 as 0F FF /r; default and AMD stop at the opcode.
 	CS_MODE_X86_INTEL = 1 << 4,
 	/// x86 AMD specific quirks:
 	/// - Honor 66-prefix near Jcc in 64-bit mode, unless REX.W overrides it.

@@ -1038,7 +1038,7 @@ static bool check_segments(csh handle, cs_mode mode)
 	return ok;
 }
 
-struct ud1_case {
+struct ud_case {
 	cs_mode mode;
 	uint8_t bytes[16];
 	size_t size;
@@ -1548,8 +1548,9 @@ static bool check_intel_operand_access(void)
 	return ok;
 }
 
-static bool check_ud1(csh handle, const struct ud1_case *test, unsigned syntax,
-		      bool detail, bool text)
+static bool check_ud_operands(csh handle, const struct ud_case *test,
+			      unsigned syntax, bool detail, bool text,
+			      unsigned id)
 {
 	bool ok = true;
 	cs_insn *insn = NULL;
@@ -1558,14 +1559,17 @@ static bool check_ud1(csh handle, const struct ud1_case *test, unsigned syntax,
 		ok &= decode(handle, test->bytes, n, X86_INS_INVALID, 0);
 	memcpy(stream, test->bytes, test->size);
 	stream[test->size] = 0x90;
-	ok &= decode(handle, stream, test->size + 1, X86_INS_UD1, test->size);
+	ok &= decode(handle, stream, test->size + 1, id, test->size);
 	size_t count =
 		cs_disasm(handle, stream, test->size + 1, 0x1000, 0, &insn);
-	ok &= count == 2 && insn[0].id == X86_INS_UD1 &&
+	ok &= count == 2 && insn[0].id == id &&
 	      insn[1].id == X86_INS_NOP &&
 	      insn[1].address == 0x1000 + test->size;
 	if (count && detail && text && !cs_support(CS_SUPPORT_DIET)) {
 		const cs_x86 *x = &insn[0].detail->x86;
+		const unsigned opcode = id == X86_INS_UD1 ? 0xb9 : 0xff;
+		ok &= x->rex2 ? x->opcode[0] == opcode && !x->opcode[1] :
+				x->opcode[0] == 0x0f && x->opcode[1] == opcode;
 		bool memory = (test->bytes[test->modrm_offset] >> 6) != 3;
 		unsigned first = syntax == CS_OPT_SYNTAX_ATT ? 1 : 0;
 		const cs_x86_op *reg = &x->operands[first];
@@ -1596,15 +1600,50 @@ static bool check_ud1(csh handle, const struct ud1_case *test, unsigned syntax,
 					     &read_count, writes,
 					     &write_count) == CS_ERR_OK &&
 			      read_count > 0 && write_count == 0 &&
-			      strcmp(insn[0].mnemonic, "ud1") == 0 &&
+			      strcmp(insn[0].mnemonic,
+				     id == X86_INS_UD1 ? "ud1" : "ud0") == 0 &&
 			      insn[0].op_str[0] != '\0';
 		}
 	}
 	cs_free(insn, count);
 	if (!ok)
 		fprintf(stderr,
-			"UD1 detail/boundary: mode=%u size=%zu syntax=%u detail=%d text=%d\n",
+			"UD detail/boundary: mode=%u size=%zu syntax=%u detail=%d text=%d\n",
 			(unsigned)test->mode, test->size, syntax, detail, text);
+	return ok;
+}
+
+static bool check_ud0_profiles(csh handle, cs_mode mode, unsigned syntax,
+			       bool detail, bool text,
+			       const struct ud_case *cases, size_t count)
+{
+	bool ok = true;
+	const uint8_t stream[] = { 0x0f, 0xff, 0x31, 0x90 };
+	const uint8_t locked[] = { 0xf0, 0x0f, 0xff, 0xc0 };
+	InternalInstruction raw = { 0 };
+	ok &= !decodeInstructionScan(&raw, stream, sizeof(stream),
+				     mode | CS_MODE_X86_INTEL, NULL, NULL) &&
+	      raw.instructionID == X86_UD0 && raw.length == 3 &&
+	      raw.consumedModRM && raw.operands[0].type == TYPE_R32 &&
+	      raw.operands[1].type == TYPE_M;
+	ok &= decode(handle, stream, sizeof(stream), X86_INS_UD0, 2);
+	ok &= cs_option(handle, CS_OPT_MODE, mode | CS_MODE_X86_INTEL) ==
+	      CS_ERR_OK;
+	ok &= decode(handle, stream, sizeof(stream), X86_INS_UD0, 3);
+	ok &= decode(handle, locked, sizeof(locked), X86_INS_INVALID, 0);
+	for (size_t i = 0; i < count; ++i) {
+		if (cases[i].mode != mode)
+			continue;
+		struct ud_case test = cases[i];
+		test.bytes[test.modrm_offset - 1] = 0xff;
+		ok &= check_ud_operands(handle, &test, syntax, detail, text,
+					X86_INS_UD0);
+	}
+	ok &= cs_option(handle, CS_OPT_MODE, mode | CS_MODE_X86_AMD) ==
+	      CS_ERR_OK;
+	ok &= decode(handle, stream, sizeof(stream), X86_INS_UD0, 2);
+	ok &= cs_option(handle, CS_OPT_MODE, mode) == CS_ERR_OK;
+	ok &= decode(handle, stream, sizeof(stream), X86_INS_UD0, 2);
 	return ok;
 }
 
@@ -1612,7 +1651,7 @@ int main(void)
 {
 	/* UD1's encoded operands are r32/rm32 even with 66 or REX.W.  The
 	 * address-size prefix still selects the complete addressing extent. */
-	static const struct ud1_case ud1[] = {
+	static const struct ud_case ud1[] = {
 		{ CS_MODE_16,
 		  { 0x0f, 0xb9, 0xc1 },
 		  3,
@@ -1942,10 +1981,15 @@ int main(void)
 					     i < sizeof(ud1) / sizeof(ud1[0]);
 					     ++i)
 						if (ud1[i].mode == modes[m])
-							ok &= check_ud1(
+							ok &= check_ud_operands(
 								handle, &ud1[i],
 								syntaxes[s],
-								detail, text);
+								detail, text,
+								X86_INS_UD1);
+					ok &= check_ud0_profiles(
+						handle, modes[m], syntaxes[s],
+						detail, text, ud1,
+						sizeof(ud1) / sizeof(ud1[0]));
 					uint8_t maximum[16];
 					memset(maximum, 0x66, sizeof(maximum));
 					maximum[14] = 0xc3;

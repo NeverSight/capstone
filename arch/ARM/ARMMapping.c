@@ -898,6 +898,19 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 			return cond == 14 ? ARM_BL : ARM_BL_pred;
 		return ARM_Bcc;
 	}
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* Integer imm12 offset loads and stores (I=0, P=1, W=0).
+	 * U changes only the displacement sign. PC operands and the
+	 * unconditional extension space still require the decoder. */
+	if (cond != 15 && (code[3] & 15) == 5 && !(code[2] & 0x20) &&
+	    (code[2] & 15) != 15 && (code[1] >> 4) != 15) {
+		static const uint16_t transfer[2][2] = {
+			{ ARM_STRi12, ARM_LDRi12 },
+			{ ARM_STRBi12, ARM_LDRBi12 },
+		};
+		return transfer[code[2] >> 6 & 1][code[2] >> 4 & 1];
+	}
+#endif
 	/* A32 data-processing immediates have no register-shift encoding.
 	 * Keep reserved condition codes, PC operands and malformed aliases
 	 * on the full decoder, which also records soft failures. */
@@ -928,21 +941,53 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 #if defined(ARM_MIXED_A32_SCAN) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 static inline unsigned thumbScanOpcode(const uint8_t *code)
 {
-	static const uint16_t opcodes[32]
+	/* The low byte contains operands only for these halfwords.
+	 * Leave the 0xDE/0xDF exception encodings to the full decoder. */
+#define THUMB_PAIR(op) op, op
+#define THUMB_ROW(op) op, op, op, op, op, op, op, op
+	static const uint16_t opcodes[256]
 #ifdef ARM_MIXED_A32_SCAN
 		__attribute__((section(".cs_thumb_mixed_scan_rodata")))
 #endif
 		= {
-		[0x04] = ARM_tMOVi8, [0x05] = ARM_tCMPi8,
-		[0x06] = ARM_tADDi8, [0x07] = ARM_tSUBi8,
-		[0x09] = ARM_tLDRpci,
-		[0x0c] = ARM_tSTRi, [0x0d] = ARM_tLDRi,
-		[0x0e] = ARM_tSTRBi, [0x0f] = ARM_tLDRBi,
-		[0x10] = ARM_tSTRHi, [0x11] = ARM_tLDRHi,
-		[0x12] = ARM_tSTRspi, [0x13] = ARM_tLDRspi,
-		[0x14] = ARM_tADR, [0x15] = ARM_tADDrSPi, [0x1c] = ARM_tB,
+		[0x08] = THUMB_ROW(ARM_tLSRri),
+		[0x10] = THUMB_ROW(ARM_tASRri),
+		[0x18] = THUMB_PAIR(ARM_tADDrr),
+		[0x1a] = THUMB_PAIR(ARM_tSUBrr),
+		[0x1c] = THUMB_PAIR(ARM_tADDi3),
+		[0x1e] = THUMB_PAIR(ARM_tSUBi3),
+		[0x20] = THUMB_ROW(ARM_tMOVi8),
+		[0x28] = THUMB_ROW(ARM_tCMPi8),
+		[0x30] = THUMB_ROW(ARM_tADDi8),
+		[0x38] = THUMB_ROW(ARM_tSUBi8),
+		[0x48] = THUMB_ROW(ARM_tLDRpci),
+		[0x50] = THUMB_PAIR(ARM_tSTRr),
+		[0x52] = THUMB_PAIR(ARM_tSTRHr),
+		[0x54] = THUMB_PAIR(ARM_tSTRBr),
+		[0x56] = THUMB_PAIR(ARM_tLDRSB),
+		[0x58] = THUMB_PAIR(ARM_tLDRr),
+		[0x5a] = THUMB_PAIR(ARM_tLDRHr),
+		[0x5c] = THUMB_PAIR(ARM_tLDRBr),
+		[0x5e] = THUMB_PAIR(ARM_tLDRSH),
+		[0x60] = THUMB_ROW(ARM_tSTRi),
+		[0x68] = THUMB_ROW(ARM_tLDRi),
+		[0x70] = THUMB_ROW(ARM_tSTRBi),
+		[0x78] = THUMB_ROW(ARM_tLDRBi),
+		[0x80] = THUMB_ROW(ARM_tSTRHi),
+		[0x88] = THUMB_ROW(ARM_tLDRHi),
+		[0x90] = THUMB_ROW(ARM_tSTRspi),
+		[0x98] = THUMB_ROW(ARM_tLDRspi),
+		[0xa0] = THUMB_ROW(ARM_tADR),
+		[0xa8] = THUMB_ROW(ARM_tADDrSPi),
+		[0xd0] = THUMB_ROW(ARM_tBcc),
+		[0xd8] = THUMB_PAIR(ARM_tBcc),
+		[0xda] = THUMB_PAIR(ARM_tBcc),
+		[0xdc] = THUMB_PAIR(ARM_tBcc),
+		[0xe0] = THUMB_ROW(ARM_tB),
 	};
-	return opcodes[code[1] >> 3];
+#undef THUMB_ROW
+#undef THUMB_PAIR
+	return opcodes[code[1]];
 }
 #endif
 

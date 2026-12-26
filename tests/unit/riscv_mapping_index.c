@@ -63,6 +63,38 @@ static bool check_id(cs_struct *handle, unsigned id)
 }
 
 #ifndef CAPSTONE_DIET
+/* An alias ID must not survive the next ordinary instruction. */
+static bool check_alias_reuse(csh handle)
+{
+	static const uint8_t bytes[] = {
+		0x13, 0x00, 0x00, 0x00, /* nop */
+		0x33, 0x05, 0xb5, 0x00, /* add a0, a0, a1 */
+	};
+	for (unsigned pass = 0; pass < 2; ++pass) {
+		if (cs_option(handle, CS_OPT_DETAIL,
+			      pass ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK)
+			return false;
+		cs_insn *insn = cs_malloc(handle);
+		if (!insn)
+			return false;
+		const uint8_t *p = bytes;
+		size_t n = sizeof(bytes);
+		uint64_t pc = 0;
+		const bool ok =
+			cs_disasm_iter(handle, &p, &n, &pc, insn) &&
+			insn->is_alias && insn->alias_id == RISCV_INS_ALIAS_NOP &&
+			cs_disasm_iter(handle, &p, &n, &pc, insn) &&
+			!insn->is_alias && !insn->alias_id &&
+			insn->id == RISCV_INS_ADD &&
+			(!pass || (insn->detail &&
+				   insn->detail->riscv.op_count == 3));
+		cs_free(insn, 1);
+		if (!ok)
+			return false;
+	}
+	return cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) == CS_ERR_OK;
+}
+
 static bool check_alias_names(void)
 {
 	static const name_map names[] = {
@@ -122,6 +154,13 @@ int main(void)
 				error);
 			return 1;
 		}
+#ifndef CAPSTONE_DIET
+		if (!check_alias_reuse(handle)) {
+			fprintf(stderr, "RISC-V iterator alias state differs\n");
+			cs_close(&handle);
+			return 1;
+		}
+#endif
 		for (unsigned id = 0; id <= UINT16_MAX; ++id) {
 			if (!check_id((cs_struct *)(uintptr_t)handle, id)) {
 				cs_close(&handle);

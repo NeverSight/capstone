@@ -1167,39 +1167,20 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
 #endif
 	MCInst mci;
 #ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
-	const bool constructed = handle->arch != CS_ARCH_X86 &&
-				 MCInst_UsesConstructedOperands(handle);
-	/* With built-in callbacks and no output, proven leaves need no
-	 * MCInst, implicit operands or printer. A miss must still execute
-	 * the normal decoder, including its failure and predicate handling. */
-	if (constructed && handle->no_text && !handle->detail_opt &&
-	    !insn->detail) {
-		uint16_t length = 4;
-		unsigned id = 0;
-		switch (handle->arch) {
-		case CS_ARCH_ARM:
-			id = ARM_scanID(handle, code, size, &length);
-			break;
-		case CS_ARCH_AARCH64:
-			if (size >= 4 && handle->mode == CS_MODE_ARM)
-				id = AArch64_scanID(code);
-			break;
-		case CS_ARCH_PPC:
-			if (size >= 4 && handle->mode == CS_MODE_64)
-				id = PPC_scanID(code);
-			break;
-		case CS_ARCH_RISCV:
-			id = RISCV_scanID(handle, code, size, &length);
-			break;
-		default:
-			break;
-		}
-		if (id) {
-			*insn_size = insn->size = length;
-			insn->id = id;
-			fill_insn_without_text(insn, 0, code, true);
-			return true;
-		}
+	uint16_t length = 4;
+	const unsigned id =
+		handle->arch == CS_ARCH_X86 ?
+			CS_MIXED_FULL_INIT :
+			MCInst_MixedScan(handle, code, size, &length,
+					 handle->no_text &&
+						 !handle->detail_opt &&
+						 !insn->detail);
+	const bool constructed = id != CS_MIXED_FULL_INIT;
+	if (constructed && id) {
+		*insn_size = insn->size = length;
+		insn->id = id;
+		fill_insn_without_text(insn, 0, code, true);
+		return true;
 	}
 #endif
 #ifdef CAPSTONE_HAS_X86

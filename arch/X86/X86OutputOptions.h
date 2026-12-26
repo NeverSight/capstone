@@ -35,6 +35,14 @@ CAPSTONE_INTERNAL bool X86_writeAdmittedEvexRegisters(const uint8_t *code,
 						      cs_insn *insn,
 						      uint16_t *insn_size);
 
+/* Same admission, but with a memory ModR/M. The memory reader still
+ * checks its entire addressing and immediate extent. */
+#ifdef CS_X86_WORD_EVEX
+CAPSTONE_INTERNAL bool X86_writeAdmittedEvexMemory(const uint8_t *code,
+						   size_t size, cs_insn *insn,
+						   uint16_t *insn_size);
+#endif
+
 /* Called after the static i386 memory writer declines the encoding. */
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
 X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,

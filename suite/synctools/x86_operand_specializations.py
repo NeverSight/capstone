@@ -380,10 +380,10 @@ def emit_scan(suffix):
     return "\n".join(lines)
 
 
-def ud1_opcode(suffix):
+def ud_opcode(suffix, name):
     return int(
         re.search(
-            r"X86_UD1\s*=\s*(\d+)", (X86 / f"X86GenInstrInfo{suffix}.inc").read_text()
+            rf"X86_{name}\s*=\s*(\d+)", (X86 / f"X86GenInstrInfo{suffix}.inc").read_text()
         )[1]
     )
 
@@ -604,7 +604,7 @@ def legacy_terminal_model(suffix, *, public=False, contexts_to_project=TERMINAL_
             for i, shape in selected.items()
             if tuple(read_operand_calls(shape[0], materialize=False)) in existing_reads
         }
-    ud1 = ud1_opcode(suffix)
+    ud_opcodes = (ud_opcode(suffix, "UD0"), ud_opcode(suffix, "UD1"))
     groups = {}
     public_reader_shapes = {}
     terminals = [(0, 0, 0)]
@@ -708,8 +708,8 @@ def legacy_terminal_model(suffix, *, public=False, contexts_to_project=TERMINAL_
                         for a, b in zip(uids, other_uids)
                     )
                 if (
-                    # UD1 overrides its generated descriptor at runtime.
-                    ud1 in uids
+                    # UD1 and the full UD0 profile have runtime operands.
+                    any(uid in uids for uid in ud_opcodes)
                     or not any(uids)
                     or any(uid and specifiers[uid] not in selected for uid in uids)
                 ):
@@ -1157,7 +1157,19 @@ def emit_terminal(suffix):
     public_groups, public_terminals, public_rows, public_counts, _, _ = (
         legacy_terminal_model(suffix, public=True)
     )
+    # Select the actual r32/rm32 descriptors, including in reduced builds.
+    # The imported UD rows themselves have no operand descriptors.
+    sets = read_sets(
+        X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True
+    )
+    ud_reg, ud_mem = (
+        sets.index((("ENCODING_REG", "TYPE_R32"), ("ENCODING_RM", kind)))
+        for kind in ("TYPE_R32", "TYPE_M")
+    )
     lines = [
+        f"static const struct InstructionSpecifier x86UDReg = {{ {ud_reg} }};",
+        f"static const struct InstructionSpecifier x86UDMem = {{ {ud_mem} }};",
+        "",
         f"/* {len(terminals)} raw terminals, {len(groups)} raw handlers; selected opcodes {selected_counts}. */",
         f"/* {len(public_terminals)} public terminals, {len(public_groups)} public handlers; selected opcodes {public_counts}. */",
         f"#define X86_TERMINAL_INDEXED UINT64_C(0x{TERMINAL_INDEXED:x})",
@@ -1772,7 +1784,7 @@ def emit_vex_scan(suffix, public_plans=False, pe32=False):
             | (int(has_vvvv) << 3)
             | (patterns[immediates] << 4)
         )
-    ud1 = ud1_opcode(suffix)
+    ud1 = ud_opcode(suffix, "UD1")
     flags[ud1] = 0
     tables.require(all(0 <= f <= 255 for f in flags), "VEX scan flags exceed a byte")
     mapping = public_instruction_ids(suffix)
@@ -1821,7 +1833,7 @@ def emit_writemask_opcodes(suffix):
         for index in specifiers
     ]
     # UD1 uses hand-written operands instead of its generated descriptor.
-    masked[ud1_opcode(suffix)] = False
+    masked[ud_opcode(suffix, "UD1")] = False
     if not any(masked):
         return (
             "static inline bool x86HasWritemaskOperand(unsigned opcode)\n"

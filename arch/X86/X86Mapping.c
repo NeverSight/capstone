@@ -11964,12 +11964,11 @@ static const insn_op insn_ops[] = {
 const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
 				 uint64_t *eflags)
 {
-	/* Match the explicit UD1 descriptor in readOperands, including reduce
-	 * builds whose generated access table has no operands for UD1. */
-	static const uint8_t ud1_access[] = { CS_AC_READ, CS_AC_READ, 0 };
-	if (id == X86_UD1) {
+	/* Match the runtime UD operands, including reduced builds. */
+	static const uint8_t ud_access[] = { CS_AC_READ, CS_AC_READ, 0 };
+	if (id == X86_UD1 || id == X86_UD0) {
 		*eflags = 0;
-		return ud1_access;
+		return ud_access;
 	}
 	unsigned int i, public_id;
 #ifdef X86_CACHED_OPERAND_ACCESS
