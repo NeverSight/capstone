@@ -1252,7 +1252,12 @@ AVX-512VL and BMI2, a 32- or 64-bit scan can store just the decoded bytes
 with a 128-bit masked store. A reused instruction keeps its previous bytes
 past the new length. With AVX2 and BMI2 but without masked
 stores, both scans can use the existing byte merge. The 64-bit reader
-selects the primary and escaped opcode maps separately in this case. Short inputs and misses use the existing reader.
+selects the primary and escaped opcode maps separately in this case.
+Short inputs and misses use the existing reader.
+For these x86-64 scans the generator indexes prefixed banks directly
+by the low four bits of the REX byte. The unprefixed bank is last.
+This removes an addition before the plan lookup. Other targets retain
+their existing bank order.
 
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
@@ -1568,7 +1573,9 @@ the operand is tied. The mixed mapper inlines the same bounded slot
 accessor as the standalone function. It starts a fresh group list with
 the first two distinct nonzero entries, keeping the general deduplicating
 append for longer lists and instruction-specific groups. The mixed Release RISC-V
-printer also uses checked inline copies for local compressed expansions.
+printer inlines the generated expansion and the checked operand copies
+into its local MCInst. This keeps the expansion and consumption of the
+same operands in one function.
 It sees the normal register-class lookup and membership checks inline so
 that repeated checks on a shared operand can be eliminated.
 As in the dedicated printer, a two-character GPR name goes through the
@@ -1584,6 +1591,8 @@ little-endian A64 immediates (including integer STR/LDR with unsigned
 scaled offsets), A32 branches and immediates, and Thumb halfwords
 outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
 non-update integer D-form loads/stores and branches selected by AA/LK.
+In DS form, only the LD, STD and LWA leaves with the corresponding low
+two bits are unconditional. Update forms and STQ stay in the decoder.
 Base RV32 and RV64 use generated unconditional rows and, with C enabled,
 the compressed scan rules. The mixed scanner distinguishes C.JAL from
 C.ADDIW by XLEN, and C.ADDI16SP from C.LUI by the destination. It also
