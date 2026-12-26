@@ -888,8 +888,15 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 #else
 		/* On SSE2 hosts selecting first also avoids spilling two
 		 * candidate lengths and the iterator pointers in PE32. */
+#if X86_WIDE && defined(X86_MASKED)
+		/* REX 40..4F select banks 0..15 directly; bank 16 has
+		 * no prefix. No increment on the opcode-to-length path. */
+		const unsigned base =
+			WORD_CHOICE(rex) ? (first & 15) * 512 : 16 * 512;
+#else
 		const unsigned base =
 			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
+#endif
 		/* An explicit escape test gives both loads constant shifts.
 		 * Keep the branchless plan for hosts sensitive to mixed maps. */
 		uint32_t plan, modrm;

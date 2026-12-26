@@ -6,6 +6,7 @@
 
 #include "../../arch/X86/X86WordTemplate.h"
 #include "../../include/capstone/capstone.h"
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include "template_tables.h"
@@ -155,6 +156,9 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 				die("oversized REX scan plan");
 			total[i] += 1u << 3;
 		}
+		// Number the prefixed banks by the low nibble of REX.
+		// The unprefixed bank is the only one without the extra byte.
+		std::rotate(total.begin(), total.begin() + 512, total.end());
 		out.directive("#ifdef X86_MASKED");
 		out.integers("uint32_t", "primary", total);
 		out.directive("#else");
