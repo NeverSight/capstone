@@ -383,7 +383,7 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
     # Reuse the checked compressed expansion, alias and GPR paths without
     # enabling the single-backend decoder assumptions.
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_INLINE_REGISTER_CLASSES;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
     set(capstone_storage_source MCInstStorage.c)
 endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
