@@ -1039,7 +1039,16 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
 #endif
 		SStream_trimls(OS);
 	// Copy only decoded instruction bytes before the postprinter observes them.
-	uint16_t copy_size = copy_insn_bytes(insn, code, false);
+	uint16_t copy_size;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* A fixed-width instruction needs only one copy: the generic
+	 * four-byte head and tail would have identical addresses. */
+	if (insn->size == 4) {
+		memcpy(insn->bytes, code, 4);
+		copy_size = 4;
+	} else
+#endif
+		copy_size = copy_insn_bytes(insn, code, false);
 	insn->op_str[0] = '\0';
 	insn->size = copy_size;
 

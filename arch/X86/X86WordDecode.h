@@ -193,13 +193,15 @@ opcode:
 
 /* Split a bare VEX prefix. With a direct output request, publish a row
  * only for choices which can use the ordinary fixed-size writer. */
-WORD_INLINE bool
-X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables, const uint8_t *code,
-			x86_word_parts *parts, x86_word_encoding *encoding,
-			const x86_word_row **direct, uint16_t *choice_out)
+WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
+					 const uint8_t *code,
+					 x86_word_parts *parts,
+					 x86_word_encoding *encoding,
+					 const x86_word_row **direct,
+					 uint16_t *choice_out, bool three)
 {
-	const uint32_t three = code[0] == 0xc4, at = 2 + three;
-	/* Those of C4, which has them complemented. */
+	const uint32_t at = 2 + three;
+	/* Supply the implied map and complemented extension bits of C5. */
 	const uint32_t second = three ? code[1] : (code[1] & 0x80) | 0x61,
 		       third = three ? code[2] : code[1] & 0x7f,
 		       map = second & 31;
@@ -708,7 +710,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (code[0] == 0xc4 || code[0] == 0xc5) {
 		if (!X86_FUNCTION(parse_vex)(tables, code, &parts, &encoding,
-					     NULL, NULL))
+					     NULL, NULL, code[0] == 0xc4))
 			return false;
 	} else if (!X86_FUNCTION(parse_prefixed)(tables, code, &parts,
 						 &encoding))
@@ -1002,9 +1004,16 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				parse)(tables, at, &parts, &encoding, output, \
 				       &choice); \
 			if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4) { \
-				X86_FUNCTION(parse_vex) \
-				(tables, at, &parts, &encoding, &row, \
-				 &choice); \
+				/* Keep opcode and ModR/M offsets constant. */ \
+				if (at[0] == 0xc4) { \
+					X86_FUNCTION(parse_vex) \
+					(tables, at, &parts, &encoding, &row, \
+					 &choice, true); \
+				} else { \
+					X86_FUNCTION(parse_vex) \
+					(tables, at, &parts, &encoding, &row, \
+					 &choice, false); \
+				} \
 				if ((choice & \
 				     (X86_ROW_NO_SLOTS | X86_ROW_SHORT)) == \
 				    X86_VEX_MEMORY_PAIR) { \

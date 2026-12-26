@@ -1161,7 +1161,10 @@ An allocation hook could change the formatter during printing. In that case
 the full buffer must already be clear. Splitting a finished string without
 a postprinter skips leading spaces and tabs in place and reads through the
 first NUL, since alias rewrites can leave the cursor past the visible text.
-The shared stream API and public output-array clearing are unchanged.
+In the eight-backend reader, a four-byte instruction needs only a single
+copy before a postprinter can inspect the public bytes. Other lengths
+retain the bounded head and tail copies. The shared stream API and
+public output-array clearing are unchanged.
 
 ### x86 iterator templates
 
@@ -1198,7 +1201,9 @@ must take the full parser for detail. Never infer output validity from
 a scan ID. The generator checks every mask against all 256 choices and
 rejects trees or guards that depend on SIB-varying bits or the deferred
 immediate. The 0F C2 predicate and group 3 still use the full parser.
-In 64-bit mode a separate VEX **output** projection covers map, opcode,
+The direct 64-bit output path selects the C4 or C5 prefix length before
+reading the opcode and ModR/M. Both use the same VEX parser and guards;
+C5 implies the 0F map. A separate VEX **output** projection covers map, opcode,
 W, L, pp and memory/register form. Only choices that select the same
 checked, fixed-size row for every vvvv, or that accept only encoded
 vvvv=1111 for direct output, may bypass the tree. Dynamic register and
