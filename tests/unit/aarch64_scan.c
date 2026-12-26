@@ -96,8 +96,22 @@ static bool check_mode(cs_mode mode)
 		0xb17fffe0,
 		0xd1000000,
 		0xf17fffff,
+		/* STR/LDR imm12, both register extremes. */
+		0x390003ff,
+		0x397fffff,
+		0x793fffff,
+		0x79400000,
+		0xb93fffff,
+		0xb94003ff,
+		0xf9000000,
+		0xf97fffff,
 	};
 	static const uint32_t others[] = {
+		/* PRFM, LDRSW, SIMD and unscaled offsets must fall back. */
+		0xf9800000,
+		0xb9800000,
+		0x3d400000,
+		0xf8400000,
 		/* BC.cond and adjacent non-B.cond encodings must fall back. */
 		0x54000010,
 		0x54ffffff,
