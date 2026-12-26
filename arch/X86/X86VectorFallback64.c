@@ -54,6 +54,16 @@ extern CAPSTONE_INTERNAL __typeof__(evex_shift_rows) X86_evex_shift_rows
 #endif
 
 #include "X86GenSimpleOutput.inc"
+
+#ifdef CS_X86_WORD_EVEX
+bool X86_writeAdmittedEvexMemory(const uint8_t *code, size_t size,
+				 cs_insn *insn, uint16_t *insn_size)
+{
+	return X86_writeEvexMemoryDispatch(code, size, insn, insn_size,
+					   x86_simple_registers[3]);
+}
+#endif
+
 #if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
 #include "X86VexBaseMemory.h"
 #endif

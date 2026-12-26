@@ -104,7 +104,14 @@ writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 #endif
 	if (insn->detail) {
 		cs_detail *d = insn->detail;
+#if defined(X86_VECTOR_TOKENS_ONLY) && defined(__clang__) && \
+	__clang_major__ >= 16
+		/* Keep the decoded operands live across the fixed-size clear. */
+		__builtin_memset_inline(
+			d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+#else
 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+#endif
 		memcpy(d->groups, row->groups, sizeof(row->groups));
 		d->groups_count = row->group_count;
 		cs_x86 *x = &d->x86;

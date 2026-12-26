@@ -678,11 +678,14 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 #ifdef CS_X86_WORD_EVEX
 		/* nextDetail checked live output options and hooks before
 		 * dispatch. Pass the real extent, not the padding. */
-		if (output == X86_DETAIL && size >= 6 && code[5] >= 0xc0 &&
+		if (output == X86_DETAIL && size >= 6 &&
 		    X86_plainEvexMap(code)) {
 			uint16_t length;
-			if (X86_writeAdmittedEvexRegisters(code, size, insn,
-							   &length)) {
+			if (code[5] >= 0xc0 ?
+				    X86_writeAdmittedEvexRegisters(
+					    code, size, insn, &length) :
+				    X86_writeAdmittedEvexMemory(
+					    code, size, insn, &length)) {
 				insn->address = address;
 				return true;
 			}

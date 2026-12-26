@@ -777,7 +777,8 @@ if(CAPSTONE_X86_SUPPORT)
         if(capstone_mixed_native)
             list(APPEND SOURCES_X86 arch/X86/X86PublicScan.c)
             set_property(SOURCE arch/X86/X86WordDecoder.c arch/X86/X86PublicScan.c
-                arch/X86/X86Mapping.c APPEND PROPERTY COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
+                arch/X86/X86Mapping.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
+                COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
             set_property(SOURCE arch/X86/X86PlainEvexOutput.c APPEND PROPERTY
                 COMPILE_DEFINITIONS X86_VECTOR_TOKENS_ONLY)
         endif()

@@ -1306,7 +1306,11 @@ The writer still checks map, prefix, reserved sources, operand order and
 immediate extent. It uses the generated vector register tokens for both
 text and operand IDs. The masked-move and ordinary fallback callers check
 the same live options before invoking it. AT&T keeps its own admission
-and rounding rules.
+and rounding rules. For bare EVEX memory detail the mixed Intel reader
+passes the original byte count to the existing memory dispatcher. Register
+extracts use the narrow-destination reader after a uniform-width lookup
+miss. Both paths retain the extension exclusions, and a declined record
+still goes to the ordinary iterator without advancing the cursor.
 
 Generate tables from a **separate ordinary build**. The generator queries
 that build for operand images and text fragments, and shares the runtime

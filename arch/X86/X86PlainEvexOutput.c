@@ -14,6 +14,7 @@
 #include "X86OutputOptions.h"
 #include "X86SimpleOutput.h"
 #ifdef X86_VECTOR_TOKENS_ONLY
+#include "X86EvexAdmission.h"
 #define X86_VECTOR_REGISTER_TOKENS
 #include "X86GenVectorOutput.inc"
 #endif
