@@ -864,31 +864,27 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 		if (split_map)
 			return X86_FUNCTION(primary_parallel)(bytes, result);
 #endif
-		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
 		const uint32_t *plans = X86_WIDE ? x86_scan64.primary :
 						   x86_scan32.primary;
 		const uint16_t *ids = X86_WIDE ? x86_scan64.ids :
 						 x86_scan32.ids;
+#if !X86_WIDE
+		/* The unprefixed plan and its address length depend only on
+		 * the low word and SIB bits. Replace both on a 0F escape. */
+		uint32_t plan = plans[first & 255];
+		uint32_t modrm = first >> 8;
+		length = ((plan >> 3) & 15) + (plan & lengths[modrm & 2047]);
+		if (WORD_UNLIKELY((first & 255) == 0x0f)) {
+			plan = plans[256 + (first >> 8 & 255)];
+			modrm = first >> 16;
+			length = ((plan >> 3) & 15) +
+				 (plan & lengths[modrm & 2047]);
+		}
+#else
+		const bool rex = (first & 0xf0) == 0x40;
 		bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
 		const bool escaped = (bytes & 255) == 0x0f;
-#if !X86_WIDE && !defined(WORD_SSE2)
-		/* No REX: both opcode and addressing positions are known.
-		 * Compute both candidate lengths before selecting the next
-		 * cursor. The ID still uses a single lookup. */
-		const uint32_t a = plans[first & 255];
-		const uint32_t b = plans[256 + (first >> 8 & 255)];
-		const uint32_t short_addr = lengths[first >> 8 & 2047];
-		const uint32_t long_addr = lengths[first >> 16 & 2047];
-		const uint32_t modrm = WORD_CHOICE(escaped) ? first >> 16 :
-							      first >> 8;
-		const uint32_t plan = WORD_CHOICE(escaped) ? b : a;
-		const uint32_t short_len = ((a >> 3) & 15) + (a & short_addr);
-		const uint32_t long_len = ((b >> 3) & 15) + (b & long_addr);
-		length = WORD_CHOICE(escaped) ? long_len : short_len;
-#else
-		/* On SSE2 hosts selecting first also avoids spilling two
-		 * candidate lengths and the iterator pointers in PE32. */
-#if X86_WIDE && defined(X86_MASKED)
+#ifdef X86_MASKED
 		/* REX 40..4F select banks 0..15 directly; bank 16 has
 		 * no prefix. No increment on the opcode-to-length path. */
 		const unsigned base =
@@ -1068,7 +1064,7 @@ X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 #pragma clang attribute pop
 #endif
 #ifdef X86_MASKED
-X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, !X86_WIDE)
+X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, false)
 #if X86_WIDE
 X86_MASKED X86_DEFINE_NEXT(SplitMap, X86_ID, ID, true, true)
 #endif

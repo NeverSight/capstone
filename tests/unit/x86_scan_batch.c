@@ -176,7 +176,7 @@ static bool check_public_ids(csh handle, cs_insn *insn, size_t mode_index)
 
 /* A full scan window can use the primary plan. Give the same reader
  * a short window to check the length, public ID and cursor independently. */
-static bool check_rex_windows(csh handle, cs_insn *insn)
+static bool check_primary_windows(csh handle, cs_insn *insn, bool wide)
 {
 	static const uint8_t forms[][4] = {
 		{ 0x90 },
@@ -186,11 +186,13 @@ static bool check_rex_windows(csh handle, cs_insn *insn)
 		{ 0x8b, 0x84, 0x24 },
 		{ 0xff, 0xd0 },
 		{ 0x0f, 0x45, 0xc1 },
+		{ 0x0f, 0x85 },
+		{ 0x0f, 0xb6, 0x04, 0x25 },
 		{ 0x0f, 0x1f, 0x84, 0x24 },
 		{ 0x0f, 0x1a, 0x00 },
 		{ 0x0f, 0x1b, 0x00 },
 	};
-	for (unsigned bank = 0; bank <= 16; ++bank) {
+	for (unsigned bank = 0; bank <= (wide ? 16 : 0); ++bank) {
 		for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
 			uint8_t bytes[32] = { 0 };
 			if (bank)
@@ -268,8 +270,9 @@ static bool check(void)
 		cs_insn *insn = cs_malloc(handle);
 		CHECK(insn);
 		CHECK(check_public_ids(handle, insn, m));
-		if (modes[m] == CS_MODE_64)
-			CHECK(check_rex_windows(handle, insn));
+		if (modes[m] != CS_MODE_16)
+			CHECK(check_primary_windows(handle, insn,
+						    modes[m] == CS_MODE_64));
 		for (size_t offset = 0; offset < sizeof(code); ++offset)
 			for (size_t size = 0; size <= sizeof(code) - offset;
 			     ++size)
