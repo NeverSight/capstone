@@ -81,6 +81,62 @@ static bool test_iterator_allocation(void)
 	return cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
 }
 
+static bool test_iterator_legality(void)
+{
+	/* A conditional branch in IT soft-fails. Neither the following
+	 * MOVS (a scan hit) nor BX (ordinary decode) inherits that flag. */
+	static const uint8_t code[] = { 0x08, 0xbf, 0x00, 0xd0,
+					0x01, 0x20, 0x70, 0x47 };
+	if (!cs_support(CS_ARCH_ARM))
+		return true;
+	for (unsigned options = 0; options < 6; ++options) {
+		csh handle;
+		if (cs_open(CS_ARCH_ARM, CS_MODE_THUMB, &handle) != CS_ERR_OK)
+			return false;
+		bool ok = cs_option(handle, CS_OPT_TEXT,
+				    options & 1 ? CS_OPT_ON : CS_OPT_OFF) ==
+				  CS_ERR_OK &&
+			  cs_option(handle, CS_OPT_DETAIL,
+				    options >= 2 ? CS_OPT_ON : CS_OPT_OFF) ==
+				  CS_ERR_OK;
+		cs_insn *slot = ok ? cs_malloc(handle) : NULL;
+		const uint8_t *cursor = code;
+		size_t left = sizeof(code);
+		uint64_t address = 0;
+		ok = slot != NULL;
+		cs_detail *saved = slot ? slot->detail : NULL;
+		/* Cases 4 and 5 reuse an allocation after detail is disabled.
+		 * The scan must hide it without changing the retained bytes. */
+		if (ok && options >= 4) {
+			ok = saved && cs_option(handle, CS_OPT_DETAIL,
+						CS_OPT_OFF) == CS_ERR_OK;
+			if (ok)
+				memset(saved, 0x5a, sizeof(*saved));
+		}
+		for (unsigned i = 0; ok && i < 4; ++i) {
+			ok = cs_disasm_iter(handle, &cursor, &left, &address,
+					    slot) &&
+			     slot->size == 2 && slot->illegal == (i == 1) &&
+			     slot->detail == saved;
+			if (ok && options >= 4) {
+				const unsigned char *data =
+					(const unsigned char *)saved;
+				for (size_t j = 0; j < sizeof(*saved); ++j)
+					ok &= data[j] == 0x5a;
+			}
+			if (!ok)
+				fprintf(stderr,
+					"Thumb legality mismatch: instruction %u, options %u\n",
+					i, options);
+		}
+		cs_free(slot, slot ? 1 : 0);
+		cs_close(&handle);
+		if (!ok)
+			return false;
+	}
+	return true;
+}
+
 static bool test_iterator_results(void)
 {
 	static const struct {
@@ -149,9 +205,13 @@ static bool test_iterator_results(void)
 				const uint8_t *cursor = cases[c].bytes;
 				size_t size = cases[c].valid + cases[c].invalid;
 				uint64_t address = addresses[a];
+				/* The previous result may have been a soft failure,
+				 * even when this decoder only reports valid IDs. */
+				insn->illegal = true;
 				bool decoded = cs_disasm_iter(
 					handle, &cursor, &size, &address, insn);
-				ok = decoded && insn->size == cases[c].valid &&
+				ok = decoded && !insn->illegal &&
+				     insn->size == cases[c].valid &&
 				     insn->address == addresses[a] &&
 				     memcmp(insn->bytes, cases[c].bytes,
 					    cases[c].valid) == 0 &&
@@ -203,6 +263,7 @@ int main()
 	result &= test_cs_mem_setup_fail();
 	result &= test_iterator_allocation();
 	result &= test_iterator_results();
+	result &= test_iterator_legality();
 
 	if (result) {
 		printf("All tests passed.\n");

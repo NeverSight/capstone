@@ -2034,6 +2034,7 @@ CAPSTONE_INTERNAL bool Mips_disasmOne(csh ud, const uint8_t *code, size_t size,
 		if (!handle->detail_opt)
 			insn->detail = NULL;
 		insn->address = address;
+		insn->illegal = false;
 		handle->errnum = CS_ERR_OK;
 		const cs_mode mode = handle->mode & ~CS_MODE_BIG_ENDIAN;
 		bool decoded;

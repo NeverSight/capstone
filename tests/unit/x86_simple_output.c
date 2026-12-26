@@ -2194,6 +2194,18 @@ static bool check_mode(cs_mode mode)
 			if (cs_option(handles[side], CS_OPT_DETAIL,
 				      detail ? CS_OPT_ON : CS_OPT_OFF))
 				goto done;
+		/* A generated text hit bypasses the ordinary iterator. */
+		static const uint8_t nop[16] = { 0x90 };
+		const uint8_t *cursor = nop;
+		size_t left = sizeof(nop);
+		uint64_t ip = 0;
+		cs_detail storage;
+		cs_insn slot = { 0 };
+		slot.illegal = true;
+		slot.detail = detail ? &storage : NULL;
+		if (!private_iter(handles[0], &cursor, &left, &ip, &slot) ||
+		    slot.illegal || slot.id != X86_INS_NOP)
+			goto done;
 		if (!check_branches(handles) || !check_memory(handles, mode) ||
 		    !check_lea(handles, mode) ||
 		    !check_mov_disp32(handles, mode) ||
