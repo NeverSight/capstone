@@ -64,8 +64,29 @@ typedef struct {
 } AliasMatchingData;
 
 const char *matchAliasPatterns(MCInst *MI, const AliasMatchingData *M);
+
+// Make the markup policy visible to the mixed AArch64 writer. Other
+// readers still use the out-of-line functions from MCInstPrinter.c.
+#if defined(CS_DEFINE_PRINTER_MARKUP) || defined(CAPSTONE_AARCH64_FORMAT_MARKUP)
+#ifdef CS_DEFINE_PRINTER_MARKUP
+#define CS_MARKUP_LINKAGE
+#else
+#define CS_MARKUP_LINKAGE static inline
+#endif
+CS_MARKUP_LINKAGE bool getUseMarkup(void)
+{
+	return false;
+}
+
+CS_MARKUP_LINKAGE const char *markup(const char *s)
+{
+	return getUseMarkup() ? s : "";
+}
+#undef CS_MARKUP_LINKAGE
+#else
 bool getUseMarkup(void);
 const char *markup(const char *s);
+#endif
 
 struct IndexType {
 	uint16_t encoding;
