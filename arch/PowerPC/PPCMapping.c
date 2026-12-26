@@ -209,15 +209,18 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
 }
 #endif // CAPSTONE_DIET
 
-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+#ifndef CAPSTONE_DIET
+#if defined(PPC_MIXED_SHORT_METADATA) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
 /* Fresh records typically have at most two entries per list. The ordinary
  * append functions still handle a long row or a partially populated record. */
+#ifdef PPC_MIXED_SHORT_METADATA
 __attribute__((noinline, nouwtable, section(".cs_ppc_short_metadata_text")))
-static void PPC_set_short_metadata(MCInst *MI)
+#endif
+static void PPC_set_short_metadata(MCInst *MI, const insn_map *row)
 {
 	cs_detail *detail = MI->flat_insn->detail;
-	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
-	if (detail->regs_read_count | detail->regs_write_count | detail->groups_count ||
+	if (detail->regs_read_count | detail->regs_write_count |
+		    detail->groups_count ||
 	    row->regs_use[2] || row->regs_mod[2] || row->groups[2]) {
 		map_implicit_reads(MI, ppc_insns);
 		map_implicit_writes(MI, ppc_insns);
@@ -225,24 +228,29 @@ static void PPC_set_short_metadata(MCInst *MI)
 		return;
 	}
 
-	/* The destination was zeroed at decode entry. Preserve generated
-	 * group ordering, including duplicates. */
+	/* Zero counts do not imply zero storage. Only write live entries,
+	 * preserving the generated order and any duplicate groups. */
 	if (row->regs_use[0]) {
-		memcpy(detail->regs_read, row->regs_use, 2 * sizeof(row->regs_use[0]));
+		detail->regs_read[0] = row->regs_use[0];
+		if (row->regs_use[1])
+			detail->regs_read[1] = row->regs_use[1];
 		detail->regs_read_count = 1 + (row->regs_use[1] != 0);
 	}
 	if (row->regs_mod[0]) {
-		memcpy(detail->regs_write, row->regs_mod, 2 * sizeof(row->regs_mod[0]));
+		detail->regs_write[0] = row->regs_mod[0];
+		if (row->regs_mod[1])
+			detail->regs_write[1] = row->regs_mod[1];
 		detail->regs_write_count = 1 + (row->regs_mod[1] != 0);
 	}
 	if (row->groups[0]) {
-		memcpy(detail->groups, row->groups, 2 * sizeof(row->groups[0]));
+		detail->groups[0] = row->groups[0];
+		if (row->groups[1])
+			detail->groups[1] = row->groups[1];
 		detail->groups_count = 1 + (row->groups[1] != 0);
 	}
 }
 #endif
 
-#ifndef CAPSTONE_DIET
 #ifdef PPC_MIXED_SHORT_METADATA
 /* Keep branch parsing and register saves off the ID-only path. */
 __attribute__((noinline))
@@ -252,8 +260,8 @@ static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
 	/* Empty rows append nothing, including to a partially filled record. */
 	if (row->regs_use[0] | row->regs_mod[0] | row->groups[0]) {
-#ifdef PPC_MIXED_SHORT_METADATA
-		PPC_set_short_metadata(MI);
+#if defined(PPC_MIXED_SHORT_METADATA) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)
+		PPC_set_short_metadata(MI, row);
 #else
 		map_implicit_reads(MI, ppc_insns);
 		map_implicit_writes(MI, ppc_insns);
@@ -265,7 +273,8 @@ static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
 	 * while the option is active, as in the individual checks. */
 	if (detail_is_set(MI)) {
 		PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
-		PPC_check_updates_cr0(MI);
+		if (get_detail(MI)->regs_write_count)
+			PPC_check_updates_cr0(MI);
 	}
 	PPC_get_detail(MI)->format = form;
 }

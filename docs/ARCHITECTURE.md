@@ -1522,6 +1522,9 @@ decoder, ID mapper, printer and absence of a post-printer for ARM, AArch64,
 PowerPC and RISC-V. These decoders initialize each active operand. Initialize
 the first operand and all metadata as usual; keep the full clear for
 substituted callbacks, SPARC and Xtensa. MIPS and x86 keep their own rules.
+The live callback check selects the scan reader in the same switch. A
+zero ID falls through to the built-in decoder. A substituted callback
+requires full initialization, even when its input matches a scan leaf.
 The same check identifies three decoders that already install the public
 ID: ARM, AArch64 and PowerPC. Skip their empty ID callbacks, not the
 RISC-V mapper or a replacement mapper. The printer can still set an alias ID.
@@ -1561,7 +1564,11 @@ detail option and the alias operand selection before writing. Reuse the
 checked operand pointer only until its operand count changes.
 In the mixed reader, the ARM and PowerPC mappers inline the same
 bounds-checked operand accessor as the other readers. PowerPC also uses
-the shared alias-detail decision inline. ARM skips empty generated
+the shared alias-detail decision inline. For a fresh PowerPC record,
+copy up to two entries per implicit list directly, in order, without
+overwriting unused slots. Fall back to the common append operations for
+longer lists or existing entries. Derive CR0 from the resulting writes.
+ARM skips empty generated
 lists and installs a single register or group in an empty list directly.
 Keep the general append path for longer or prepopulated lists. Check
 for flag updates after implicit writes, including writes already present.

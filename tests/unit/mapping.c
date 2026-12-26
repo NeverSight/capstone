@@ -4,6 +4,13 @@
 #include "../../utils.h"
 #ifdef CAPSTONE_HAS_POWERPC
 #include "../../arch/PowerPC/PPCMapping.h"
+#ifndef CAPSTONE_DIET
+#ifndef CS_PPC_MCTARGETDESC_H
+#define GET_INSTRINFO_ENUM
+#include "../../arch/PowerPC/PPCGenInstrInfo.inc"
+#endif
+extern const insn_map ppc_insns[];
+#endif
 #endif
 #include <limits.h>
 #include <stdio.h>
@@ -297,8 +304,68 @@ static bool test_full_group_map(void)
 	return true;
 }
 
+#if defined(CAPSTONE_HAS_POWERPC) && !defined(CAPSTONE_DIET)
+static bool test_powerpc_metadata(void)
+{
+	cs_struct handle = { 0 };
+	handle.arch = CS_ARCH_PPC;
+	handle.detail_opt = CS_OPT_ON;
+	MCInst mi = { 0 };
+	cs_insn insn = { 0 };
+	mi.csh = &handle;
+	mi.flat_insn = &insn;
+	/* A short input isolates the map from byte-derived branch hints. */
+	const uint8_t bytes[] = { 0 };
+	for (unsigned opcode = 0; opcode < INSTRUCTION_LIST_END; ++opcode) {
+		MCInst_setOpcode(&mi, opcode);
+		const insn_map *row = &ppc_insns[opcode];
+		for (unsigned seeded = 0; seeded < 3; ++seeded) {
+			cs_detail actual, expected;
+			memset(&actual, 0, sizeof(actual));
+			if (seeded == 2) {
+				memset(actual.regs_read, 0xa5,
+				       sizeof(actual.regs_read));
+				memset(actual.regs_write, 0xa5,
+				       sizeof(actual.regs_write));
+				memset(actual.groups, 0xa5,
+				       sizeof(actual.groups));
+			} else if (seeded) {
+				actual.regs_read[0] = PPC_REG_R3;
+				actual.regs_write[0] = PPC_REG_CR0;
+				actual.groups[0] = PPC_GRP_JUMP;
+				actual.regs_read_count = 1;
+				actual.regs_write_count = 1;
+				actual.groups_count = 1;
+			}
+			memcpy(&expected, &actual, sizeof(actual));
+			insn.detail = &expected;
+			map_implicit_reads(&mi, ppc_insns);
+			map_implicit_writes(&mi, ppc_insns);
+			map_groups(&mi, ppc_insns);
+			PPC_check_updates_cr0(&mi);
+			expected.ppc.format = row->suppl_info.ppc.form;
+			insn.id = UINT_MAX;
+			insn.detail = &actual;
+			PPC_set_instr_map_data(&mi, bytes, sizeof(bytes));
+			if (row->id != opcode || insn.id != row->mapid ||
+			    memcmp(&actual, &expected, sizeof(actual))) {
+				fprintf(stderr,
+					"PPC metadata mismatch at %u, seeded=%u\n",
+					opcode, seeded);
+				return false;
+			}
+		}
+	}
+	return true;
+}
+#endif
+
 int main(void)
 {
+#if defined(CAPSTONE_HAS_POWERPC) && !defined(CAPSTONE_DIET)
+	if (!test_powerpc_metadata())
+		return 1;
+#endif
 #ifdef PPC_INDEXED_ALIAS_NAMES
 	if (!test_powerpc_alias_names())
 		return 1;
