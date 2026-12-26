@@ -770,7 +770,7 @@ and compressed displacement scaling remain active. Translation selects up to
 three scalar or five vector operands, resolving duplicates in original order,
 including forward references. Scaled R/M and VSIB encodings share translation
 sequences after the reader has applied their addressing rules. Register-encoded
-immediates, opcode-changing comparison predicates, UD1's runtime override and
+immediates, opcode-changing comparison predicates, UD0/UD1 runtime overrides and
 other operand shapes retain their generic paths.
 
 With text and detail disabled, selected scalar and three-operand VEX shapes
@@ -830,7 +830,7 @@ Equivalence comes from the existing lookup ranges. Rows for operand/address-size
 prefix combinations keep the primary ID with an operand-size override and use
 the equivalent secondary ID without one; both still preserve the secondary
 lookup's read requirement. Different read requirements,
-address-size repairs and UD1's runtime operand override retain generic
+address-size repairs and UD0/UD1 runtime operand overrides retain generic
 selection. No failed secondary read or cursor update is removed from that path.
 
 The terminal admission rule excludes LOCK, REX2 and vector prefixes. Generation
@@ -887,7 +887,7 @@ MOFFS ID selection, including truncated reads. The completed scan result does
 not expose a raw instruction. Its null-`MCInst` entry still returns the same raw state as
 the generic reader. VVVV and EVEX/VSIB checks remain on the paths that need them.
 Other encodings retain generic ID selection, prefix validation and final checks.
-UD1 and unselected shapes use the original reader. After reading and final
+UD0, UD1 and unselected shapes use the original reader. After reading and final
 checks succeed, the private
 `X86_SCAN_RAW_READY` result returns them to the backend's size assignment,
 displacement correction and translation. It does not mean translation has

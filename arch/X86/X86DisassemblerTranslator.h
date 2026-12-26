@@ -1415,8 +1415,8 @@ X86_TRANSLATE_INLINE bool translateInstruction(MCInst *mcInst,
 #if !defined(_MSC_VER) || defined(__clang__)
 	/* MSVC expands both generated switches into a stack-probed frame.
 	 * Its descriptor loop below uses the same operand translators.
-	 * UD1 always uses that loop for its runtime operand override. */
-	if (insn->instructionID != X86_UD1) {
+	 * UD0 and UD1 use that loop for their runtime operands. */
+	if (insn->instructionID != X86_UD1 && insn->instructionID != X86_UD0) {
 #include "X86GenOperandTranslate.inc"
 	}
 #endif

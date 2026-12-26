@@ -898,8 +898,12 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
 	}
 
 	X86_printPrefixes(MI, O);
-	if (MCInst_getOpcode(MI) == X86_UD1) {
-		SStream_concat0(O, "ud1\t");
+	if (MCInst_getOpcode(MI) == X86_UD1 ||
+	    (MCInst_getOpcode(MI) == X86_UD0 && MCInst_getNumOperands(MI))) {
+		if (MCInst_getOpcode(MI) == X86_UD0)
+			SStream_concat0(O, "ud0\t");
+		else
+			SStream_concat0(O, "ud1\t");
 		printOperand(MI, 0, O);
 		SStream_concat0(O, ", ");
 		if (MCInst_getNumOperands(MI) == 2)
