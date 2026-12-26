@@ -1535,7 +1535,8 @@ including invalid lanes, rather than clearing and initializing the same
 storage twice. Empty markup, punctuation and positive imm12 suffixes can
 avoid formatted appends only under the existing per-write checks. Custom
 formatters must still observe the original format strings and arguments.
-The mixed AArch64 printer shares the ARM empty-tag check. A disabled
+The mixed ARM and AArch64 printers inline the same disabled-markup
+policy without bypassing the stream writes. A disabled
 tag still terminates the stream, and a custom formatter can give an empty
 tag visible text. Append pairs of strings with one markup close. ARM shift
 counts stay decimal, even when ordinary immediates use hex. RISC-V can
@@ -1584,10 +1585,18 @@ scaled offsets), A32 branches and immediates, and Thumb halfwords
 outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
 non-update integer D-form loads/stores and branches selected by AA/LK.
 Base RV32 and RV64 use generated unconditional rows and, with C enabled,
-the compressed scan rules. Other modes, uncertain encodings and short
+the compressed scan rules. The mixed scanner distinguishes C.JAL from
+C.ADDIW by XLEN, and C.ADDI16SP from C.LUI by the destination. It also
+recognizes C.ANDI and non-hint RV64 C.SLLI. Reserved immediates and
+zero-register hints still go to the decoder. Other modes, uncertain encodings and short
 buffers still take the full path.
 The mixed_scan test compares the public iterator with a forwarding
 callback that requires the ordinary operand decoder.
+
+After printing a PowerPC alias, the mixed reader visits the canonical
+operands on the closed stream only when real instruction detail is active.
+Two- and three-character register names use the checked short append after
+syntax-specific prefix handling. Longer names keep the general writer.
 
 PowerPC uses the dedicated decoder's primary dispatch. Read the first
 word once in target byte order. Only major opcodes admitted by the

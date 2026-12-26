@@ -65,9 +65,9 @@ typedef struct {
 
 const char *matchAliasPatterns(MCInst *MI, const AliasMatchingData *M);
 
-// Make the markup policy visible to the mixed AArch64 writer. Other
-// readers still use the out-of-line functions from MCInstPrinter.c.
-#if defined(CS_DEFINE_PRINTER_MARKUP) || defined(CAPSTONE_AARCH64_FORMAT_MARKUP)
+// Let both mixed Arm writers fold disabled tags, not the stream writes.
+// Other readers use the out-of-line functions from MCInstPrinter.c.
+#if defined(CS_DEFINE_PRINTER_MARKUP) || defined(CAPSTONE_INLINE_PRINTER_MARKUP)
 #ifdef CS_DEFINE_PRINTER_MARKUP
 #define CS_MARKUP_LINKAGE
 #else
