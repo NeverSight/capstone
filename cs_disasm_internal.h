@@ -273,6 +273,9 @@ CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
 {
 	cs_detail *detail;
 	bool r;
+	/* MCInst_setSoftFail only sets this flag. A reused record must
+	 * start like a fresh batch slot, including on a scan-only hit. */
+	insn->illegal = false;
 	// An instruction cs_malloc() allocated while detail was on keeps its
 	// detail after detail is turned off.  Much of the decoder tests only
 	// whether that pointer is set, so a decode without detail hides it, as

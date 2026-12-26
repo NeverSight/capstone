@@ -81,6 +81,46 @@ static bool test_iterator_allocation(void)
 	return cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
 }
 
+static bool test_iterator_legality(void)
+{
+	/* A conditional branch in IT soft-fails. Neither the following
+	 * MOVS (a scan hit) nor BX (ordinary decode) inherits that flag. */
+	static const uint8_t code[] = { 0x08, 0xbf, 0x00, 0xd0,
+					0x01, 0x20, 0x70, 0x47 };
+	if (!cs_support(CS_ARCH_ARM))
+		return true;
+	for (unsigned options = 0; options < 4; ++options) {
+		csh handle;
+		if (cs_open(CS_ARCH_ARM, CS_MODE_THUMB, &handle) != CS_ERR_OK)
+			return false;
+		bool ok = cs_option(handle, CS_OPT_TEXT,
+				    options & 1 ? CS_OPT_ON : CS_OPT_OFF) ==
+				  CS_ERR_OK &&
+			  cs_option(handle, CS_OPT_DETAIL,
+				    options & 2 ? CS_OPT_ON : CS_OPT_OFF) ==
+				  CS_ERR_OK;
+		cs_insn *slot = ok ? cs_malloc(handle) : NULL;
+		const uint8_t *cursor = code;
+		size_t left = sizeof(code);
+		uint64_t address = 0;
+		ok = slot != NULL;
+		for (unsigned i = 0; ok && i < 4; ++i) {
+			ok = cs_disasm_iter(handle, &cursor, &left, &address,
+					    slot) &&
+			     slot->size == 2 && slot->illegal == (i == 1);
+			if (!ok)
+				fprintf(stderr,
+					"Thumb legality mismatch: instruction %u, options %u\n",
+					i, options);
+		}
+		cs_free(slot, slot ? 1 : 0);
+		cs_close(&handle);
+		if (!ok)
+			return false;
+	}
+	return true;
+}
+
 static bool test_iterator_results(void)
 {
 	static const struct {
@@ -203,6 +243,7 @@ int main()
 	result &= test_cs_mem_setup_fail();
 	result &= test_iterator_allocation();
 	result &= test_iterator_results();
+	result &= test_iterator_legality();
 
 	if (result) {
 		printf("All tests passed.\n");
