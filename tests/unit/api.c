@@ -205,9 +205,13 @@ static bool test_iterator_results(void)
 				const uint8_t *cursor = cases[c].bytes;
 				size_t size = cases[c].valid + cases[c].invalid;
 				uint64_t address = addresses[a];
+				/* The previous result may have been a soft failure,
+				 * even when this decoder only reports valid IDs. */
+				insn->illegal = true;
 				bool decoded = cs_disasm_iter(
 					handle, &cursor, &size, &address, insn);
-				ok = decoded && insn->size == cases[c].valid &&
+				ok = decoded && !insn->illegal &&
+				     insn->size == cases[c].valid &&
 				     insn->address == addresses[a] &&
 				     memcmp(insn->bytes, cases[c].bytes,
 					    cases[c].valid) == 0 &&
