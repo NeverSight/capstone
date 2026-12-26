@@ -159,6 +159,8 @@ For `v7` we can then focus on other big features, like [SAIL](https://github.com
 
 - The `cs_insn.illegal` flag was added. If it is set the instruction is decoded correctly but is considered illegal.
   This happens for instructions which use invalid operands or are in an illegal context.
+  The flag describes the current instruction, not earlier results in a reused
+  `cs_disasm_iter` record.
 
 **Auto-Sync-enabled modules**
 

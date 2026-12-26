@@ -476,7 +476,9 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
 					  cs_insn *insn)
 {
 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-	if (handle && *size && handle->word_iter && !handle->no_text)
+	if (!cs_disasm_iter_begin(handle, size, insn))
+		return false;
+	if (handle->word_iter && !handle->no_text)
 		return handle->word_iter(ud, code, size, address, insn);
 	return X86_disasmIterTextOrdinary(ud, code, size, address, insn);
 }
