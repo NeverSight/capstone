@@ -1280,21 +1280,21 @@ plan for validation and treats an escaped opcode separately. MIDR_EL1
 is read only with HWCAP_CPUID, for scheduling only: both paths use
 the same ISA and yield the same result after thread migration. Other
 64-bit primary scans select the map before looking up the plan and
-address length. On SSE2 hosts the 32-bit reader also selects
-the map before loading either plan, avoiding two live length candidates.
+address length. In 32-bit mode the one-byte opcode and address-length
+indices are known immediately. The scanner uses those fields directly,
+replacing the plan, ModR/M and length on a 0F escape. Only the selected
+plan resolves an ID.
 In a build with the x86 masked-store reader, the generator folds the
 single REX byte into each nonempty 64-bit primary plan in the sixteen
 REX banks. All scan variants in that build use the same table, including
 the byte-merge fallback. The other builds keep the prefix contribution
 separate. Neither the no-REX bank nor 32-bit plans count a prefix.
-The masked 32-bit scan, the Intel masked 64-bit scan and the 64-bit
+The Intel masked 64-bit scan and the 64-bit
 AVX2/BMI2 byte-merge path branch on 0F to use constant shifts for the two
 candidate ModR/M positions. Other 64-bit scans retain branchless selection
 for mixed maps except for the parallel primary lookup described above. Read the
 address for a scan hit only after ID validation; do not move cursor
 stores ahead of copying the instruction.
-Other 32-bit readers can evaluate both lengths in parallel. Only the
-selected plan resolves an ID.
 The VEX reader separates C5 (implicit map 1, W=0) from C4 (explicit map
 and W) before extracting opcode and address fields at constant offsets.
 The generator checks that every admitted selector of a map and opcode
@@ -1589,7 +1589,10 @@ eight-backend reader resolves unconditional scan leaves before initializing
 an MCInst. The same opcode-indexed maps supply the public IDs. This covers
 little-endian A64 immediates (including integer STR/LDR with unsigned
 scaled offsets), A32 branches and immediates, and Thumb halfwords
-outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
+outside IT/VPT blocks. For Thumb, the high byte also selects immediate
+LSR/ASR, low-register ADD/SUB, register-offset loads/stores and conditional
+branches through condition 13. IT/VPT, UDF and SVC remain with the decoder.
+PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
 non-update integer D-form loads/stores and branches selected by AA/LK.
 In DS form, only the LD, STD and LWA leaves with the corresponding low
 two bits are unconditional. Update forms and STQ stay in the decoder.

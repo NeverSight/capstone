@@ -100,7 +100,10 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 		sample = 0x2001;
 		/* Predicate and flag updates must advance together, even on IT. */
 		valid = compare(h, 0xbf0c, 2) && compare(h, sample, 2) &&
-			compare(h, 0x3801, 2);
+			compare(h, 0x3801, 2) &&
+			/* Conditional branches inside IT must still soft-fail. */
+			compare(h, 0xbf08, 2) && compare(h, 0xd000, 2) &&
+			compare(h, 0xd000, 2);
 		for (unsigned n = 0; n < 65536 && valid; ++n)
 			valid = compare(h, n, 2);
 	} else {
