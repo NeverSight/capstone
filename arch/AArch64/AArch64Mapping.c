@@ -955,6 +955,14 @@ static unsigned scanImmediateOpcode(uint32_t word)
 		};
 		return opcodes[word >> 30][word >> 22 & 1];
 	}
+	/* ORR (shifted register) includes the MOV alias. W registers
+	 * only accept shifts below 32 and MOVZ halfwords 0 and 1. */
+	if ((word & 0x7f200000u) == 0x2a000000u &&
+	    (word >> 31 || !(word & 0x8000)))
+		return word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;
+	if ((word & 0x7f800000u) == 0x52800000u &&
+	    (word >> 31 || !(word & 0x400000)))
+		return word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;
 #endif
 	const unsigned top = word >> 24;
 	if ((top & 0x7c) == 0x14)

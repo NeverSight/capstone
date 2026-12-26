@@ -898,6 +898,19 @@ static unsigned armScanImmediateOpcode(const uint8_t *code)
 			return cond == 14 ? ARM_BL : ARM_BL_pred;
 		return ARM_Bcc;
 	}
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* Integer imm12 offset loads and stores (I=0, P=1, W=0).
+	 * U changes only the displacement sign. PC operands and the
+	 * unconditional extension space still require the decoder. */
+	if (cond != 15 && (code[3] & 15) == 5 && !(code[2] & 0x20) &&
+	    (code[2] & 15) != 15 && (code[1] >> 4) != 15) {
+		static const uint16_t transfer[2][2] = {
+			{ ARM_STRi12, ARM_LDRi12 },
+			{ ARM_STRBi12, ARM_LDRBi12 },
+		};
+		return transfer[code[2] >> 6 & 1][code[2] >> 4 & 1];
+	}
+#endif
 	/* A32 data-processing immediates have no register-shift encoding.
 	 * Keep reserved condition codes, PC operands and malformed aliases
 	 * on the full decoder, which also records soft failures. */

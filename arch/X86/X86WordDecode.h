@@ -482,7 +482,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 		put(start + (patch >> 16), \
 		    values + (patch & 0xffff) + x86_index(slot, word)); \
 	} while (0)
-#ifdef WORD_NEON
+#if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)
 	/* In a projected row an absent patch can only touch the first
 	 * eight bytes of the spare. Clear the rest while patch values load. */
 	enum { spare_head = sizeof(uint64_t) };
@@ -516,7 +516,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 #undef X86_LANE
 	if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)
 		memcpy(start + record->number, &number, 8);
-#ifdef WORD_NEON
+#if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)
 	if (!special) {
 		memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
 		       spare_head);
@@ -868,7 +868,19 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 						   x86_scan32.primary;
 		const uint16_t *ids = X86_WIDE ? x86_scan64.ids :
 						 x86_scan32.ids;
-#if !X86_WIDE
+#if !X86_WIDE && defined(WORD_SSE2)
+		/* Select the opcode and address window together. The plan
+		 * and address length are independent loads; do not compute
+		 * a candidate length to discard on a 0F escape. */
+		uint32_t root = first & 255;
+		uint32_t modrm = first >> 8;
+		if (WORD_UNLIKELY(root == 0x0f)) {
+			root = 256 + (first >> 8 & 255);
+			modrm = first >> 16;
+		}
+		const uint32_t plan = plans[root];
+		length = ((plan >> 3) & 15) + (plan & lengths[modrm & 2047]);
+#elif !X86_WIDE
 		/* The unprefixed plan and its address length depend only on
 		 * the low word and SIB bits. Replace both on a 0F escape. */
 		uint32_t plan = plans[first & 255];

@@ -1243,7 +1243,9 @@ available on the host. In this build the x86 detail writers clear the
 common header as one block, copy its register and group runs, and install
 the final count and writeback together with the surrounding zero bytes.
 The slot and patch descriptors are read as four independent 32-bit fields.
-Neither change affects the generated layout, the active operand count, or
+Like the NEON writer, projected rows clear the independent tail before
+patching, leaving just the first eight spare bytes for the final clear.
+These changes do not affect the generated layout, the active operand count, or
 the obligation to initialize the spare lanes. This includes the outlined
 reader for legacy and VEX prefixes. The selection runs on handle configuration, not
 for each instruction. It does not depend on the ISA of the input or
@@ -1281,8 +1283,9 @@ is read only with HWCAP_CPUID, for scheduling only: both paths use
 the same ISA and yield the same result after thread migration. Other
 64-bit primary scans select the map before looking up the plan and
 address length. In 32-bit mode the one-byte opcode and address-length
-indices are known immediately. The scanner uses those fields directly,
-replacing the plan, ModR/M and length on a 0F escape. Only the selected
+indices are known immediately. SSE2 hosts select both indices before
+computing the length once. Other hosts use those fields directly and
+replace the plan, ModR/M and length on a 0F escape. Only the selected
 plan resolves an ID.
 In a build with the x86 masked-store reader, the generator folds the
 single REX byte into each nonempty 64-bit primary plan in the sixteen
@@ -1588,10 +1591,14 @@ With text and detail disabled and the built-in callbacks in place, the
 eight-backend reader resolves unconditional scan leaves before initializing
 an MCInst. The same opcode-indexed maps supply the public IDs. This covers
 little-endian A64 immediates (including integer STR/LDR with unsigned
-scaled offsets), A32 branches and immediates, and Thumb halfwords
-outside IT/VPT blocks. For Thumb, the high byte also selects immediate
-LSR/ASR, low-register ADD/SUB, register-offset loads/stores and conditional
-branches through condition 13. IT/VPT, UDF and SVC remain with the decoder.
+scaled offsets and MOVZ), shifted-register ORR, A32 branches and
+immediates, and Thumb halfwords outside IT/VPT blocks. The W-register
+forms reject the upper half of the shift and halfword ranges. A32
+word and byte transfers with immediate offsets require no writeback,
+no PC operand and a condition other than 15. For Thumb, the high byte
+also selects immediate LSR/ASR, low-register ADD/SUB, register-offset
+loads/stores and conditional branches through condition 13. IT/VPT, UDF
+and SVC remain with the decoder.
 PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
 non-update integer D-form loads/stores and branches selected by AA/LK.
 In DS form, only the LD, STD and LWA leaves with the corresponding low
