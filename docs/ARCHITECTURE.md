@@ -1222,7 +1222,9 @@ read any number from the original input without first adding that byte
 to the word used for register selection. No slots does not
 mean no operands: copy the operand image, write the number and format it
 as usual. No patch may leave a nonzero spare operand.
-Rows requiring additional operands still use the full writer.
+In 64-bit mode, text output can reuse the short writer for these same
+checked rows. Text-only projections and rows requiring additional
+operands still use the full writer.
 
 On little-endian AArch64 with NEON and the standard detail layout, pack
 the common register and group fields and their surrounding clear bytes
@@ -1248,8 +1250,9 @@ for each instruction. It does not depend on the ISA of the input or
 change the text reader. Independently, on the same platform with AVX-512BW,
 AVX-512VL and BMI2, a 32- or 64-bit scan can store just the decoded bytes
 with a 128-bit masked store. A reused instruction keeps its previous bytes
-past the new length. The 32-bit scan can also use the existing byte merge
-with AVX2 and BMI2. Short inputs and misses use the existing reader.
+past the new length. With AVX2 and BMI2 but without masked
+stores, both scans can use the existing byte merge. The 64-bit reader
+selects the primary and escaped opcode maps separately in this case. Short inputs and misses use the existing reader.
 
 For text-free scans with a full read window, `x86_word_scan` projects
 the existing ID trees into length and ID tables. It checks the ModR/M
@@ -1309,7 +1312,9 @@ the same live options before invoking it. AT&T keeps its own admission
 and rounding rules. For bare EVEX memory detail the mixed Intel reader
 passes the original byte count to the existing memory dispatcher. Register
 extracts use the narrow-destination reader after a uniform-width lookup
-miss. Both paths retain the extension exclusions, and a declined record
+miss. Text-only output can use these checked writers with a null detail
+pointer. A retained detail buffer does not opt a text caller into detail
+writes. Both paths retain the extension exclusions, and a declined record
 still goes to the ordinary iterator without advancing the cursor.
 
 Generate tables from a **separate ordinary build**. The generator queries
@@ -1558,6 +1563,8 @@ accessor as the standalone function. It starts a fresh group list with
 the first two distinct nonzero entries, keeping the general deduplicating
 append for longer lists and instruction-specific groups. The mixed Release RISC-V
 printer also uses checked inline copies for local compressed expansions.
+It sees the normal register-class lookup and membership checks inline so
+that repeated checks on a shared operand can be eliminated.
 As in the dedicated printer, a two-character GPR name goes through the
 bounded append helper; markup and closed streams retain their checks.
 Both printers test the detail
@@ -1567,7 +1574,8 @@ any public operand slots or change their initialization.
 With text and detail disabled and the built-in callbacks in place, the
 eight-backend reader resolves unconditional scan leaves before initializing
 an MCInst. The same opcode-indexed maps supply the public IDs. This covers
-little-endian A64 immediates, A32 branches and immediates, and Thumb halfwords
+little-endian A64 immediates (including integer STR/LDR with unsigned
+scaled offsets), A32 branches and immediates, and Thumb halfwords
 outside IT/VPT blocks. PowerPC 64-bit little-endian scans accept ADDI/ADDIS,
 non-update integer D-form loads/stores and branches selected by AA/LK.
 Base RV32 and RV64 use generated unconditional rows and, with C enabled,
