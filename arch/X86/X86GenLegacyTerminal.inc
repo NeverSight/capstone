@@ -2726,6 +2726,9 @@ X86_DECODE_INLINE int scanPublicLegacyOperands(struct InternalInstruction *insn,
 	return X86_SCAN_COMPLETE;
 }
 
+static const struct InstructionSpecifier x86UDReg = { 133 };
+static const struct InstructionSpecifier x86UDMem = { 82 };
+
 /* 2204 raw terminals, 81 raw handlers; selected opcodes [220, 110, 182, 110, 182, 110, 220, 108, 220, 110, 220, 110, 182, 108, 181, 110, 181, 110, 182, 110, 215, 106, 215, 106, 215, 108, 215, 108]. */
 /* 2216 public terminals, 14 public handlers; selected opcodes [222, 110, 184, 110, 184, 110, 222, 108, 222, 110, 222, 110, 184, 108, 183, 110, 183, 110, 184, 110, 217, 106, 217, 106, 217, 108, 217, 108]. */
 #define X86_TERMINAL_INDEXED UINT64_C(0x8000000000000000)
@@ -9885,6 +9888,9 @@ X86_DECODE_INLINE int scanPublicLegacyOperands(struct InternalInstruction *insn,
 	*size = (uint16_t)insn->length;
 	return X86_SCAN_COMPLETE;
 }
+
+static const struct InstructionSpecifier x86UDReg = { 687 };
+static const struct InstructionSpecifier x86UDMem = { 87 };
 
 /* 2763 raw terminals, 81 raw handlers; selected opcodes [220, 114, 182, 114, 182, 114, 220, 110, 220, 114, 220, 112, 182, 110, 181, 114, 181, 112, 182, 112, 215, 110, 215, 110, 215, 111, 215, 111]. */
 /* 3295 public terminals, 14 public handlers; selected opcodes [222, 215, 184, 215, 184, 215, 222, 217, 222, 215, 222, 221, 184, 217, 183, 215, 183, 221, 184, 221, 217, 209, 217, 209, 217, 212, 217, 212]. */

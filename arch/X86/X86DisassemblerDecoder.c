@@ -2392,37 +2392,20 @@ X86_DECODE_INLINE int readVVVVOperand(struct InternalInstruction *insn,
  * @param insn  - The instruction whose operands are to be read and interpreted.
  * @return      - 0 if all operands could be read; nonzero otherwise.
  */
-static int readOperands(struct InternalInstruction *insn, cs_mode mode)
+static int readOperands(struct InternalInstruction *insn)
 {
-	static const OperandSpecifier udOperands[2][X86_MAX_OPERANDS] = {
-		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_R32 } },
-		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
-	};
 	int hasVVVV, needVVVV;
 	int sawRegImm = 0;
 	int i;
 
 	insn->operands = &x86OperandSets[insn->spec->operands][0];
-	if (insn->instructionID == X86_UD1 ||
-	    (insn->instructionID == X86_UD0 && (mode & CS_MODE_X86_INTEL))) {
-		/* Intel SDM, UD: fixed r32/rm32, including with 66 or REX.W.
-		 * Some processors fetch only UD0's opcode. Keep that boundary
-		 * unless the caller selected the full ModR/M profile. */
-		insn->registerSize = insn->operandSize = 4;
-		insn->displacementSize = insn->addressSize == 2 ? 2 : 4;
-		if (readModRM(insn))
-			return -1;
-		insn->operands = udOperands[modFromModRM(insn->modRM) != 3];
-	}
 
 	/* If non-zero vvvv specified, need to make sure one of the operands
 	   uses it. */
 	hasVVVV = !readVVVV(insn);
 	needVVVV = hasVVVV && (insn->vvvv != 0);
 
-	if (insn->instructionID != X86_UD1 && insn->instructionID != X86_UD0) {
 #include "X86GenOperandRead.inc"
-	}
 
 	for (i = 0; i < X86_MAX_OPERANDS &&
 		    insn->operands[i].encoding != ENCODING_NONE;
@@ -2968,13 +2951,11 @@ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
 
 /* All selected operands are read and validated within one dispatch. */
 static int readOperandsScan(struct InternalInstruction *insn, MCInst *mcInst,
-			    uint16_t *size, cs_mode mode)
+			    uint16_t *size)
 {
-	if (insn->instructionID != X86_UD1 && insn->instructionID != X86_UD0) {
 #include "X86GenOperandScan.inc"
-	}
 
-	if (readOperands(insn, mode) || finishDecodedInstruction(insn, true))
+	if (readOperands(insn) || finishDecodedInstruction(insn, true))
 		return X86_SCAN_INVALID;
 	return X86_SCAN_RAW_READY;
 }
@@ -3071,9 +3052,21 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
 	}
 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
 		return X86_SCAN_INVALID;
+	/* Intel SDM, UD: use r32/rm32 even with 66 or REX.W. The default
+	 * UD0 ends at the opcode. Select the full descriptor once, before
+	 * scan, operand reading and translation dispatch on that descriptor. */
+	if (insn->instructionID == X86_UD1 ||
+	    (insn->instructionID == X86_UD0 && (mode & CS_MODE_X86_INTEL))) {
+		insn->registerSize = insn->operandSize = 4;
+		insn->displacementSize = insn->addressSize == 2 ? 2 : 4;
+		if (readModRM(insn))
+			return X86_SCAN_INVALID;
+		insn->spec = modFromModRM(insn->modRM) == 3 ? &x86UDReg :
+							     &x86UDMem;
+	}
 	if (mcInst)
-		return readOperandsScan(insn, mcInst, size, mode);
-	if (readOperands(insn, mode) || finishDecodedInstruction(insn, true))
+		return readOperandsScan(insn, mcInst, size);
+	if (readOperands(insn) || finishDecodedInstruction(insn, true))
 		return X86_SCAN_INVALID;
 	return X86_SCAN_RAW_READY;
 }
@@ -4152,7 +4145,7 @@ static int decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t 
 	    !insn->instructionID)
 		return X86_SCAN_INVALID;
 	insn->spec = specifierForUID(insn->instructionID);
-	if (readOperands(insn, mode) || finishDecodedInstruction(insn, true))
+	if (readOperands(insn) || finishDecodedInstruction(insn, true))
 		return X86_SCAN_INVALID;
 	return X86_SCAN_RAW_READY;
 }

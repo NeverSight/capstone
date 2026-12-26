@@ -1567,6 +1567,9 @@ static bool check_ud_operands(csh handle, const struct ud_case *test,
 	      insn[1].address == 0x1000 + test->size;
 	if (count && detail && text && !cs_support(CS_SUPPORT_DIET)) {
 		const cs_x86 *x = &insn[0].detail->x86;
+		const unsigned opcode = id == X86_INS_UD1 ? 0xb9 : 0xff;
+		ok &= x->rex2 ? x->opcode[0] == opcode && !x->opcode[1] :
+				x->opcode[0] == 0x0f && x->opcode[1] == opcode;
 		bool memory = (test->bytes[test->modrm_offset] >> 6) != 3;
 		unsigned first = syntax == CS_OPT_SYNTAX_ATT ? 1 : 0;
 		const cs_x86_op *reg = &x->operands[first];
@@ -1617,6 +1620,12 @@ static bool check_ud0_profiles(csh handle, cs_mode mode, unsigned syntax,
 	bool ok = true;
 	const uint8_t stream[] = { 0x0f, 0xff, 0x31, 0x90 };
 	const uint8_t locked[] = { 0xf0, 0x0f, 0xff, 0xc0 };
+	InternalInstruction raw = { 0 };
+	ok &= !decodeInstructionScan(&raw, stream, sizeof(stream),
+				     mode | CS_MODE_X86_INTEL, NULL, NULL) &&
+	      raw.instructionID == X86_UD0 && raw.length == 3 &&
+	      raw.consumedModRM && raw.operands[0].type == TYPE_R32 &&
+	      raw.operands[1].type == TYPE_M;
 	ok &= decode(handle, stream, sizeof(stream), X86_INS_UD0, 2);
 	ok &= cs_option(handle, CS_OPT_MODE, mode | CS_MODE_X86_INTEL) ==
 	      CS_ERR_OK;

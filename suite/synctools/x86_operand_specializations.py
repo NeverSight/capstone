@@ -1157,7 +1157,19 @@ def emit_terminal(suffix):
     public_groups, public_terminals, public_rows, public_counts, _, _ = (
         legacy_terminal_model(suffix, public=True)
     )
+    # Select the actual r32/rm32 descriptors, including in reduced builds.
+    # The imported UD rows themselves have no operand descriptors.
+    sets = read_sets(
+        X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True
+    )
+    ud_reg, ud_mem = (
+        sets.index((("ENCODING_REG", "TYPE_R32"), ("ENCODING_RM", kind)))
+        for kind in ("TYPE_R32", "TYPE_M")
+    )
     lines = [
+        f"static const struct InstructionSpecifier x86UDReg = {{ {ud_reg} }};",
+        f"static const struct InstructionSpecifier x86UDMem = {{ {ud_mem} }};",
+        "",
         f"/* {len(terminals)} raw terminals, {len(groups)} raw handlers; selected opcodes {selected_counts}. */",
         f"/* {len(public_terminals)} public terminals, {len(public_groups)} public handlers; selected opcodes {public_counts}. */",
         f"#define X86_TERMINAL_INDEXED UINT64_C(0x{TERMINAL_INDEXED:x})",

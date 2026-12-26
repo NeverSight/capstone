@@ -770,8 +770,11 @@ and compressed displacement scaling remain active. Translation selects up to
 three scalar or five vector operands, resolving duplicates in original order,
 including forward references. Scaled R/M and VSIB encodings share translation
 sequences after the reader has applied their addressing rules. Register-encoded
-immediates, opcode-changing comparison predicates, UD0/UD1 runtime overrides and
-other operand shapes retain their generic paths.
+immediates, opcode-changing comparison predicates and other operand shapes
+retain their generic paths. UD1 and the explicit Intel UD0 form select the
+generated r32/rm32 descriptor once after prefix validation. The operand reader,
+scanner and translator then use their ordinary descriptor dispatch. Default
+and AMD UD0 keep the original empty descriptor and require no ModR/M.
 
 With text and detail disabled, selected scalar and three-operand VEX shapes
 combine operand reading and translation validation in one generated dispatch.
@@ -887,7 +890,7 @@ MOFFS ID selection, including truncated reads. The completed scan result does
 not expose a raw instruction. Its null-`MCInst` entry still returns the same raw state as
 the generic reader. VVVV and EVEX/VSIB checks remain on the paths that need them.
 Other encodings retain generic ID selection, prefix validation and final checks.
-UD0, UD1 and unselected shapes use the original reader. After reading and final
+Unselected shapes use the original reader. After reading and final
 checks succeed, the private
 `X86_SCAN_RAW_READY` result returns them to the backend's size assignment,
 displacement correction and translation. It does not mean translation has
