@@ -676,10 +676,12 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (X86_WIDE && code[0] == 0x62) {
 #ifdef CS_X86_WORD_EVEX
-		/* nextDetail checked live output options and hooks before
-		 * dispatch. Pass the real extent, not the padding. */
-		if (output == X86_DETAIL && size >= 6 &&
-		    X86_plainEvexMap(code)) {
+		/* Both writers checked live options and hooks. An old detail
+		 * buffer must not enable EVEX detail stores in text mode.
+		 * Validate against the actual extent rather than the padding. */
+		if ((output == X86_DETAIL ||
+		     (output == X86_TEXT && !insn->detail)) &&
+		    size >= 6 && X86_plainEvexMap(code)) {
 			uint16_t length;
 			if (code[5] >= 0xc0 ?
 				    X86_writeAdmittedEvexRegisters(
@@ -1009,7 +1011,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				*code = at + parts.length; \
 				*size = left - parts.length; \
 				*address = where + parts.length; \
-				if (output == X86_DETAIL && \
+				if ((X86_WIDE || output == X86_DETAIL) && \
 				    (choice & X86_ROW_SHORT)) { \
 					if (choice & X86_ROW_NO_SLOTS) { \
 						X86_FUNCTION(emit) \
@@ -1059,10 +1061,10 @@ X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, !X86_WIDE)
 #if X86_WIDE
 X86_MASKED X86_DEFINE_NEXT(SplitMap, X86_ID, ID, true, true)
-#else
-__attribute__((target("avx2,bmi2")))
-X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)
 #endif
+/* Split the 64-bit opcode maps without requiring masked byte stores. */
+__attribute__((target("avx2,bmi2")))
+X86_DEFINE_NEXT(Vector, X86_ID, ID, false, X86_WIDE)
 #endif
 #if X86_WIDE && defined(X86_SVE_SCAN)
 X86_SVE_SCAN X86_DEFINE_NEXT(Predicated, X86_ID, ID, true, false)
@@ -1086,11 +1088,9 @@ static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 #endif
 			return X86_FUNCTION(nextMasked);
 		}
-#if !X86_WIDE
 		if (__builtin_cpu_supports("avx2") &&
 		    __builtin_cpu_supports("bmi2"))
 			return X86_FUNCTION(nextVector);
-#endif
 #endif
 #if X86_WIDE && defined(X86_SVE_SCAN)
 		const unsigned long caps = getauxval(AT_HWCAP);

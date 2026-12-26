@@ -13,8 +13,8 @@
 static bool (*private_iter)(csh, const uint8_t **, size_t *, uint64_t *,
 			    cs_insn *) = X86_disasmIter;
 
-static bool compare_at(csh handles[2], const uint8_t *input, size_t length,
-		       unsigned seed, uint64_t address)
+static bool compare_record(csh handles[2], const uint8_t *input, size_t length,
+			   unsigned seed, uint64_t address, bool buffer)
 {
 	cs_insn insn[2];
 	cs_detail detail[2];
@@ -27,11 +27,11 @@ static bool compare_at(csh handles[2], const uint8_t *input, size_t length,
 		memset(&detail[side], seed, sizeof(detail[side]));
 		insn[side].is_alias = insn[side].usesAliasDetails = false;
 		insn[side].illegal = false;
-		insn[side].detail = &detail[side];
+		insn[side].detail = buffer ? &detail[side] : NULL;
 		ok[side] = (side ? cs_disasm_iter : private_iter)(
 			handles[side], &cursor[side], &left[side], &ip[side],
 			&insn[side]);
-		if (insn[side].detail != &detail[side])
+		if (insn[side].detail != (buffer ? &detail[side] : NULL))
 			return false;
 		insn[side].detail = NULL;
 	}
@@ -45,6 +45,12 @@ static bool compare_at(csh handles[2], const uint8_t *input, size_t length,
 		fprintf(stderr, " %02x", input[i]);
 	fputc('\n', stderr);
 	return false;
+}
+
+static bool compare_at(csh handles[2], const uint8_t *input, size_t length,
+		       unsigned seed, uint64_t address)
+{
+	return compare_record(handles, input, length, seed, address, true);
 }
 
 static bool compare(csh handles[2], const uint8_t *input, size_t length,
@@ -2154,12 +2160,21 @@ static bool check_projected_records(cs_mode mode)
 			goto done;
 	if (cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
 		goto done;
-	for (unsigned i = 0; i < sizeof(code) / sizeof(code[0]); ++i)
-		for (size_t length = 1; length <= sizeof(code[i]); ++length)
-			if (!compare_at(handles, code[i], length, 0xa5,
-					UINT64_MAX - 3) ||
-			    !compare_at(handles, code[i], length, 0x5a, 0x1000))
+	/* Include ordinary text output and reusing an old detail buffer. */
+	for (unsigned pass = 0; pass < 3; ++pass) {
+		for (unsigned side = 0; side < 2; ++side)
+			if (cs_option(handles[side], CS_OPT_DETAIL,
+				      pass == 2 ? CS_OPT_ON : CS_OPT_OFF))
 				goto done;
+		for (unsigned i = 0; i < ARR_SIZE(code); ++i)
+			for (size_t n = 1; n <= sizeof(code[i]); ++n)
+				if (!compare_record(handles, code[i], n, 0xa5,
+						    UINT64_MAX - 3,
+						    pass != 0) ||
+				    !compare_record(handles, code[i], n, 0x5a,
+						    0x1000, pass != 0))
+					goto done;
+	}
 	/* Replace live hooks after the public iterator has been selected. */
 	if (mode == CS_MODE_64) {
 		cs_struct *a = (cs_struct *)(uintptr_t)handles[0];
