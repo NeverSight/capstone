@@ -302,12 +302,17 @@ CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
 		cs_disasm_iter_advance(code, size, address, insn_size);
 	else
 		r = cs_disasm_iter_skipdata(handle, code, size, address, insn);
+	insn->detail = detail;
 #else
-	if (CS_DECODE_LIKELY(!handle->detail_opt))
+	/* An ordinary scan already has a null detail pointer. Avoid
+	 * writing it twice per instruction, but still undo changes by
+	 * a replacement decoder or a skip-data callback. */
+	if (CS_DECODE_UNLIKELY(detail && !handle->detail_opt))
 		insn->detail = NULL;
 	r = cs_disasm_iter_body(handle, code, size, address, insn, allow_scan);
+	if (CS_DECODE_UNLIKELY(insn->detail != detail))
+		insn->detail = detail;
 #endif
-	insn->detail = detail;
 	return r;
 }
 

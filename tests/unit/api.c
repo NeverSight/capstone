@@ -89,7 +89,7 @@ static bool test_iterator_legality(void)
 					0x01, 0x20, 0x70, 0x47 };
 	if (!cs_support(CS_ARCH_ARM))
 		return true;
-	for (unsigned options = 0; options < 4; ++options) {
+	for (unsigned options = 0; options < 6; ++options) {
 		csh handle;
 		if (cs_open(CS_ARCH_ARM, CS_MODE_THUMB, &handle) != CS_ERR_OK)
 			return false;
@@ -97,17 +97,33 @@ static bool test_iterator_legality(void)
 				    options & 1 ? CS_OPT_ON : CS_OPT_OFF) ==
 				  CS_ERR_OK &&
 			  cs_option(handle, CS_OPT_DETAIL,
-				    options & 2 ? CS_OPT_ON : CS_OPT_OFF) ==
+				    options >= 2 ? CS_OPT_ON : CS_OPT_OFF) ==
 				  CS_ERR_OK;
 		cs_insn *slot = ok ? cs_malloc(handle) : NULL;
 		const uint8_t *cursor = code;
 		size_t left = sizeof(code);
 		uint64_t address = 0;
 		ok = slot != NULL;
+		cs_detail *saved = slot ? slot->detail : NULL;
+		/* Cases 4 and 5 reuse an allocation after detail is disabled.
+		 * The scan must hide it without changing the retained bytes. */
+		if (ok && options >= 4) {
+			ok = saved && cs_option(handle, CS_OPT_DETAIL,
+						CS_OPT_OFF) == CS_ERR_OK;
+			if (ok)
+				memset(saved, 0x5a, sizeof(*saved));
+		}
 		for (unsigned i = 0; ok && i < 4; ++i) {
 			ok = cs_disasm_iter(handle, &cursor, &left, &address,
 					    slot) &&
-			     slot->size == 2 && slot->illegal == (i == 1);
+			     slot->size == 2 && slot->illegal == (i == 1) &&
+			     slot->detail == saved;
+			if (ok && options >= 4) {
+				const unsigned char *data =
+					(const unsigned char *)saved;
+				for (size_t j = 0; j < sizeof(*saved); ++j)
+					ok &= data[j] == 0x5a;
+			}
 			if (!ok)
 				fprintf(stderr,
 					"Thumb legality mismatch: instruction %u, options %u\n",
