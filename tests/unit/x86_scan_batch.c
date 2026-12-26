@@ -174,6 +174,49 @@ static bool check_public_ids(csh handle, cs_insn *insn, size_t mode_index)
 	return true;
 }
 
+/* A full scan window can use the primary plan. Give the same reader
+ * a short window to check the length, public ID and cursor independently. */
+static bool check_rex_windows(csh handle, cs_insn *insn)
+{
+	static const uint8_t forms[][4] = {
+		{ 0x90 },
+		{ 0x98 },
+		{ 0xb8 },
+		{ 0x89, 0xc1 },
+		{ 0x8b, 0x84, 0x24 },
+		{ 0xff, 0xd0 },
+		{ 0x0f, 0x45, 0xc1 },
+		{ 0x0f, 0x1f, 0x84, 0x24 },
+		{ 0x0f, 0x1a, 0x00 },
+		{ 0x0f, 0x1b, 0x00 },
+	};
+	for (unsigned bank = 0; bank <= 16; ++bank) {
+		for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
+			uint8_t bytes[32] = { 0 };
+			if (bank)
+				bytes[0] = (uint8_t)(0x3f + bank);
+			memcpy(bytes + !!bank, forms[i], sizeof(forms[i]));
+			const uint8_t *p = bytes;
+			size_t left = 15;
+			uint64_t ip = UINT64_MAX - 3;
+			const bool ok =
+				cs_disasm_iter(handle, &p, &left, &ip, insn);
+			const unsigned id = ok ? insn->id : 0;
+			const size_t n = 15 - left;
+			p = bytes;
+			left = sizeof(bytes);
+			ip = UINT64_MAX - 3;
+			CHECK(cs_disasm_iter(handle, &p, &left, &ip, insn) ==
+			      ok);
+			CHECK(p == bytes + n && left == sizeof(bytes) - n &&
+			      ip == UINT64_MAX - 3 + n);
+			CHECK(!ok || (insn->id == id && insn->size == n &&
+				      !memcmp(insn->bytes, bytes, n)));
+		}
+	}
+	return true;
+}
+
 static bool check_mixed_modes(void)
 {
 	const cs_mode modes[] = { CS_MODE_16 | CS_MODE_64,
@@ -225,6 +268,8 @@ static bool check(void)
 		cs_insn *insn = cs_malloc(handle);
 		CHECK(insn);
 		CHECK(check_public_ids(handle, insn, m));
+		if (modes[m] == CS_MODE_64)
+			CHECK(check_rex_windows(handle, insn));
 		for (size_t offset = 0; offset < sizeof(code); ++offset)
 			for (size_t size = 0; size <= sizeof(code) - offset;
 			     ++size)

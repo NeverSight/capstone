@@ -1277,10 +1277,15 @@ the same ISA and yield the same result after thread migration. Other
 64-bit primary scans select the map before looking up the plan and
 address length. On SSE2 hosts the 32-bit reader also selects
 the map before loading either plan, avoiding two live length candidates.
-The masked 32-bit scan and the Intel masked 64-bit scan branch on 0F
-to use constant shifts for the two candidate ModR/M positions. Other
-64-bit scans retain branchless selection for mixed maps except for the
-parallel primary lookup described above. Read the
+In a build with the x86 masked-store reader, the generator folds the
+single REX byte into each nonempty 64-bit primary plan in the sixteen
+REX banks. All scan variants in that build use the same table, including
+the byte-merge fallback. The other builds keep the prefix contribution
+separate. Neither the no-REX bank nor 32-bit plans count a prefix.
+The masked 32-bit scan, the Intel masked 64-bit scan and the 64-bit
+AVX2/BMI2 byte-merge path branch on 0F to use constant shifts for the two
+candidate ModR/M positions. Other 64-bit scans retain branchless selection
+for mixed maps except for the parallel primary lookup described above. Read the
 address for a scan hit only after ID validation; do not move cursor
 stores ahead of copying the instruction.
 Other 32-bit readers can evaluate both lengths in parallel. Only the

@@ -909,7 +909,10 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 			modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
 		}
 		const uint32_t tail = lengths[modrm & 2047];
-		length = rex + ((plan >> 3) & 15) + (plan & tail);
+		length = ((plan >> 3) & 15) + (plan & tail);
+#ifndef X86_MASKED
+		length += rex;
+#endif
 #endif
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
