@@ -333,7 +333,7 @@ static inline void MCInst_recordTiedOperand(MCInst *MI, unsigned operand,
 		MI->flat_insn->detail->writeback = true;
 }
 
-void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+void MCInst_handleWriteback(MCInst *MI, const MCInstrDescRow *InstDescTable,
 			    unsigned tbl_size);
 
 bool MCInst_opIsTied(const MCInst *MI, unsigned OpNum);

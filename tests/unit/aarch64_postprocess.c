@@ -450,12 +450,12 @@ int main(void)
 	unsigned implicit = 0, tied = 0;
 	for (unsigned opcode = 0; opcode < ARR_SIZE(AArch64Descs.Insts);
 	     ++opcode) {
-		const MCInstrDesc *desc =
-			&AArch64Descs.Insts[ARR_SIZE(AArch64Descs.Insts) - 1 -
-					    opcode];
+		const MCInstrDesc desc =
+			MCInstrDesc_get(opcode, AArch64Descs.Insts,
+					ARR_SIZE(AArch64Descs.Insts));
 		unsigned flags = 0;
-		for (unsigned i = 0; i < desc->NumOperands; ++i) {
-			const MCOperandInfo *op = &desc->OpInfo[i];
+		for (unsigned i = 0; i < desc.NumOperands; ++i) {
+			const MCOperandInfo *op = &desc.OpInfo[i];
 			if (op->OperandType == AARCH64_OP_IMPLICIT_IMM_0 ||
 			    (op->OperandType == MCOI_OPERAND_REGISTER &&
 			     (op->RegClass == AArch64_MPRRegClassID ||

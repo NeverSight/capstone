@@ -187,6 +187,17 @@ MIPS detail initialization clears the whole active detail once (INVALID is zero)
 The second alias print in DETAIL_REAL must not append memory operands: both
 operand callbacks and memory-group bookkeeping honor `fillDetailOps`.
 
+The generated instruction descriptors hold no pointers. TableGen writes a row as
+an operand count and the address of its operand list; the load address then has
+to be added to every row when a position-independent program or library starts,
+which writes to all of these pages. `suite/synctools/instr_desc_rows.py` rewrites
+the rows of every `*GenInstrInfo.inc` to `MCInstrDescRow`, an operand count and
+the list's index in `OperandInfo`, the array that follows the rows.
+`MCInstrDesc_get` returns the count and the address as before, by value. Run the
+script after updating the descriptors, before the projections below. It checks
+the table layout, the reverse opcode order and the value ranges; `--check`
+reports files that still need it.
+
 AArch64 projects descriptor requirements with
 `suite/synctools/aarch64_postprocess.py`. Per-opcode flags skip implicit operand
 insertion and tied-operand traversals only when those traversals perform no
