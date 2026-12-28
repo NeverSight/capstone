@@ -633,11 +633,16 @@ x86 build with AT&T support. A custom mnemonic keeps generation on the
 ordinary decoder. Unrecognized encodings, unsupported options and text-off
 requests with live detail stay on the ordinary path.
 
+Two constant tables map each x86 opcode to its public instruction and mapping
+row, and to the registers that its assembly names in either syntax. They are
+generated from the mapping by `suite/synctools/x86_insn_lookup.c`; opening a
+handle only refers to them.
+
 The Intel printer in the mixed static Linux x86-64 build uses the
-per-handle operand cache to recognize opcodes without embedded
-register operands. The cache also marks the two-register forms, so
-the printer still emits their operands in order. An unavailable cache
-or an out-of-range opcode uses the ordinary lookup.
+register table to recognize opcodes without embedded
+register operands. The table also marks the two-register forms, so
+the printer still emits their operands in order. An out-of-range opcode
+uses the ordinary lookup.
 
 The mixed static Intel printer reuses the generated register-pair rows
 for AMD64 byte immediates and accumulator ALU and TEST immediates.

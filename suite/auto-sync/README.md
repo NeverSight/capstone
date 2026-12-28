@@ -219,6 +219,14 @@ archive. Link `suite/synctools/x86_access_rows.c` directly against
 `unit_x86_opcode_access_rows` checks every index, operand byte and flag
 against the canonical mapping.
 
+When x86 opcode IDs, mapping rows, public instruction IDs or the registers that
+an instruction's assembly names change, build the full and the reduced
+(`CAPSTONE_X86_REDUCE`) x86 static archives. Link
+`suite/synctools/x86_insn_lookup.c` against each, with the definitions of that
+build, and write the output to `arch/X86/X86GenInsnLookup.inc` and
+`arch/X86/X86GenInsnLookup_reduce.inc`. `unit_x86_insn_lookup` compares every
+entry with the rows.
+
 After regenerating the full AT&T writer or operand access rows, run
 python3 suite/synctools/x86_att_register_forms.py and then run it with --check.
 
