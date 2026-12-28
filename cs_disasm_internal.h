@@ -266,6 +266,18 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
 	return true;
 }
 
+/* Packed scanners and generated writers can return without entering
+ * the ordinary decoder. Reset a reused record at admission, not in the
+ * fallback. MCInst_setSoftFail only sets the flag. */
+CS_DECODE_INLINE bool cs_disasm_iter_begin(const cs_struct *handle,
+					   const size_t *size, cs_insn *insn)
+{
+	if (!handle || !*size)
+		return false;
+	insn->illegal = false;
+	return true;
+}
+
 CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
 						 const uint8_t **code, size_t *size,
 						 uint64_t *address, cs_insn *insn,
@@ -299,12 +311,17 @@ CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
 		cs_disasm_iter_advance(code, size, address, insn_size);
 	else
 		r = cs_disasm_iter_skipdata(handle, code, size, address, insn);
+	insn->detail = detail;
 #else
-	if (CS_DECODE_LIKELY(!handle->detail_opt))
+	/* An ordinary scan already has a null detail pointer. Avoid
+	 * writing it twice per instruction, but still undo changes by
+	 * a replacement decoder or a skip-data callback. */
+	if (CS_DECODE_UNLIKELY(detail && !handle->detail_opt))
 		insn->detail = NULL;
 	r = cs_disasm_iter_body(handle, code, size, address, insn, allow_scan);
+	if (CS_DECODE_UNLIKELY(insn->detail != detail))
+		insn->detail = detail;
 #endif
-	insn->detail = detail;
 	return r;
 }
 
@@ -313,7 +330,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
 						  cs_insn *insn)
 {
 	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
-	if (*size == 0 || !handle)
+	if (!cs_disasm_iter_begin(handle, size, insn))
 		return false;
 	return cs_disasm_iter_valid(handle, code, size, address, insn, true);
 }

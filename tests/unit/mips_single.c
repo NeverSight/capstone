@@ -43,6 +43,13 @@ static bool profile(cs_mode mode, bool big)
 		memset(a, 0, sizeof(*a));
 		memset(b, 0, sizeof(*b));
 	}
+	if (ok && mode == CS_MODE_MIPS32R2) {
+		/* Reuse a record marked illegal by the previous instruction. */
+		const uint8_t nop[4] = { 0 };
+		iter->illegal = one->illegal = true;
+		ok = compare(handle, nop, sizeof(nop), 0, iter, one) &&
+		     !iter->illegal && !one->illegal;
+	}
 	for (unsigned opts = 0; ok && opts < 8; ++opts) {
 		cs_option(handle, CS_OPT_DETAIL,
 			  opts & 1 ? CS_OPT_ON : CS_OPT_OFF);

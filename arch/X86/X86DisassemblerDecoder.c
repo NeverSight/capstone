@@ -4015,7 +4015,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 {
 #if defined(X86_MIXED_PUBLIC_AMD64_TEXT) || defined(CS_X86_WORD_TEMPLATES)
 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-	if (!handle || !*size)
+	if (!cs_disasm_iter_begin(handle, size, insn))
 		return false;
 #endif
 #ifdef CS_X86_WORD_TEMPLATES
