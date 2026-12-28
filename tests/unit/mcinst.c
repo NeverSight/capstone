@@ -74,19 +74,21 @@ static bool test_tie_membership(void)
 	MCInst MI;
 	cs_detail detail = { 0 };
 	cs_insn insn = { 0 };
-	MCOperandInfo ops[MAX_MC_OPS] = { 0 };
-	MCInstrDesc desc = { 0 };
-	desc.NumOperands = MAX_MC_OPS;
-	desc.OpInfo = ops;
+	struct {
+		MCInstrDescRow Insts[1];
+		MCOperandInfo OperandInfo[MAX_MC_OPS];
+	} descs = { 0 };
+	MCOperandInfo *const ops = descs.OperandInfo;
+	descs.Insts[0].NumOperands = MAX_MC_OPS;
 	insn.detail = &detail;
 	MCInst_Init(&MI, CS_ARCH_ARM);
 	MI.flat_insn = &insn;
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, 0, 0) || detail.writeback)
 		return false;
 
 	ops[MAX_MC_OPS - 1].Constraints = CONSTRAINT_MCOI_TIED_TO(15);
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, UINT64_C(1) << 15,
 			UINT64_C(1) << (MAX_MC_OPS - 1)) ||
 	    !detail.writeback)
@@ -99,26 +101,26 @@ static bool test_tie_membership(void)
 	MCInst_Init(&MI, CS_ARCH_ARM);
 	MI.flat_insn = &insn;
 	insn.detail = NULL;
-	memset(ops, 0, sizeof(ops));
+	memset(ops, 0, sizeof(descs.OperandInfo));
 	ops[3].Constraints = CONSTRAINT_MCOI_TIED_TO(0);
 	ops[5].Constraints = CONSTRAINT_MCOI_TIED_TO(0);
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, 1, (1 << 3) | (1 << 5)))
 		return false;
 
 	ops[3].Constraints = CONSTRAINT_MCOI_TIED_TO(1);
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, 3, (1 << 3) | (1 << 5)))
 		return false;
 	ops[5].Constraints = CONSTRAINT_MCOI_TIED_TO(2);
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, (1 << 1) | (1 << 2), (1 << 3) | (1 << 5)))
 		return false;
 
 	// Updating a shorter description preserves previously populated slots.
-	desc.NumOperands = 4;
+	descs.Insts[0].NumOperands = 4;
 	ops[3].Constraints = CONSTRAINT_MCOI_TIED_TO(3);
-	MCInst_handleWriteback(&MI, &desc, 1);
+	MCInst_handleWriteback(&MI, descs.Insts, 1);
 	if (!check_ties(&MI, (1 << 2) | (1 << 3), (1 << 3) | (1 << 5)))
 		return false;
 

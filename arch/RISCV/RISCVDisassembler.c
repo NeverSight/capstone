@@ -602,15 +602,15 @@ static inline void addSPOperands(MCInst *MI)
 // isn't explicitly encoded in the instruction.
 void addSPOperands(MCInst *MI)
 {
-	const MCInstrDesc *MCID = MCInstrDesc_get(MCInst_getOpcode(MI),
-						  RISCVDescs.Insts,
-						  ARR_SIZE(RISCVDescs.Insts));
+	const MCInstrDesc MCID = MCInstrDesc_get(MCInst_getOpcode(MI),
+						 RISCVDescs.Insts,
+						 ARR_SIZE(RISCVDescs.Insts));
 	MCOperand SPReg;
 	SPReg.MachineOperandType = kRegister;
 	SPReg.Kind = kRegister;
 	SPReg.RegVal = RISCV_X2;
-	for (unsigned i = 0; i < MCID->NumOperands; i++)
-		if (MCID->OpInfo[i].RegClass == RISCV_SPRegClassID)
+	for (unsigned i = 0; i < MCID.NumOperands; i++)
+		if (MCID.OpInfo[i].RegClass == RISCV_SPRegClassID)
 			MCInst_insert0(MI, i, &SPReg);
 }
 #endif

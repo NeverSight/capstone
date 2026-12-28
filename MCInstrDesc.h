@@ -151,6 +151,29 @@ typedef struct MCInstrDesc {
 	const MCOperandInfo *OpInfo; // 'NumOperands' entries about operands
 } MCInstrDesc;
 
+/// MCInstrDescRow - An MCInstrDesc as a target's table stores it. The operands
+/// of all rows follow the last one, and OpInfoOffset counts among them: with
+/// pointers, every page of the table would have to be relocated whenever a
+/// position independent library or program starts.
+typedef struct MCInstrDescRow {
+	uint8_t NumOperands;
+	uint16_t OpInfoOffset;
+} MCInstrDescRow;
+
+/// Returns the instruction description for the given MCInst opcode.
+/// Function should be called like:
+/// MCInstrDesc_get(MCInst_getOpcode(MI), ARCHDescs.Insts, ARR_SIZE(ARCHDescs.Insts));
+static inline MCInstrDesc
+MCInstrDesc_get(unsigned opcode, const MCInstrDescRow *table, unsigned tbl_size)
+{
+	const MCInstrDescRow *row = &table[tbl_size - 1 - opcode];
+	MCInstrDesc desc;
+	desc.NumOperands = row->NumOperands;
+	desc.OpInfo = (const MCOperandInfo *)(const void *)(table + tbl_size) +
+		      row->OpInfoOffset;
+	return desc;
+}
+
 bool MCOperandInfo_isPredicate(const MCOperandInfo *m);
 
 bool MCOperandInfo_isOptionalDef(const MCOperandInfo *m);
@@ -160,7 +183,5 @@ bool MCOperandInfo_isTiedToOp(const MCOperandInfo *m);
 int MCOperandInfo_getOperandConstraint(const MCInstrDesc *OpInfo,
 				       unsigned OpNum,
 				       MCOI_OperandConstraint Constraint);
-const MCInstrDesc *MCInstrDesc_get(unsigned opcode, const MCInstrDesc *table,
-				   unsigned tbl_size);
 
 #endif

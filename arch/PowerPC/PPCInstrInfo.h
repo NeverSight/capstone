@@ -30,10 +30,9 @@ static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
 	const bool vf = isVFRegister(Reg);
 	if (!vf && !isVRRegister(Reg))
 		return Reg;
-	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
-						  PPCDescs.Insts,
-						  ARR_SIZE(PPCDescs.Insts));
-	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
+	const MCInstrDesc Desc = MCInstrDesc_get(
+		MCInst_getOpcode(MI), PPCDescs.Insts, ARR_SIZE(PPCDescs.Insts));
+	const int16_t regClass = Desc.OpInfo[OpNo].RegClass;
 	if (vf) {
 		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
 			return PPC_VSX32 + (Reg - PPC_VF0);

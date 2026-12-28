@@ -26,15 +26,15 @@
 
 /* Native descriptor objects independently check the source projection. */
 #ifdef WRITEBACK_TEST_ARM
-static bool check(const MCInstrDesc *descs, const uint8_t *flags, size_t count,
-		  const char *arch)
+static bool check(const MCInstrDescRow *descs, const uint8_t *flags,
+		  size_t count, const char *arch)
 {
 	unsigned tied = 0;
 	for (unsigned opcode = 0; opcode < count; ++opcode) {
-		const MCInstrDesc *desc = &descs[count - 1 - opcode];
+		const MCInstrDesc desc = MCInstrDesc_get(opcode, descs, count);
 		bool expected = false;
-		for (unsigned i = 0; i < desc->NumOperands; ++i)
-			expected |= MCOperandInfo_isTiedToOp(&desc->OpInfo[i]);
+		for (unsigned i = 0; i < desc.NumOperands; ++i)
+			expected |= MCOperandInfo_isTiedToOp(&desc.OpInfo[i]);
 		if (expected != flags[opcode]) {
 			fprintf(stderr, "%s projection mismatch %u\n", arch,
 				opcode);
@@ -89,10 +89,11 @@ static bool checkStackOperandPositions(void)
 {
 	size_t count = ARR_SIZE(RISCVDescs.Insts);
 	for (unsigned opcode = 0; opcode < count; ++opcode) {
-		const MCInstrDesc *desc = &RISCVDescs.Insts[count - 1 - opcode];
+		const MCInstrDesc desc =
+			MCInstrDesc_get(opcode, RISCVDescs.Insts, count);
 		unsigned positions = 0;
-		for (unsigned index = 0; index < desc->NumOperands; ++index) {
-			if (desc->OpInfo[index].RegClass != RISCV_SPRegClassID)
+		for (unsigned index = 0; index < desc.NumOperands; ++index) {
+			if (desc.OpInfo[index].RegClass != RISCV_SPRegClassID)
 				continue;
 			if (index >= 8)
 				return false;

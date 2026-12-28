@@ -749,10 +749,10 @@ static void tryAddingPcLoadReferenceComment(uint64_t Address, int Value,
 // that as a post-pass.
 static void AddThumb1SBit(MCInst *MI, bool InITBlock)
 {
-	const MCInstrDesc *Desc = MCInstrDesc_get(
+	const MCInstrDesc Desc = MCInstrDesc_get(
 		MCInst_getOpcode(MI), ARMDescs.Insts, ARR_SIZE(ARMDescs.Insts));
-	const MCOperandInfo *OpInfo = Desc->OpInfo;
-	unsigned short NumOps = Desc->NumOperands;
+	const MCOperandInfo *OpInfo = Desc.OpInfo;
+	unsigned short NumOps = Desc.NumOperands;
 	unsigned i;
 
 	for (i = 0; i < NumOps; ++i) {
@@ -826,10 +826,10 @@ DecodeStatus AddThumbPredicate(MCInst *MI)
 
 	// Locate both predicates in the full descriptor. Some operands are
 	// implicit: a predicate past the decoded operands is appended instead.
-	const MCInstrDesc *Desc = MCInstrDesc_get(
+	const MCInstrDesc Desc = MCInstrDesc_get(
 		MCInst_getOpcode(MI), ARMDescs.Insts, ARR_SIZE(ARMDescs.Insts));
-	const MCOperandInfo *OpInfo = Desc->OpInfo;
-	const unsigned NumOps = Desc->NumOperands;
+	const MCOperandInfo *OpInfo = Desc.OpInfo;
+	const unsigned NumOps = Desc.NumOperands;
 	unsigned Pred = NumOps, VPred = NumOps;
 	for (unsigned i = 0; i < NumOps; ++i) {
 		if (Pred == NumOps && MCOperandInfo_isPredicate(&OpInfo[i]))
@@ -882,7 +882,7 @@ DecodeStatus AddThumbPredicate(MCInst *MI)
 		MCInst_insert0(MI, VCCPos + 2, MCOperand_CreateReg1(MI, (0)));
 		if (OpInfo[VCCPos].OperandType == ARM_OP_VPRED_R) {
 			int TiedOp = MCOperandInfo_getOperandConstraint(
-				Desc, VCCPos + 3, MCOI_TIED_TO);
+				&Desc, VCCPos + 3, MCOI_TIED_TO);
 			CS_ASSERT_RET_VAL(
 				TiedOp >= 0 &&
 					"Inactive register in vpred_r is not tied to an output!",
@@ -916,13 +916,13 @@ static void UpdateThumbVFPPredicate(DecodeStatus S, MCInst *MI)
 		VPTBlock_advanceVPTState(&(MI->csh->VPTBlock));
 	}
 
-	const MCInstrDesc *Desc = MCInstrDesc_get(
+	const MCInstrDesc Desc = MCInstrDesc_get(
 		MCInst_getOpcode(MI), ARMDescs.Insts, ARR_SIZE(ARMDescs.Insts));
-	const MCOperandInfo *OpInfo = Desc->OpInfo;
-	unsigned short NumOps = Desc->NumOperands;
+	const MCOperandInfo *OpInfo = Desc.OpInfo;
+	unsigned short NumOps = Desc.NumOperands;
 	for (unsigned i = 0; i < NumOps; ++i) {
 		if (MCOperandInfo_isPredicate(&OpInfo[i])) {
-			if (CC != ARMCC_AL && !MCInst_isPredicable(Desc))
+			if (CC != ARMCC_AL && !MCInst_isPredicable(&Desc))
 				Check(&S, MCDisassembler_SoftFail);
 			MCOperand_setImm(MCInst_getOperand(MI, i), CC);
 
@@ -1526,11 +1526,11 @@ static DecodeStatus DecodePredicateOperand(MCInst *Inst, unsigned Val,
 	if (MCInst_getOpcode(Inst) == ARM_tBcc && Val == 0xE)
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(Inst),
-						  ARMDescs.Insts,
-						  ARR_SIZE(ARMDescs.Insts));
+	const MCInstrDesc Desc = MCInstrDesc_get(MCInst_getOpcode(Inst),
+						 ARMDescs.Insts,
+						 ARR_SIZE(ARMDescs.Insts));
 
-	if (Val != ARMCC_AL && !MCInst_isPredicable(Desc))
+	if (Val != ARMCC_AL && !MCInst_isPredicable(&Desc))
 		Check(&S, MCDisassembler_SoftFail);
 	MCOperand_CreateImm0(Inst, (Val));
 	if (Val == ARMCC_AL) {

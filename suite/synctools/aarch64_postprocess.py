@@ -16,14 +16,14 @@ IMPLICIT_BODY = "c29bd689018a6889866190f3ad2711a5331b4c96d0af797e45346d4c4574afd
 
 def generated_flags(source):
     text = source.read_text()
-    count = int(re.search(r"MCInstrDesc Insts\[(\d+)\]", text)[1])
+    count = int(re.search(r"MCInstrDescRow Insts\[(\d+)\]", text)[1])
     op_count = int(re.search(r"MCOperandInfo OperandInfo\[(\d+)\]", text)[1])
     sections = text.split("static const AArch64InstrTable AArch64Descs = {", 1)[
         1
     ].split("\n  }, {\n")
     require(len(sections) == 3, "AArch64 descriptor layout changed")
     descriptors = re.findall(
-        r"\{\s*(\d+),\s*&AArch64Descs.OperandInfo\[(\d+)\]\s*\},\s*// Inst #(\d+) = (\w+)",
+        r"\{\s*(\d+),\s*(\d+)\s*\},\s*// Inst #(\d+) = (\w+)",
         sections[0],
     )
     require(len(descriptors) == count, "Incomplete AArch64 descriptors")

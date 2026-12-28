@@ -10862,12 +10862,7 @@ struct insn_reg2 {
 	enum cs_ac_type access1, access2;
 };
 
-static inline uint16_t pack_insn_reg(x86_reg reg, enum cs_ac_type access)
-{
-	return (uint16_t)(((unsigned int)access << 12) |
-			  ((unsigned int)reg & 0x0fff));
-}
-
+/* An entry of x86_insn_registers: the access above a register of 12 bits. */
 static inline x86_reg unpack_insn_reg(uint16_t value, enum cs_ac_type *access)
 {
 	if (access)
@@ -11219,97 +11214,18 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
 	return -1;
 }
 
-#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
-static __attribute__((noinline, nouwtable,
-		      section(".cs_x86_intel_embedded_text")))
-void markEmbeddedIntelPairs(cs_struct *h)
+/* Both tables follow from the rows above; x86_insn_lookup.c verifies them. */
+#ifdef CAPSTONE_X86_REDUCE
+#include "X86GenInsnLookup_reduce.inc"
+#else
+#include "X86GenInsnLookup.inc"
+#endif
+
+void X86_set_lookup_tables(cs_struct *h)
 {
-	for (unsigned int i = 0; i < ARR_SIZE(insn_regs_intel2); ++i) {
-		const unsigned int insn_id = insn_regs_intel2[i].insn;
-		if (insn_id <= h->x86_insn_lut_max)
-			h->x86_insn_reg_lut[insn_id] |= X86_INTEL_EMBEDDED_PAIR;
-	}
-}
-#endif
-
-void X86_build_lookup_tables(cs_struct *h)
-{
-	unsigned int i;
-	unsigned int max = ARR_SIZE(insns);
-	unsigned int id_max;
-
-	CS_ASSERT_RET(h && !h->x86_insn_lut);
-	CS_ASSERT_RET(max <= INT16_MAX && X86_INS_ENDING < UINT16_MAX);
-
-#ifndef CAPSTONE_X86_REDUCE
-	/* These trailing VEX-IFMA forms have no embedded registers. Serve
-	 * their mappings from the sorted rows without growing both per-handle
-	 * tables. Use the full cache if the generated table layout changes. */
-	const unsigned int ifma_rows = X86_VPMADD52HUQYrr - X86_VPMADD52LUQrm + 1;
-	if (ifma_rows < max && insns[max - 1].id == X86_VPMADD52HUQYrr &&
-	    insns[max - ifma_rows].id == X86_VPMADD52LUQrm)
-		max -= ifma_rows;
-#endif
-	id_max = insns[max - 1].id;
-	h->x86_insn_lut_max = id_max;
-	h->x86_insn_lut =
-		(uint32_t *)cs_mem_malloc((id_max + 1) * sizeof(uint32_t));
-	CS_ASSERT_RET(h->x86_insn_lut);
-
-	memset(h->x86_insn_lut, 0xff, (id_max + 1) * sizeof(uint32_t));
-	for (i = 0; i < max; i++)
-		h->x86_insn_lut[insns[i].id] =
-			((uint32_t)insns[i].mapid << 16) | i;
-
-	h->x86_insn_reg_lut =
-		(uint32_t *)cs_mem_calloc(id_max + 1, sizeof(uint32_t));
-	if (!h->x86_insn_reg_lut)
-		return;
-
-	for (i = 0; i < ARR_SIZE(insn_regs_intel); i++) {
-		unsigned int insn_id = insn_regs_intel[i].insn;
-		if (insn_id <= id_max)
-			h->x86_insn_reg_lut[insn_id] =
-				(h->x86_insn_reg_lut[insn_id] & 0xffff0000) |
-				pack_insn_reg(insn_regs_intel[i].reg,
-					      insn_regs_intel[i].access);
-	}
-
-	for (i = 0; i < ARR_SIZE(insn_regs_intel_extra); i++) {
-		unsigned int insn_id = insn_regs_intel_extra[i].insn;
-		if (insn_id && insn_id <= id_max &&
-		    !(h->x86_insn_reg_lut[insn_id] & 0xffff))
-			h->x86_insn_reg_lut[insn_id] =
-				(h->x86_insn_reg_lut[insn_id] & 0xffff0000) |
-				pack_insn_reg(insn_regs_intel_extra[i].reg,
-					      insn_regs_intel_extra[i].access);
-	}
-
-	for (i = 0; i < ARR_SIZE(insn_regs_att); i++) {
-		unsigned int insn_id = insn_regs_att[i].insn;
-		if (insn_id <= id_max)
-			h->x86_insn_reg_lut[insn_id] =
-				(h->x86_insn_reg_lut[insn_id] & 0x0000ffff) |
-				((uint32_t)pack_insn_reg(insn_regs_att[i].reg,
-							 insn_regs_att[i].access)
-				 << 16);
-	}
-
-	for (i = 0; i < ARR_SIZE(insn_regs_att_extra); i++) {
-		unsigned int insn_id = insn_regs_att_extra[i].insn;
-		if (insn_id && insn_id <= id_max &&
-		    !(h->x86_insn_reg_lut[insn_id] >> 16))
-			h->x86_insn_reg_lut[insn_id] =
-				(h->x86_insn_reg_lut[insn_id] & 0x0000ffff) |
-				((uint32_t)pack_insn_reg(
-					 insn_regs_att_extra[i].reg,
-					 insn_regs_att_extra[i].access)
-				 << 16);
-	}
-#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
-	/* Fill the Intel-only bits after both syntax tables are populated. */
-	__attribute__((musttail)) return markEmbeddedIntelPairs(h);
-#endif
+	h->x86_insn_lut = x86_insn_lookup;
+	h->x86_insn_reg_lut = x86_insn_registers;
+	h->x86_insn_lut_max = ARR_SIZE(x86_insn_lookup) - 1;
 }
 
 // return register of given instruction id
@@ -11344,10 +11260,8 @@ x86_reg X86_insn_reg_intel_h(cs_struct *h, unsigned int id,
 			     enum cs_ac_type *access)
 {
 	if (h && h->x86_insn_reg_lut && id <= h->x86_insn_lut_max) {
-		uint16_t value = (uint16_t)(h->x86_insn_reg_lut[id] & 0xffff);
-#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
-		value &= ~X86_INTEL_EMBEDDED_PAIR;
-#endif
+		uint16_t value = (uint16_t)(h->x86_insn_reg_lut[id] &
+					    ~X86_INTEL_EMBEDDED_PAIR);
 		if (value)
 			return unpack_insn_reg(value, access);
 		return 0;

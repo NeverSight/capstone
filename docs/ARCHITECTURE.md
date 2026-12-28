@@ -187,6 +187,17 @@ MIPS detail initialization clears the whole active detail once (INVALID is zero)
 The second alias print in DETAIL_REAL must not append memory operands: both
 operand callbacks and memory-group bookkeeping honor `fillDetailOps`.
 
+The generated instruction descriptors hold no pointers. TableGen writes a row as
+an operand count and the address of its operand list; the load address then has
+to be added to every row when a position-independent program or library starts,
+which writes to all of these pages. `suite/synctools/instr_desc_rows.py` rewrites
+the rows of every `*GenInstrInfo.inc` to `MCInstrDescRow`, an operand count and
+the list's index in `OperandInfo`, the array that follows the rows.
+`MCInstrDesc_get` returns the count and the address as before, by value. Run the
+script after updating the descriptors, before the projections below. It checks
+the table layout, the reverse opcode order and the value ranges; `--check`
+reports files that still need it.
+
 AArch64 projects descriptor requirements with
 `suite/synctools/aarch64_postprocess.py`. Per-opcode flags skip implicit operand
 insertion and tied-operand traversals only when those traversals perform no
@@ -622,11 +633,16 @@ x86 build with AT&T support. A custom mnemonic keeps generation on the
 ordinary decoder. Unrecognized encodings, unsupported options and text-off
 requests with live detail stay on the ordinary path.
 
+Two constant tables map each x86 opcode to its public instruction and mapping
+row, and to the registers that its assembly names in either syntax. They are
+generated from the mapping by `suite/synctools/x86_insn_lookup.c`; opening a
+handle only refers to them.
+
 The Intel printer in the mixed static Linux x86-64 build uses the
-per-handle operand cache to recognize opcodes without embedded
-register operands. The cache also marks the two-register forms, so
-the printer still emits their operands in order. An unavailable cache
-or an out-of-range opcode uses the ordinary lookup.
+register table to recognize opcodes without embedded
+register operands. The table also marks the two-register forms, so
+the printer still emits their operands in order. An out-of-range opcode
+uses the ordinary lookup.
 
 The mixed static Intel printer reuses the generated register-pair rows
 for AMD64 byte immediates and accumulator ALU and TEST immediates.

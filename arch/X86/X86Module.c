@@ -42,7 +42,7 @@ cs_err X86_global_init(cs_struct *ud)
 	else
 		ud->regsize_map = regsize_map_32;
 
-	X86_build_lookup_tables(ud);
+	X86_set_lookup_tables(ud);
 
 	return CS_ERR_OK;
 }

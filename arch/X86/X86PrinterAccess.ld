@@ -375,10 +375,6 @@ SECTIONS
     *(.cs_x86_att_word_shuffle_text)
     *(.cs_x86_att_word_shuffle_rodata)
   }
-  .cs_x86_intel_embedded :
-  {
-    *(.cs_x86_intel_embedded_text)
-  }
   .cs_thumb_mixed_scan :
   {
     *(.cs_thumb_mixed_scan_text)

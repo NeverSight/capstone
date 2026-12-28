@@ -184,15 +184,14 @@ static bool check_operand_access_cache(cs_struct *arch, unsigned int id)
 }
 #endif
 
-/* Cache allocation is optional: every ID and hole must agree with the
- * original binary-search mapping when the cache is unavailable. */
+/* Every ID and hole must agree with the binary search of the mapping rows. */
 static bool check_id_cache(void)
 {
 	csh handle;
 	if (cs_open(CS_ARCH_X86, CS_MODE_64, &handle) != CS_ERR_OK)
 		return false;
 	cs_struct *arch = (cs_struct *)(uintptr_t)handle;
-	uint32_t *cache = arch->x86_insn_lut;
+	const uint32_t *cache = arch->x86_insn_lut;
 	bool ok = cache != NULL;
 	for (unsigned id = 0; id <= arch->x86_insn_lut_max + 1; ++id) {
 #ifndef CAPSTONE_DIET
@@ -493,7 +492,7 @@ static bool check_public_id_cache(csh handle, cs_mode mode)
 	if (mode != CS_MODE_64)
 		return true;
 	cs_struct *arch = (cs_struct *)(uintptr_t)handle;
-	uint32_t *cache = arch->x86_insn_lut;
+	const uint32_t *cache = arch->x86_insn_lut;
 	bool ok = cache != NULL;
 	for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
 		if (cases[c].full_only && cs_support(CS_SUPPORT_X86_REDUCE))

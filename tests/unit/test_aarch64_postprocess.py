@@ -21,8 +21,8 @@ class PostprocessGeneration(unittest.TestCase):
     def test_spill_requires_implicit_operand(self):
         source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
         text, count = re.subn(
-            r"(&AArch64Descs\.OperandInfo)\[\d+\](\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
-            r"\1[0]\2", source.read_text()
+            r"(\{\s*\d+,\s*)\d+(\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
+            r"\g<1>0\2", source.read_text()
         )
         self.assertEqual(count, 1)
         with tempfile.TemporaryDirectory() as directory:

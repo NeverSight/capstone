@@ -106,21 +106,18 @@ bool MCInst_isPredicable(const MCInstrDesc *MIDesc)
 /// Checks if tied operands exist in the instruction and sets
 /// - The writeback flag in detail
 /// - Saves the indices of the tied destination operands.
-void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+void MCInst_handleWriteback(MCInst *MI, const MCInstrDescRow *InstDescTable,
 			    unsigned tbl_size)
 {
-	const MCInstrDesc *InstDesc = NULL;
-	const MCOperandInfo *OpInfo = NULL;
-	unsigned short NumOps = 0;
-	InstDesc =
+	const MCInstrDesc InstDesc =
 		MCInstrDesc_get(MCInst_getOpcode(MI), InstDescTable, tbl_size);
-	OpInfo = InstDesc->OpInfo;
-	NumOps = InstDesc->NumOperands;
+	const MCOperandInfo *OpInfo = InstDesc.OpInfo;
+	unsigned short NumOps = InstDesc.NumOperands;
 
 	for (unsigned i = 0; i < NumOps; ++i) {
 		if (MCOperandInfo_isTiedToOp(&OpInfo[i])) {
 			int idx = MCOperandInfo_getOperandConstraint(
-				InstDesc, i, MCOI_TIED_TO);
+				&InstDesc, i, MCOI_TIED_TO);
 
 			if (idx == -1)
 				continue;
