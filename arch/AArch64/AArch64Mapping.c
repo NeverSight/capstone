@@ -943,6 +943,27 @@ void AArch64_set_instr_map_data(MCInst *MI)
  * scan, the table's internal opcode suffices for the normal public mapper. */
 static unsigned scanImmediateOpcode(uint32_t word)
 {
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* Unsigned scaled imm12, integer registers only. Keep sign-extending
+	 * loads, prefetches and SIMD/FP on the normal decoder. */
+	if ((word & 0x3f800000u) == 0x39000000u) {
+		static const unsigned opcodes[4][2] = {
+			{ AArch64_STRBBui, AArch64_LDRBBui },
+			{ AArch64_STRHHui, AArch64_LDRHHui },
+			{ AArch64_STRWui, AArch64_LDRWui },
+			{ AArch64_STRXui, AArch64_LDRXui }
+		};
+		return opcodes[word >> 30][word >> 22 & 1];
+	}
+	/* ORR (shifted register) includes the MOV alias. W registers
+	 * only accept shifts below 32 and MOVZ halfwords 0 and 1. */
+	if ((word & 0x7f200000u) == 0x2a000000u &&
+	    (word >> 31 || !(word & 0x8000)))
+		return word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;
+	if ((word & 0x7f800000u) == 0x52800000u &&
+	    (word >> 31 || !(word & 0x400000)))
+		return word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;
+#endif
 	const unsigned top = word >> 24;
 	if ((top & 0x7c) == 0x14)
 		return top >> 7 ? AArch64_BL : AArch64_B;

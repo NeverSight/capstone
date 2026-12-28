@@ -44,7 +44,13 @@ CAPSTONE_INTERNAL unsigned PPC_scanID(const uint8_t *code);
 CAPSTONE_INTERNAL unsigned RISCV_scanID(const cs_struct *handle,
 					const uint8_t *code, size_t size,
 					uint16_t *length);
-CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands(const cs_struct *handle);
+/* A built-in decoder can construct operands on demand, even when
+ * it needs the full decoder (ID zero). No callback may be skipped
+ * for an unrecognized handle. IDs come from 16-bit mapping rows. */
+#define CS_MIXED_FULL_INIT (~0u)
+CAPSTONE_INTERNAL unsigned MCInst_MixedScan(const cs_struct *handle,
+					    const uint8_t *code, size_t size,
+					    uint16_t *length, bool scan);
 #endif
 #ifdef CAPSTONE_X86_SCAN_ADAPTER
 #include "arch/X86/X86ScanAdapter.h"

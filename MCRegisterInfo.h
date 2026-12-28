@@ -109,10 +109,50 @@ unsigned MCRegisterInfo_getMatchingSuperReg(const MCRegisterInfo *RI,
 unsigned MCRegisterInfo_getSubReg(const MCRegisterInfo *RI, unsigned Reg,
 				  unsigned Idx);
 
+/* Compressed expansion can check the same operand against the same
+ * class more than once. Expose the checked lookup to that printer. */
+#if defined(CS_DEFINE_REGISTER_CLASSES) || \
+	defined(RISCV_INLINE_REGISTER_CLASSES)
+#ifdef CS_DEFINE_REGISTER_CLASSES
+#define CS_CLASS_LINKAGE
+#else
+#define CS_CLASS_LINKAGE static inline
+#endif
+CS_CLASS_LINKAGE const MCRegisterClass *
+MCRegisterInfo_getRegClass(const MCRegisterInfo *RI, unsigned i)
+{
+	//assert(i < getNumRegClasses() && "Register Class ID out of range");
+	if (i >= RI->NumClasses)
+		return 0;
+	return &(RI->Classes[i]);
+}
+
+CS_CLASS_LINKAGE bool MCRegisterClass_contains(const MCRegisterClass *c,
+					       unsigned Reg)
+{
+	unsigned InByte = 0;
+	unsigned Byte = 0;
+
+	// Make sure that MCRegisterInfo_getRegClass didn't return 0
+	// (for calls to GETREGCLASS_CONTAIN0)
+	if (!c)
+		return false;
+
+	InByte = Reg % 8;
+	Byte = Reg / 8;
+
+	if (Byte >= c->RegSetSize)
+		return false;
+
+	return (c->RegSet[Byte] & (1 << InByte)) != 0;
+}
+#undef CS_CLASS_LINKAGE
+#else
 const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
 						  unsigned i);
 
 bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg);
+#endif
 
 unsigned MCRegisterClass_getRegister(const MCRegisterClass *c, unsigned i);
 

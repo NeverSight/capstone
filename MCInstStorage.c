@@ -24,32 +24,46 @@ CAPSTONE_INTERNAL void MCInst_InitConstructedOperands(MCInst *inst, cs_arch arch
 #include "arch/RISCV/RISCVLinkage.h"
 #include "arch/RISCV/RISCVMapping.h"
 
-/* The same built-in decoders as in the smaller mixed target construct
- * active operands before use. Other backends and replacement callbacks
- * retain the fully initialized operand array. */
-CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands(const cs_struct *handle)
+/* Check the live callbacks and select the matching ID reader together.
+ * A miss still needs ordinary decoding, including predicate state. */
+CAPSTONE_INTERNAL unsigned MCInst_MixedScan(const cs_struct *handle,
+					    const uint8_t *code, size_t size,
+					    uint16_t *length, bool scan)
 {
 	if (handle->post_printer)
-		return false;
+		return CS_MIXED_FULL_INIT;
 	switch (handle->arch) {
 	case CS_ARCH_ARM:
-		return handle->disasm == ARM_getInstruction &&
-		       handle->printer == ARM_printer &&
-		       handle->insn_id == ARM_get_insn_id;
+		if (handle->disasm != ARM_getInstruction ||
+		    handle->printer != ARM_printer ||
+		    handle->insn_id != ARM_get_insn_id)
+			break;
+		return scan ? ARM_scanID(handle, code, size, length) : 0;
 	case CS_ARCH_AARCH64:
-		return handle->disasm == AArch64_getInstruction &&
-		       handle->printer == AArch64_printer &&
-		       handle->insn_id == AArch64_get_insn_id;
+		if (handle->disasm != AArch64_getInstruction ||
+		    handle->printer != AArch64_printer ||
+		    handle->insn_id != AArch64_get_insn_id)
+			break;
+		return scan && size >= 4 && handle->mode == CS_MODE_ARM ?
+			       AArch64_scanID(code) :
+			       0;
 	case CS_ARCH_PPC:
-		return handle->disasm == PPC_getInstruction &&
-		       handle->printer == PPC_printer &&
-		       handle->insn_id == PPC_get_insn_id;
+		if (handle->disasm != PPC_getInstruction ||
+		    handle->printer != PPC_printer ||
+		    handle->insn_id != PPC_get_insn_id)
+			break;
+		return scan && size >= 4 && handle->mode == CS_MODE_64 ?
+			       PPC_scanID(code) :
+			       0;
 	case CS_ARCH_RISCV:
-		return handle->disasm == RISCV_LLVM_getInstruction &&
-		       handle->printer == RISCV_LLVM_printInstruction &&
-		       handle->insn_id == RISCV_get_insn_id;
+		if (handle->disasm != RISCV_LLVM_getInstruction ||
+		    handle->printer != RISCV_LLVM_printInstruction ||
+		    handle->insn_id != RISCV_get_insn_id)
+			break;
+		return scan ? RISCV_scanID(handle, code, size, length) : 0;
 	default:
-		return false;
+		break;
 	}
+	return CS_MIXED_FULL_INIT;
 }
 #endif

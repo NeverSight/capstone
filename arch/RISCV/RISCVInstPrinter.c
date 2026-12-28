@@ -46,7 +46,15 @@
 #define MCInst_addOperand2 MCInst_appendOperandCopy
 #endif
 #define GEN_UNCOMPRESS_INSTR
+#if defined(RISCV_INLINE_EXPANSION_COPY) && defined(__clang__)
+/* Expand into the printer's local MCInst. Keep the generated predicates
+ * and operand writes visible to the caller that consumes them. */
+#pragma clang attribute push(__attribute__((always_inline)), apply_to = function)
+#endif
 #include "RISCVGenCompressedInstructionsInfo.inc"
+#if defined(RISCV_INLINE_EXPANSION_COPY) && defined(__clang__)
+#pragma clang attribute pop
+#endif
 #undef MCInst_addOperand2
 
 #include "RISCVMapping.h"

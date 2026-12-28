@@ -111,6 +111,14 @@ CS_DECODE_INLINE uint16_t copy_insn_bytes(cs_insn *insn, const uint8_t *code,
 	uint16_t copy_size = short_insn ? insn->size :
 					  MIN(sizeof(insn->bytes), insn->size);
 	code += insn->size - copy_size;
+#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	/* Text and scan readers both see fixed-width instructions. Avoid
+	 * copying the same four bytes twice as the head and the tail. */
+	if (copy_size == 4) {
+		memcpy(insn->bytes, code, 4);
+		return 4;
+	}
+#endif
 	/* Constant-size chunks let short copies inline. The head and tail may
 	 * overlap, but both stay within the instruction. */
 	if (CS_DECODE_UNLIKELY(copy_size >= 8)) {

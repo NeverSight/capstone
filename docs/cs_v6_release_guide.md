@@ -369,7 +369,12 @@ Nonetheless, we hope this additional information is useful to you.
 - UD1 now consumes its complete ModR/M, SIB, and displacement and exposes its
   r32/rm32 operands in Intel and AT&T syntax. Truncated encodings are rejected.
   Address-size overrides and REX2 map 1 are supported; operand-size overrides
-  and REX.W do not change the fixed 32-bit operand width. UD0 is unchanged.
+  and REX.W do not change the fixed 32-bit operand width. UD0 still ends at
+  the opcode by default and in AMD mode. With `CS_MODE_X86_INTEL`, UD0 uses
+  the complete `0F FF /r` form, including the same operand and addressing
+  rules as UD1. A truncated address does not decode in this mode. This
+  selects an encoding profile, not the fetch behavior of every Intel CPU;
+  neither form reads the data operand when executed.
 - Decoding of conflicting segment overrides was changed to match CPU behavior:
   For instructions with both an FS/GS and a ES/CS/SS/DS overrides the FS/GS override now takes priority, regardless of prefix ordering.
 - Decoding of instructions with multiple mandatory prefixes was fixed. (e.g., `shld` with a data size override and a redundant `F3` prefix, or `addss` with an additional `66` prefix)

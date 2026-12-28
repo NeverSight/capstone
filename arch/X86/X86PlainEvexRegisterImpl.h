@@ -39,8 +39,17 @@ bool X86_writeAdmittedEvexRegisters(const uint8_t *code, size_t size,
 	const unsigned w = flags >> 7;
 	const unsigned row =
 		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
-	if (!row)
+	if (!row) {
+#ifdef X86_VECTOR_TOKENS_ONLY
+		/* Extracts have unequal register widths. Reuse their existing
+		 * reader without restarting the public iterator. A register
+		 * ModR/M cannot consume an address-register table. */
+		if (X86_EVEX_REGISTER_EXTRACT((map << 8) | code[4]))
+			return X86_writeVectorOutput(code, size, insn,
+						     insn_size, NULL, true);
+#endif
 		return false;
+	}
 	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
 	const bool pair = record->order != EVEX_REGISTERS_THREE;
 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);

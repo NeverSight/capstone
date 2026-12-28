@@ -1128,8 +1128,12 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
 	}
 
 	X86_printPrefixes(MI, OS);
-	if (MCInst_getOpcode(MI) == X86_UD1) {
-		SStream_concat0(OS, "ud1\t");
+	if (MCInst_getOpcode(MI) == X86_UD1 ||
+	    (MCInst_getOpcode(MI) == X86_UD0 && MCInst_getNumOperands(MI))) {
+		if (MCInst_getOpcode(MI) == X86_UD0)
+			SStream_concat0(OS, "ud0\t");
+		else
+			SStream_concat0(OS, "ud1\t");
 		if (MCInst_getNumOperands(MI) == 2)
 			printOperand(MI, 1, OS);
 		else

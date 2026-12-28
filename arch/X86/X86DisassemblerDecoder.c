@@ -2394,36 +2394,18 @@ X86_DECODE_INLINE int readVVVVOperand(struct InternalInstruction *insn,
  */
 static int readOperands(struct InternalInstruction *insn)
 {
-	static const OperandSpecifier ud1Operands[2][X86_MAX_OPERANDS] = {
-		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_R32 } },
-		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
-	};
 	int hasVVVV, needVVVV;
 	int sawRegImm = 0;
 	int i;
 
 	insn->operands = &x86OperandSets[insn->spec->operands][0];
-	if (insn->instructionID == X86_UD1) {
-		/* The older generated descriptor omits UD1's r32/rm32 operands.
-		 * Reuse the normal addressing reader, including REX2 map 1, and
-		 * keep operand width independent of 66 and REX.W (SDM UD). */
-		insn->registerSize = insn->operandSize = 4;
-		insn->displacementSize = insn->addressSize == 2 ? 2 : 4;
-		if (readModRM(insn))
-			return -1;
-		insn->operands = ud1Operands[modFromModRM(insn->modRM) != 3];
-	}
 
 	/* If non-zero vvvv specified, need to make sure one of the operands
 	   uses it. */
 	hasVVVV = !readVVVV(insn);
 	needVVVV = hasVVVV && (insn->vvvv != 0);
 
-	/* UD1 overrides its generated operands above. The generated
-	 * readers otherwise use exactly the selected operand set. */
-	if (insn->instructionID != X86_UD1) {
 #include "X86GenOperandRead.inc"
-	}
 
 	for (i = 0; i < X86_MAX_OPERANDS &&
 		    insn->operands[i].encoding != ENCODING_NONE;
@@ -2971,9 +2953,7 @@ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
 static int readOperandsScan(struct InternalInstruction *insn, MCInst *mcInst,
 			    uint16_t *size)
 {
-	if (insn->instructionID != X86_UD1) {
 #include "X86GenOperandScan.inc"
-	}
 
 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
 		return X86_SCAN_INVALID;
@@ -3072,6 +3052,18 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
 	}
 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
 		return X86_SCAN_INVALID;
+	/* Intel SDM, UD: use r32/rm32 even with 66 or REX.W. The default
+	 * UD0 ends at the opcode. Select the full descriptor once, before
+	 * scan, operand reading and translation dispatch on that descriptor. */
+	if (insn->instructionID == X86_UD1 ||
+	    (insn->instructionID == X86_UD0 && (mode & CS_MODE_X86_INTEL))) {
+		insn->registerSize = insn->operandSize = 4;
+		insn->displacementSize = insn->addressSize == 2 ? 2 : 4;
+		if (readModRM(insn))
+			return X86_SCAN_INVALID;
+		insn->spec = modFromModRM(insn->modRM) == 3 ? &x86UDReg :
+							     &x86UDMem;
+	}
 	if (mcInst)
 		return readOperandsScan(insn, mcInst, size);
 	if (readOperands(insn) || finishDecodedInstruction(insn, true))

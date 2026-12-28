@@ -71,6 +71,26 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 					((n * UINT32_C(0x9e3779b9)) & 0xffffff);
 				valid = compare(h, word, 4);
 			}
+		/* ORR and its MOV alias, the neighboring ORN encoding and
+		 * every shift, including the reserved W-register amounts. */
+		for (uint32_t sf = 0; sf < 2 && valid; ++sf) {
+			for (unsigned shift = 0; shift < 8 && valid; ++shift)
+				for (unsigned n = 0; n < 64 && valid; ++n) {
+					const uint32_t word =
+						sf << 31 | 0x2a000000 |
+						shift << 21 | n << 10;
+					valid = compare(h, word | 0x3e0, 4) &&
+						compare(h, word | 0x1f001f, 4);
+				}
+			/* MOVZ: vary hw independently of the immediate. The
+			 * two high halfwords are reserved in 32-bit forms. */
+			for (unsigned hw = 0; hw < 4 && valid; ++hw) {
+				const uint32_t word = sf << 31 | 0x52800000 |
+						      hw << 21;
+				valid = compare(h, word, 4) &&
+					compare(h, word | 0x1fffff, 4);
+			}
+		}
 	} else if (arch == CS_ARCH_RISCV) {
 		sample = 0x00108093;
 		for (unsigned n = 0; n < 65536 && valid; ++n)
@@ -86,11 +106,24 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 						major << 26 | 0x03fffffc | low,
 						4);
 			}
+		/* Sweep every register pair and DS selector at both signed
+		 * displacement limits, including update and reserved forms. */
+		for (unsigned major = 58; major <= 62 && valid; major += 4)
+			for (unsigned pair = 0; pair < 1024 && valid; ++pair)
+				for (unsigned xo = 0; xo < 4 && valid; ++xo) {
+					const uint32_t word =
+						major << 26 | pair << 16 | xo;
+					valid = compare(h, word | 0x7ffc, 4) &&
+						compare(h, word | 0x8000, 4);
+				}
 	} else if (mode & CS_MODE_THUMB) {
 		sample = 0x2001;
 		/* Predicate and flag updates must advance together, even on IT. */
 		valid = compare(h, 0xbf0c, 2) && compare(h, sample, 2) &&
-			compare(h, 0x3801, 2);
+			compare(h, 0x3801, 2) &&
+			/* Conditional branches inside IT must still soft-fail. */
+			compare(h, 0xbf08, 2) && compare(h, 0xd000, 2) &&
+			compare(h, 0xd000, 2);
 		for (unsigned n = 0; n < 65536 && valid; ++n)
 			valid = compare(h, n, 2);
 	} else {
@@ -104,6 +137,14 @@ static bool check_mode(cs_arch arch, cs_mode mode)
 						cond << 28 | 0x02000000 |
 							f << 12 | 0x5a5,
 						4);
+			/* Sweep U/B/W/L and both registers, including PC and
+			 * writeback aliases, at both ends of the imm12 range. */
+			for (unsigned f = 0; f < 4096 && valid; ++f) {
+				const uint32_t word = cond << 28 | 0x05000000 |
+						      f << 12;
+				valid = compare(h, word, 4) &&
+					compare(h, word | 0xfff, 4);
+			}
 		}
 	}
 	const size_t size =

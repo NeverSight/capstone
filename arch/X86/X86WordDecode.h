@@ -193,13 +193,15 @@ opcode:
 
 /* Split a bare VEX prefix. With a direct output request, publish a row
  * only for choices which can use the ordinary fixed-size writer. */
-WORD_INLINE bool
-X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables, const uint8_t *code,
-			x86_word_parts *parts, x86_word_encoding *encoding,
-			const x86_word_row **direct, uint16_t *choice_out)
+WORD_INLINE bool X86_FUNCTION(parse_vex)(const struct X86_TABLES *tables,
+					 const uint8_t *code,
+					 x86_word_parts *parts,
+					 x86_word_encoding *encoding,
+					 const x86_word_row **direct,
+					 uint16_t *choice_out, bool three)
 {
-	const uint32_t three = code[0] == 0xc4, at = 2 + three;
-	/* Those of C4, which has them complemented. */
+	const uint32_t at = 2 + three;
+	/* Supply the implied map and complemented extension bits of C5. */
 	const uint32_t second = three ? code[1] : (code[1] & 0x80) | 0x61,
 		       third = three ? code[2] : code[1] & 0x7f,
 		       map = second & 31;
@@ -482,7 +484,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 		put(start + (patch >> 16), \
 		    values + (patch & 0xffff) + x86_index(slot, word)); \
 	} while (0)
-#ifdef WORD_NEON
+#if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)
 	/* In a projected row an absent patch can only touch the first
 	 * eight bytes of the spare. Clear the rest while patch values load. */
 	enum { spare_head = sizeof(uint64_t) };
@@ -516,7 +518,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,
 #undef X86_LANE
 	if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)
 		memcpy(start + record->number, &number, 8);
-#ifdef WORD_NEON
+#if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)
 	if (!special) {
 		memset(detail->x86.operands + CS_WORD_COPIED_OPERANDS, 0,
 		       spare_head);
@@ -676,13 +678,18 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (X86_WIDE && code[0] == 0x62) {
 #ifdef CS_X86_WORD_EVEX
-		/* nextDetail checked live output options and hooks before
-		 * dispatch. Pass the real extent, not the padding. */
-		if (output == X86_DETAIL && size >= 6 && code[5] >= 0xc0 &&
-		    X86_plainEvexMap(code)) {
+		/* Both writers checked live options and hooks. An old detail
+		 * buffer must not enable EVEX detail stores in text mode.
+		 * Validate against the actual extent rather than the padding. */
+		if ((output == X86_DETAIL ||
+		     (output == X86_TEXT && !insn->detail)) &&
+		    size >= 6 && X86_plainEvexMap(code)) {
 			uint16_t length;
-			if (X86_writeAdmittedEvexRegisters(code, size, insn,
-							   &length)) {
+			if (code[5] >= 0xc0 ?
+				    X86_writeAdmittedEvexRegisters(
+					    code, size, insn, &length) :
+				    X86_writeAdmittedEvexMemory(
+					    code, size, insn, &length)) {
 				insn->address = address;
 				return true;
 			}
@@ -703,7 +710,7 @@ WORD_INLINE bool X86_FUNCTION(rare)(cs_insn *insn, const uint8_t *code,
 	}
 	if (code[0] == 0xc4 || code[0] == 0xc5) {
 		if (!X86_FUNCTION(parse_vex)(tables, code, &parts, &encoding,
-					     NULL, NULL))
+					     NULL, NULL, code[0] == 0xc4))
 			return false;
 	} else if (!X86_FUNCTION(parse_prefixed)(tables, code, &parts,
 						 &encoding))
@@ -859,32 +866,47 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 		if (split_map)
 			return X86_FUNCTION(primary_parallel)(bytes, result);
 #endif
-		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;
 		const uint32_t *plans = X86_WIDE ? x86_scan64.primary :
 						   x86_scan32.primary;
 		const uint16_t *ids = X86_WIDE ? x86_scan64.ids :
 						 x86_scan32.ids;
+#if !X86_WIDE && defined(WORD_SSE2)
+		/* Select the opcode and address window together. The plan
+		 * and address length are independent loads; do not compute
+		 * a candidate length to discard on a 0F escape. */
+		uint32_t root = first & 255;
+		uint32_t modrm = first >> 8;
+		if (WORD_UNLIKELY(root == 0x0f)) {
+			root = 256 + (first >> 8 & 255);
+			modrm = first >> 16;
+		}
+		const uint32_t plan = plans[root];
+		length = ((plan >> 3) & 15) + (plan & lengths[modrm & 2047]);
+#elif !X86_WIDE
+		/* The unprefixed plan and its address length depend only on
+		 * the low word and SIB bits. Replace both on a 0F escape. */
+		uint32_t plan = plans[first & 255];
+		uint32_t modrm = first >> 8;
+		length = ((plan >> 3) & 15) + (plan & lengths[modrm & 2047]);
+		if (WORD_UNLIKELY((first & 255) == 0x0f)) {
+			plan = plans[256 + (first >> 8 & 255)];
+			modrm = first >> 16;
+			length = ((plan >> 3) & 15) +
+				 (plan & lengths[modrm & 2047]);
+		}
+#else
+		const bool rex = (first & 0xf0) == 0x40;
 		bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;
 		const bool escaped = (bytes & 255) == 0x0f;
-#if !X86_WIDE && !defined(WORD_SSE2)
-		/* No REX: both opcode and addressing positions are known.
-		 * Compute both candidate lengths before selecting the next
-		 * cursor. The ID still uses a single lookup. */
-		const uint32_t a = plans[first & 255];
-		const uint32_t b = plans[256 + (first >> 8 & 255)];
-		const uint32_t short_addr = lengths[first >> 8 & 2047];
-		const uint32_t long_addr = lengths[first >> 16 & 2047];
-		const uint32_t modrm = WORD_CHOICE(escaped) ? first >> 16 :
-							      first >> 8;
-		const uint32_t plan = WORD_CHOICE(escaped) ? b : a;
-		const uint32_t short_len = ((a >> 3) & 15) + (a & short_addr);
-		const uint32_t long_len = ((b >> 3) & 15) + (b & long_addr);
-		length = WORD_CHOICE(escaped) ? long_len : short_len;
+#ifdef X86_MASKED
+		/* REX 40..4F select banks 0..15 directly; bank 16 has
+		 * no prefix. No increment on the opcode-to-length path. */
+		const unsigned base =
+			WORD_CHOICE(rex) ? (first & 15) * 512 : 16 * 512;
 #else
-		/* On SSE2 hosts selecting first also avoids spilling two
-		 * candidate lengths and the iterator pointers in PE32. */
 		const unsigned base =
 			WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;
+#endif
 		/* An explicit escape test gives both loads constant shifts.
 		 * Keep the branchless plan for hosts sensitive to mixed maps. */
 		uint32_t plan, modrm;
@@ -904,7 +926,10 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 			modrm = (uint32_t)(bytes >> (escaped ? 16 : 8));
 		}
 		const uint32_t tail = lengths[modrm & 2047];
-		length = rex + ((plan >> 3) & 15) + (plan & tail);
+		length = ((plan >> 3) & 15) + (plan & tail);
+#ifndef X86_MASKED
+		length += rex;
+#endif
 #endif
 		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];
 	}
@@ -979,9 +1004,16 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				parse)(tables, at, &parts, &encoding, output, \
 				       &choice); \
 			if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4) { \
-				X86_FUNCTION(parse_vex) \
-				(tables, at, &parts, &encoding, &row, \
-				 &choice); \
+				/* Keep opcode and ModR/M offsets constant. */ \
+				if (at[0] == 0xc4) { \
+					X86_FUNCTION(parse_vex) \
+					(tables, at, &parts, &encoding, &row, \
+					 &choice, true); \
+				} else { \
+					X86_FUNCTION(parse_vex) \
+					(tables, at, &parts, &encoding, &row, \
+					 &choice, false); \
+				} \
 				if ((choice & \
 				     (X86_ROW_NO_SLOTS | X86_ROW_SHORT)) == \
 				    X86_VEX_MEMORY_PAIR) { \
@@ -1006,7 +1038,7 @@ WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,
 				*code = at + parts.length; \
 				*size = left - parts.length; \
 				*address = where + parts.length; \
-				if (output == X86_DETAIL && \
+				if ((X86_WIDE || output == X86_DETAIL) && \
 				    (choice & X86_ROW_SHORT)) { \
 					if (choice & X86_ROW_NO_SLOTS) { \
 						X86_FUNCTION(emit) \
@@ -1053,13 +1085,13 @@ X86_DEFINE_DECODERS(Wide, X86_DETAIL)
 #pragma clang attribute pop
 #endif
 #ifdef X86_MASKED
-X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, !X86_WIDE)
+X86_MASKED X86_DEFINE_NEXT(Masked, X86_ID, ID, true, false)
 #if X86_WIDE
 X86_MASKED X86_DEFINE_NEXT(SplitMap, X86_ID, ID, true, true)
-#else
-__attribute__((target("avx2,bmi2")))
-X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)
 #endif
+/* Split the 64-bit opcode maps without requiring masked byte stores. */
+__attribute__((target("avx2,bmi2")))
+X86_DEFINE_NEXT(Vector, X86_ID, ID, false, X86_WIDE)
 #endif
 #if X86_WIDE && defined(X86_SVE_SCAN)
 X86_SVE_SCAN X86_DEFINE_NEXT(Predicated, X86_ID, ID, true, false)
@@ -1083,11 +1115,9 @@ static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)
 #endif
 			return X86_FUNCTION(nextMasked);
 		}
-#if !X86_WIDE
 		if (__builtin_cpu_supports("avx2") &&
 		    __builtin_cpu_supports("bmi2"))
 			return X86_FUNCTION(nextVector);
-#endif
 #endif
 #if X86_WIDE && defined(X86_SVE_SCAN)
 		const unsigned long caps = getauxval(AT_HWCAP);

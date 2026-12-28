@@ -6,6 +6,7 @@
 
 #include "../../arch/X86/X86WordTemplate.h"
 #include "../../include/capstone/capstone.h"
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include "template_tables.h"
@@ -142,7 +143,29 @@ template <class Tables> void primary(Writer &out, const Tables &t, bool wide)
 					(modrm ? 7 : 0));
 		}
 	}
+	// The masked x86 reader selects a REX bank before loading the plan.
+	// Include its prefix in the base length to keep that addition off
+	// the cursor dependency chain. Other readers can overlap it with
+	// the plan lookup. Only one representation is compiled.
+	if (wide) {
+		auto total = plans;
+		for (size_t i = 512; i < total.size(); ++i) {
+			if (!total[i])
+				continue;
+			if (((total[i] >> 3) & 15) == 15)
+				die("oversized REX scan plan");
+			total[i] += 1u << 3;
+		}
+		// Number the prefixed banks by the low nibble of REX.
+		// The unprefixed bank is the only one without the extra byte.
+		std::rotate(total.begin(), total.begin() + 512, total.end());
+		out.directive("#ifdef X86_MASKED");
+		out.integers("uint32_t", "primary", total);
+		out.directive("#else");
+	}
 	out.integers("uint32_t", "primary", plans);
+	if (wide)
+		out.directive("#endif");
 	out.integers("uint16_t", "ids", ids);
 }
 

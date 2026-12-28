@@ -36,6 +36,48 @@ static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
 	return true;
 }
 
+static bool check_alias_views(csh handle)
+{
+	if (cs_support(CS_SUPPORT_DIET))
+		return true;
+	/* mr r10, r12 is or r10, r12, r12. The canonical operand pass
+	 * runs on a closed stream only for real instruction detail. */
+	static const uint8_t bytes[] = { 0x7d, 0x8a, 0x63, 0x78 };
+	static const size_t views[] = { CS_OPT_DETAIL_REAL, CS_OPT_OFF,
+					CS_OPT_ON };
+	for (unsigned k = 0; k < sizeof(views) / sizeof(views[0]); ++k) {
+		if (cs_option(handle, CS_OPT_DETAIL, views[k]) != CS_ERR_OK)
+			return false;
+		cs_insn *insn;
+		if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) !=
+		    1)
+			return false;
+		const bool alias = views[k] == CS_OPT_ON;
+		bool ok = insn->id == PPC_INS_OR && insn->is_alias &&
+			  insn->alias_id == PPC_INS_ALIAS_MR &&
+			  insn->usesAliasDetails == alias &&
+			  !strcmp(insn->mnemonic, "mr") &&
+			  !strcmp(insn->op_str, "r10, r12") &&
+			  !!insn->detail == (views[k] != CS_OPT_OFF);
+		if (ok && insn->detail) {
+			const cs_ppc *ppc = &insn->detail->ppc;
+			ok = ppc->op_count == (alias ? 2 : 3);
+			for (unsigned i = 0; ok && i < ppc->op_count; ++i) {
+				const cs_ppc_op *op = &ppc->operands[i];
+				ok = op->type == PPC_OP_REG &&
+				     op->reg ==
+					     (i ? PPC_REG_R12 : PPC_REG_R10) &&
+				     op->access ==
+					     (i ? CS_AC_READ : CS_AC_WRITE);
+			}
+		}
+		cs_free(insn, 1);
+		if (!ok)
+			return false;
+	}
+	return true;
+}
+
 static bool check_branch_forms(csh handle, cs_insn *insn)
 {
 	if (cs_support(CS_SUPPORT_DIET))
@@ -151,7 +193,8 @@ int main(void)
 		return 1;
 	}
 	cs_insn *insn = cs_malloc(handle);
-	bool ok = insn && check_branch_forms(handle, insn) &&
+	bool ok = insn && check_alias_views(handle) &&
+		  check_branch_forms(handle, insn) &&
 		  check_cr0_lists(handle, insn) &&
 		  check_value_access(handle, insn) &&
 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&

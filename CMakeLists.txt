@@ -365,6 +365,10 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
         COMPILE_DEFINITIONS CAPSTONE_ARM_INLINE_ALIAS_DETAILS)
     set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_ARM_FORMAT_MARKUP CAPSTONE_ARM_IMM12_SUFFIX CAPSTONE_ARM_NATIVE_FORMAT)
+    set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_INLINE_PRINTER_MARKUP)
+    set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+        COMPILE_DEFINITIONS CAPSTONE_PPC_MIXED_PRINT)
     # Rule out prefix and extension decoders using their generated major opcodes.
     set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
         COMPILE_DEFINITIONS CAPSTONE_PPC_PRIMARY_DISPATCH)
@@ -383,7 +387,7 @@ if(CAPSTONE_MIXED_NATIVE_OPERANDS AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTON
     # Reuse the checked compressed expansion, alias and GPR paths without
     # enabling the single-backend decoder assumptions.
     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY;RISCV_INLINE_REGISTER_CLASSES;RISCV_SHORT_GPR_NAMES;RISCV_MIXED_ALIAS_PRINT>")
     set(capstone_storage_source MCInstStorage.c)
 endif()
 option(CAPSTONE_X86_SCAN_ADAPTER "Build the private x86 scan adapter hook" OFF)
@@ -777,7 +781,8 @@ if(CAPSTONE_X86_SUPPORT)
         if(capstone_mixed_native)
             list(APPEND SOURCES_X86 arch/X86/X86PublicScan.c)
             set_property(SOURCE arch/X86/X86WordDecoder.c arch/X86/X86PublicScan.c
-                arch/X86/X86Mapping.c APPEND PROPERTY COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
+                arch/X86/X86Mapping.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
+                COMPILE_DEFINITIONS CS_X86_WORD_EVEX)
             set_property(SOURCE arch/X86/X86PlainEvexOutput.c APPEND PROPERTY
                 COMPILE_DEFINITIONS X86_VECTOR_TOKENS_ONLY)
         endif()

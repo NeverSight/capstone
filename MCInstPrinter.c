@@ -1,7 +1,9 @@
 /* Capstone Disassembly Engine */
 /* By Rot127 <unisono@quyllur.org>, 2023 */
 
+#define CS_DEFINE_PRINTER_MARKUP
 #include "MCInstPrinter.h"
+#undef CS_DEFINE_PRINTER_MARKUP
 #include "cs_priv.h"
 #include <capstone/platform.h>
 
@@ -57,22 +59,6 @@ const char *matchAliasPatterns(MCInst *MI, const AliasMatchingData *M)
 #define CS_ALIAS_SELECTED_ROW M->OpToPatterns[i]
 #include "MCInstAliasMatch.inc"
 #undef CS_ALIAS_SELECTED_ROW
-}
-
-// TODO Add functionality to toggle the flag.
-bool getUseMarkup(void)
-{
-	return false;
-}
-
-/// Utility functions to make adding mark ups simpler.
-const char *markup(const char *s)
-{
-	static const char *no_markup = "";
-	if (getUseMarkup())
-		return s;
-	else
-		return no_markup;
 }
 
 // binary search for encoding in IndexType array
