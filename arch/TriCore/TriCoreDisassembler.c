@@ -37,7 +37,7 @@ static unsigned getReg(const MCRegisterInfo *MRI, unsigned RC, unsigned RegNo)
 }
 
 #define tryDecodeReg(i, x) \
-	status = DecodeRegisterClass(Inst, (x), &desc->OpInfo[(i)]); \
+	status = DecodeRegisterClass(Inst, (x), &desc.OpInfo[(i)]); \
 	if (status != MCDisassembler_Success) \
 		return status;
 
@@ -246,10 +246,10 @@ static DecodeStatus DecodeRegisterClass(MCInst *Inst, unsigned RegNo,
 
 #include "TriCoreGenInstrInfo.inc"
 
-static const MCInstrDesc *get_desc(MCInst *MI)
+static MCInstrDesc get_desc(MCInst *MI)
 {
-	return TriCoreDescs.Insts +
-	       (ARR_SIZE(TriCoreDescs.Insts) - 1 - MCInst_getOpcode(MI));
+	return MCInstrDesc_get(MCInst_getOpcode(MI), TriCoreDescs.Insts,
+			       ARR_SIZE(TriCoreDescs.Insts));
 }
 
 static DecodeStatus DecodeSBInstruction(MCInst *Inst, unsigned Insn,
@@ -262,8 +262,8 @@ static DecodeStatus DecodeSBInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Fail;
 
 	DecodeStatus status = MCDisassembler_Success;
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 2) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 2) {
 		tryDecodeReg(0, 15);
 	}
 	MCOperand_CreateImm0(Inst, disp8);
@@ -282,8 +282,8 @@ static DecodeStatus DecodeSBRInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 3) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 3) {
 		tryDecodeReg(0, 15);
 		tryDecodeReg(1, s2);
 		MCOperand_CreateImm0(Inst, disp4);
@@ -305,12 +305,12 @@ static DecodeStatus DecodeSCInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
 	switch (Insn & 0xff) {
 	case 0xd8:
 	case 0x58: {
-		CS_ASSERT(desc->NumOperands == 3);
+		CS_ASSERT(desc.NumOperands == 3);
 		tryDecodeReg(0, 15);
 		tryDecodeReg(1, 10);
 		decodeImm(const8);
@@ -318,7 +318,7 @@ static DecodeStatus DecodeSCInstruction(MCInst *Inst, unsigned Insn,
 	}
 	case 0xf8:
 	case 0x78: {
-		CS_ASSERT(desc->NumOperands == 3);
+		CS_ASSERT(desc.NumOperands == 3);
 		tryDecodeReg(0, 10);
 		decodeImm(const8);
 		tryDecodeReg(2, 15);
@@ -327,7 +327,7 @@ static DecodeStatus DecodeSCInstruction(MCInst *Inst, unsigned Insn,
 	case 0x20:
 	case 0x40: {
 		//A[10], const8 (SC)
-		CS_ASSERT(desc->NumOperands == 2);
+		CS_ASSERT(desc.NumOperands == 2);
 		tryDecodeReg(0, 10);
 		decodeImm(const8);
 		break;
@@ -338,13 +338,13 @@ static DecodeStatus DecodeSCInstruction(MCInst *Inst, unsigned Insn,
 	case 0x16:
 	case 0xc6:
 	case 0xd6: {
-		CS_ASSERT(desc->NumOperands == 2);
+		CS_ASSERT(desc.NumOperands == 2);
 		tryDecodeReg(0, 15);
 		decodeImm(const8);
 		break;
 	}
 	default:
-		//		CS_ASSERT(desc->NumOperands == 1);
+		//		CS_ASSERT(desc.NumOperands == 1);
 		decodeImm(const8);
 		break;
 	}
@@ -362,15 +362,15 @@ static DecodeStatus DecodeSRInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands > 0) {
-		status = DecodeRegisterClass(Inst, s1_d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands > 0) {
+		status = DecodeRegisterClass(Inst, s1_d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
 
-	if (desc->NumOperands > 1) {
-		status = DecodeRegisterClass(Inst, s1_d, &desc->OpInfo[1]);
+	if (desc.NumOperands > 1) {
+		status = DecodeRegisterClass(Inst, s1_d, &desc.OpInfo[1]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
@@ -389,12 +389,12 @@ static DecodeStatus DecodeSRCInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
-	if (desc->NumOperands == 2) {
+	if (desc.NumOperands == 2) {
 		tryDecodeReg(0, s1_d);
 		MCOperand_CreateImm0(Inst, const4);
-	} else if (desc->NumOperands == 3) {
+	} else if (desc.NumOperands == 3) {
 		switch (Insn & 0xff) {
 			//D[a], D[15], const4 (SRC)
 		case 0x92:
@@ -434,11 +434,11 @@ static DecodeStatus DecodeSRRInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 2) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 2) {
 		tryDecodeReg(0, s1_d);
 		tryDecodeReg(1, s2);
-	} else if (desc->NumOperands == 3) {
+	} else if (desc.NumOperands == 3) {
 		switch (Insn & 0xff) {
 		case 0x12:
 		case 0x52:
@@ -486,12 +486,12 @@ static DecodeStatus DecodeABSInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
-	if (desc->NumOperands > 1) {
-		if (desc->OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
+	if (desc.NumOperands > 1) {
+		if (desc.OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
 			status = DecodeRegisterClass(Inst, s1_d,
-						     &desc->OpInfo[0]);
+						     &desc.OpInfo[0]);
 			if (status != MCDisassembler_Success)
 				return status;
 
@@ -499,7 +499,7 @@ static DecodeStatus DecodeABSInstruction(MCInst *Inst, unsigned Insn,
 		} else {
 			MCOperand_CreateImm0(Inst, off18);
 			status = DecodeRegisterClass(Inst, s1_d,
-						     &desc->OpInfo[0]);
+						     &desc.OpInfo[0]);
 			if (status != MCDisassembler_Success)
 				return status;
 		}
@@ -545,10 +545,10 @@ static DecodeStatus DecodeBOInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
-	if (desc->NumOperands == 1) {
-		return DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+	if (desc.NumOperands == 1) {
+		return DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 	}
 
 	switch (MCInst_getOpcode(Inst)) {
@@ -575,28 +575,27 @@ static DecodeStatus DecodeBOInstruction(MCInst *Inst, unsigned Insn,
 	}
 	}
 
-	if (desc->NumOperands == 2) {
-		if (desc->OpInfo[1].OperandType == MCOI_OPERAND_REGISTER) {
+	if (desc.NumOperands == 2) {
+		if (desc.OpInfo[1].OperandType == MCOI_OPERAND_REGISTER) {
 			// we have [reg+r] instruction
 			if (is_store) {
 				status = DecodeRegisterClass(Inst, s2,
-							     &desc->OpInfo[0]);
+							     &desc.OpInfo[0]);
 				if (status != MCDisassembler_Success)
 					return status;
 				return DecodeRegisterClass(Inst, s1_d,
-							   &desc->OpInfo[1]);
+							   &desc.OpInfo[1]);
 			} else {
 				status = DecodeRegisterClass(Inst, s1_d,
-							     &desc->OpInfo[0]);
+							     &desc.OpInfo[0]);
 				if (status != MCDisassembler_Success)
 					return status;
 				return DecodeRegisterClass(Inst, s2,
-							   &desc->OpInfo[1]);
+							   &desc.OpInfo[1]);
 			}
 		} else {
 			// we have one of the CACHE instructions without destination reg
-			status =
-				DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+			status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 			if (status != MCDisassembler_Success)
 				return status;
 
@@ -605,26 +604,24 @@ static DecodeStatus DecodeBOInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Success;
 	}
 
-	if (desc->NumOperands > 2) {
+	if (desc.NumOperands > 2) {
 		if (is_store) {
 			// we have [reg+c] instruction
-			status =
-				DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+			status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 			if (status != MCDisassembler_Success)
 				return status;
 
 			status = DecodeRegisterClass(Inst, s1_d,
-						     &desc->OpInfo[1]);
+						     &desc.OpInfo[1]);
 			if (status != MCDisassembler_Success)
 				return status;
 		} else {
 			status = DecodeRegisterClass(Inst, s1_d,
-						     &desc->OpInfo[0]);
+						     &desc.OpInfo[0]);
 			if (status != MCDisassembler_Success)
 				return status;
 
-			status =
-				DecodeRegisterClass(Inst, s2, &desc->OpInfo[1]);
+			status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[1]);
 			if (status != MCDisassembler_Success)
 				return status;
 		}
@@ -650,7 +647,7 @@ static DecodeStatus DecodeBOLInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
 	switch (MCInst_getOpcode(Inst)) {
 	case TriCore_LD_A_bol:
@@ -661,12 +658,12 @@ static DecodeStatus DecodeBOLInstruction(MCInst *Inst, unsigned Insn,
 	case TriCore_LD_W_bol:
 	case TriCore_LEA_bol: {
 		// Decode s1_d.
-		status = DecodeRegisterClass(Inst, s1_d, &desc->OpInfo[0]);
+		status = DecodeRegisterClass(Inst, s1_d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
 		// Decode s2.
-		status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[1]);
+		status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[1]);
 		if (status != MCDisassembler_Success)
 			return status;
 		break;
@@ -676,12 +673,12 @@ static DecodeStatus DecodeBOLInstruction(MCInst *Inst, unsigned Insn,
 	case TriCore_ST_H_bol:
 	case TriCore_ST_W_bol: {
 		// Decode s2.
-		status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+		status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
 		// Decode s1_d.
-		status = DecodeRegisterClass(Inst, s1_d, &desc->OpInfo[1]);
+		status = DecodeRegisterClass(Inst, s1_d, &desc.OpInfo[1]);
 		if (status != MCDisassembler_Success)
 			return status;
 		break;
@@ -709,15 +706,15 @@ static DecodeStatus DecodeRCInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands > 1) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands > 1) {
 		// Decode d.
-		status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+		status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
 		// Decode s1.
-		status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+		status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
@@ -743,14 +740,14 @@ static DecodeStatus DecodeRCPWInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	// Decode d.
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -779,13 +776,13 @@ static DecodeStatus DecodeRLCInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 3) {
-		status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 3) {
+		status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
-		status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+		status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 		if (status != MCDisassembler_Success)
 			return status;
 
@@ -794,8 +791,8 @@ static DecodeStatus DecodeRLCInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Success;
 	}
 
-	if (desc->OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
-		status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	if (desc.OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
+		status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
@@ -803,10 +800,9 @@ static DecodeStatus DecodeRLCInstruction(MCInst *Inst, unsigned Insn,
 	} else {
 		MCOperand_CreateImm0(Inst, const16);
 		if (MCInst_getOpcode(Inst) == TriCore_MTCR_rlc) {
-			status =
-				DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+			status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 		} else {
-			status = DecodeRegisterClass(Inst, d, &desc->OpInfo[1]);
+			status = DecodeRegisterClass(Inst, d, &desc.OpInfo[1]);
 		}
 		if (status != MCDisassembler_Success)
 			return status;
@@ -828,34 +824,34 @@ static DecodeStatus DecodeRRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	/// But even if the instruction is in RR format and has only one operand,
 	/// we cannot be sure whether the operand is s1 or s2
-	if (desc->NumOperands == 1) {
-		if (desc->OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
+	if (desc.NumOperands == 1) {
+		if (desc.OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
 			switch (MCInst_getOpcode(Inst)) {
 			case TriCore_CALLI_rr_v110: {
 				return DecodeRegisterClass(Inst, s2,
-							   &desc->OpInfo[0]);
+							   &desc.OpInfo[0]);
 			}
 			default: {
 				return DecodeRegisterClass(Inst, s1,
-							   &desc->OpInfo[0]);
+							   &desc.OpInfo[0]);
 			}
 			}
 		}
 		return MCDisassembler_Fail;
 	}
 
-	if (desc->NumOperands > 0) {
+	if (desc.NumOperands > 0) {
 		// Decode d.
-		status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+		status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
 
-	if (desc->NumOperands > 1) {
-		if (desc->OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
+	if (desc.NumOperands > 1) {
+		if (desc.OpInfo[0].OperandType == MCOI_OPERAND_REGISTER) {
 			switch (MCInst_getOpcode(Inst)) {
 			case TriCore_ABSS_rr:
 			case TriCore_ABSS_H_rr:
@@ -863,25 +859,25 @@ static DecodeStatus DecodeRRInstruction(MCInst *Inst, unsigned Insn,
 			case TriCore_ABS_B_rr:
 			case TriCore_ABS_rr: {
 				status = DecodeRegisterClass(Inst, s2,
-							     &desc->OpInfo[1]);
+							     &desc.OpInfo[1]);
 				break;
 			}
 			default:
 				status = DecodeRegisterClass(Inst, s1,
-							     &desc->OpInfo[1]);
+							     &desc.OpInfo[1]);
 			}
 			if (status != MCDisassembler_Success)
 				return status;
 		}
 	}
 
-	if (desc->NumOperands > 2) {
-		status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	if (desc.NumOperands > 2) {
+		status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
 
-	if (desc->NumOperands > 3) {
+	if (desc.NumOperands > 3) {
 		MCOperand_CreateImm0(Inst, n);
 	}
 
@@ -901,19 +897,19 @@ static DecodeStatus DecodeRR2Instruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	// Decode d.
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -935,7 +931,7 @@ static DecodeStatus DecodeRRPWInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	tryDecodeReg(0, d);
 	tryDecodeReg(1, s1);
 	tryDecodeReg(2, s2);
@@ -955,14 +951,14 @@ static DecodeStatus DecodeSLRInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	// Decode d.
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -979,9 +975,9 @@ static DecodeStatus DecodeSLROInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	tryDecodeReg(0, d);
-	if (desc->NumOperands == 3) {
+	if (desc.NumOperands == 3) {
 		tryDecodeReg(1, 15);
 	}
 	decodeImm(off4);
@@ -999,7 +995,7 @@ static DecodeStatus DecodeSROInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
 	switch (Insn & 0xff) {
 	case 0xcc:
@@ -1050,11 +1046,11 @@ static DecodeStatus DecodeSRRSInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
 	tryDecodeReg(0, s1_d);
 	tryDecodeReg(1, s2);
-	if (desc->NumOperands == 4) {
+	if (desc.NumOperands == 4) {
 		tryDecodeReg(2, 15);
 	}
 	MCOperand_CreateImm0(Inst, n);
@@ -1072,12 +1068,12 @@ static DecodeStatus DecodeSBCInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Fail;
 
 	DecodeStatus status = MCDisassembler_Success;
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 3) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 3) {
 		tryDecodeReg(0, 15);
 		decodeImm(disp4);
 		decodeImm(const4);
-	} else if (desc->NumOperands == 2) {
+	} else if (desc.NumOperands == 2) {
 		decodeImm(disp4);
 		decodeImm(const4);
 		status = MCDisassembler_Success;
@@ -1096,8 +1092,8 @@ static DecodeStatus DecodeSBRNInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Fail;
 
 	DecodeStatus status = MCDisassembler_Success;
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands == 3) {
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands == 3) {
 		tryDecodeReg(0, 15);
 	}
 
@@ -1119,15 +1115,15 @@ static DecodeStatus DecodeSSRInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1144,8 +1140,8 @@ static DecodeStatus DecodeSSROInstruction(MCInst *Inst, unsigned Insn,
 	if (is32Bit) // This instruction is 16-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	CS_ASSERT_RET_VAL(desc->NumOperands == 3, MCDisassembler_Fail);
+	const MCInstrDesc desc = get_desc(Inst);
+	CS_ASSERT_RET_VAL(desc.NumOperands == 3, MCDisassembler_Fail);
 
 	tryDecodeReg(0, 15);
 	tryDecodeReg(1, s1);
@@ -1166,9 +1162,9 @@ static DecodeStatus DecodeSYSInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	if (desc->NumOperands > 0) {
-		status = DecodeRegisterClass(Inst, s1_d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	if (desc.NumOperands > 0) {
+		status = DecodeRegisterClass(Inst, s1_d, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 	}
@@ -1189,23 +1185,23 @@ static DecodeStatus DecodeRRR2Instruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1226,23 +1222,23 @@ static DecodeStatus DecodeRRR1Instruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1266,18 +1262,18 @@ static DecodeStatus DecodeBITInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1303,18 +1299,18 @@ static DecodeStatus DecodeRR1Instruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1337,18 +1333,18 @@ static DecodeStatus DecodeRCRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1372,23 +1368,23 @@ static DecodeStatus DecodeRRRWInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1411,13 +1407,13 @@ static DecodeStatus DecodeRCRRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1425,7 +1421,7 @@ static DecodeStatus DecodeRCRRInstruction(MCInst *Inst, unsigned Insn,
 	MCOperand_CreateImm0(Inst, const4);
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1445,32 +1441,32 @@ static DecodeStatus DecodeRRRRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
-	if (desc->NumOperands == 3) {
+	if (desc.NumOperands == 3) {
 		switch (MCInst_getOpcode(Inst)) {
 		case TriCore_EXTR_rrrr:
 		case TriCore_EXTR_U_rrrr:
-			return DecodeRegisterClass(Inst, s3, &desc->OpInfo[2]);
+			return DecodeRegisterClass(Inst, s3, &desc.OpInfo[2]);
 		default:
-			return DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+			return DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 		}
 	}
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1489,9 +1485,9 @@ static DecodeStatus DecodeBRRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	if (MCInst_getOpcode(Inst) == TriCore_LOOP_brr) {
-		status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[0]);
+		status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
@@ -1499,14 +1495,13 @@ static DecodeStatus DecodeBRRInstruction(MCInst *Inst, unsigned Insn,
 		return MCDisassembler_Success;
 	}
 
-	if (desc->NumOperands >= 2) {
-		status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[0]);
+	if (desc.NumOperands >= 2) {
+		status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[0]);
 		if (status != MCDisassembler_Success)
 			return status;
 
-		if (desc->NumOperands >= 3) {
-			status =
-				DecodeRegisterClass(Inst, s2, &desc->OpInfo[1]);
+		if (desc.NumOperands >= 3) {
+			status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[1]);
 			if (status != MCDisassembler_Success)
 				return status;
 		}
@@ -1530,8 +1525,8 @@ static DecodeStatus DecodeBRCInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1558,23 +1553,23 @@ static DecodeStatus DecodeRRRInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, d, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, d, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s1.
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[1]);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[1]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s2.
-	status = DecodeRegisterClass(Inst, s2, &desc->OpInfo[2]);
+	status = DecodeRegisterClass(Inst, s2, &desc.OpInfo[2]);
 	if (status != MCDisassembler_Success)
 		return status;
 
 	// Decode s3.
-	status = DecodeRegisterClass(Inst, s3, &desc->OpInfo[3]);
+	status = DecodeRegisterClass(Inst, s3, &desc.OpInfo[3]);
 	if (status != MCDisassembler_Success)
 		return status;
 
@@ -1617,7 +1612,7 @@ static DecodeStatus DecodeRCRWInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
+	const MCInstrDesc desc = get_desc(Inst);
 	tryDecodeReg(0, d);
 	tryDecodeReg(1, s1);
 	tryDecodeReg(2, s3);
@@ -1643,8 +1638,8 @@ static DecodeStatus DecodeBRNInstruction(MCInst *Inst, unsigned Insn,
 	if (!is32Bit) // This instruction is 32-bit
 		return MCDisassembler_Fail;
 
-	const MCInstrDesc *desc = get_desc(Inst);
-	status = DecodeRegisterClass(Inst, s1, &desc->OpInfo[0]);
+	const MCInstrDesc desc = get_desc(Inst);
+	status = DecodeRegisterClass(Inst, s1, &desc.OpInfo[0]);
 	if (status != MCDisassembler_Success)
 		return status;
 

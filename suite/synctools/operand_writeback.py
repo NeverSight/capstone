@@ -10,7 +10,7 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 # An unflagged traversal must perform no writes. Review the owning helper when
 # its implementation changes; flagged instructions still use that helper.
-WRITEBACK_BODY = "a9c234cb4917c01a31acfeeef4c3df542b25da9b427accb50548157645f5012f"
+WRITEBACK_BODY = "efab0da7e3f302dba2767015d4f3a48e40c0657803e26dfdf3c8f568f4b24e46"
 
 
 def require(condition, message):
@@ -60,16 +60,14 @@ def riscv_tied_operand(ties):
 
 def generated_flags(arch, source):
     text = source.read_text()
-    count = int(re.search(r"MCInstrDesc Insts\[(\d+)\]", text)[1])
+    count = int(re.search(r"MCInstrDescRow Insts\[(\d+)\]", text)[1])
     op_count = int(re.search(r"MCOperandInfo OperandInfo\[(\d+)\]", text)[1])
     sections = text.split(f"static const {arch}InstrTable {arch}Descs = {{", 1)[
         1
     ].split("\n  }, {\n")
     require(len(sections) == 3, f"{arch} descriptor layout changed")
     descriptors = re.findall(
-        r"\{\s*(\d+),\s*&"
-        + arch
-        + r"Descs.OperandInfo\[(\d+)\]\s*\},\s*// Inst #(\d+) = (\w+)",
+        r"\{\s*(\d+),\s*(\d+)\s*\},\s*// Inst #(\d+) = (\w+)",
         sections[0],
     )
     require(len(descriptors) == count, f"Incomplete {arch} descriptors")

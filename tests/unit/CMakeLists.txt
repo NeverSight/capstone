@@ -68,6 +68,13 @@ if(CAPSTONE_ARM_SUPPORT OR CAPSTONE_AARCH64_SUPPORT OR CAPSTONE_RISCV_SUPPORT
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_fixed_len_decoder.py")
     endif()
 endif()
+find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME unit_instr_desc_rows
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/suite/synctools/instr_desc_rows.py" --check)
+    add_test(NAME unit_instr_desc_rows_conversion
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_instr_desc_rows.py")
+endif()
 if(CAPSTONE_MIPS_SUPPORT)
     if(NOT CAPSTONE_BUILD_DIET)
         list(APPEND UNIT_TEST_SOURCES mips_register_names.c)
